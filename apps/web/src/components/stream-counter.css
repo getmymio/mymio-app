@@ -1,0 +1,63 @@
+.stream-counter-tools .stream-counter-header,
+.stream-counter-actions,
+.stream-counter-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.stream-counter-tools .stream-counter-header { justify-content: space-between; }
+.stream-counter-header h2 { display: flex; align-items: center; gap: 7px; margin: 0; }
+.stream-counter-content { display: grid; gap: 12px; }
+.stream-counter-content > p, .stream-counter-source p { margin: 0; color: var(--muted); }
+
+.stream-counter-row {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.stream-counter-identity h3 { font-size: .95rem; margin: 0; overflow-wrap: anywhere; }
+.stream-counter-identity output { color: var(--text); font-size: 1.15rem; font-weight: 680; font-variant-numeric: tabular-nums; }
+.stream-counter-actions .button { min-width: 36px; }
+.stream-counter-source { border-top: 1px solid var(--border); padding-top: 8px; }
+.stream-counter-source summary { cursor: pointer; font-size: .85rem; }
+.stream-counter-source[open] > :not(summary) { margin-top: 10px; }
+.stream-counter-source p { font-size: .81rem; }
+.stream-counter-source label, .stream-counter-editor label { display: grid; gap: 6px; }
+.stream-counter-source input { width: 100%; min-width: 0; }
+.stream-counter-editor, .stream-counter-editor form { display: grid; gap: 12px; }
+.stream-counter-editor form + form { border-top: 1px solid var(--border); padding-top: 12px; }
+.stream-counter-editor form > button { justify-self: start; }
+.stream-counter-editor > .stream-counter-actions { border-top: 1px solid var(--border); padding-top: 12px; }
+.stream-counter-editor p { margin: 0; }
+
+body:has(.stream-counter-overlay) { background: transparent; overflow: hidden; }
+.stream-counter-overlay {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 12px;
+}
+
+.stream-counter-graphic {
+  box-sizing: border-box;
+  display: grid;
+  gap: 6px;
+  width: min(100%, 396px);
+  padding: 15px 20px;
+  border: 1px solid #9eccbb;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #263632f7, #16211df7);
+  color: #f2faf7;
+  font: 600 20px/1.15 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.stream-counter-graphic-name { color: #c1e0d3; }
+.stream-counter-graphic strong { font-size: clamp(22px, 12vw, 40px); font-variant-numeric: tabular-nums; }
+.stream-counter-source .stream-counter-graphic { width: min(100%, 360px); }

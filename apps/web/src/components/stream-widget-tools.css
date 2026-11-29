@@ -1,0 +1,16 @@
+.stream-tools-stack { display: grid; gap: 14px; }
+.stream-widget-tool { padding: 0; min-width: 0; }
+.stream-widget-tool > summary { display: flex; align-items: center; gap: 10px; padding: 15px 20px; font-weight: 680; cursor: pointer; }
+.stream-widget-tool > summary svg { color: var(--accent,#a9e3dc); }
+.stream-widget-tool > summary::after { content: '+'; margin-left: auto; color: var(--muted); }
+.stream-widget-tool[open] > summary::after { content: '−'; }
+.stream-widget-body { display: grid; gap: 13px; padding: 2px 20px 20px; }
+.stream-widget-body p,.stream-widget-publish p { margin: 0; color: var(--muted); font-size: .88rem; }
+.stream-widget-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; margin-top: 8px; }
+.stream-widget-fields label,.stream-widget-publish label { display: grid; gap: 4px; min-width: 0; }
+.stream-widget-fields form { width: 100%; }
+.stream-widget-sample,.stream-widget-preview { border: 1px solid var(--border); border-radius: 12px; width: min(100%,560px); }
+.stream-widget-sample { height: 192px; pointer-events: none; }
+.stream-widget-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.stream-widget-publish { display: grid; gap: 8px; width: min(100%,730px); }
+.stream-widget-body details > summary { width: fit-content; cursor: pointer; }

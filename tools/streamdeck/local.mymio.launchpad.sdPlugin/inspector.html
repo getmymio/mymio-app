@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mymio Launchpad</title>
+  <style>
+    :root { color-scheme: dark; font: 12px system-ui, sans-serif; }
+    body { margin: 10px 12px; color: #f2f2f2; background: #2d2d2d; }
+    label { display: block; margin-bottom: 6px; font-weight: 600; }
+    select { width: 100%; margin-bottom: 8px; }
+    select, button { color: inherit; background: #3b3b3b; border: 1px solid #747474; border-radius: 4px; padding: 5px; font: inherit; }
+    select:focus-visible, button:focus-visible { outline: 2px solid #bda8ff; }
+    :disabled { opacity: .6; }
+    p { overflow-wrap: anywhere; margin: 8px 0 0; color: #dedede; }
+    [data-error="true"] { color: #ffc1b8; }
+  </style>
+  <script src="inspector.js" defer></script>
+</head>
+<body>
+  <label for="button">Launchpad button</label>
+  <select id="button" disabled><option value="">Choose a button…</option></select>
+  <button id="refresh" type="button" disabled>Refresh buttons</button>
+  <p id="status" role="status">Connecting to Stream Deck…</p>
+  <p id="result" role="status"></p>
+</body>
+</html>

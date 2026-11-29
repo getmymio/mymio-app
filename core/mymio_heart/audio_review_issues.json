@@ -1,0 +1,719 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "id": "timing",
+      "label": "Gaps, timing and joins",
+      "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings.",
+      "issues": [
+        {
+          "id": "gap_long",
+          "label": "Gap is too long",
+          "help": "An interruption lasts longer than intended.",
+          "measurement": "signal",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        },
+        {
+          "id": "gap_short",
+          "label": "Pause is too short",
+          "help": "Words or sentences need more breathing room.",
+          "measurement": "listening",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        },
+        {
+          "id": "gap_unexpected",
+          "label": "Unexpected pause",
+          "help": "A pause appears inside a word or phrase.",
+          "measurement": "listening",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        },
+        {
+          "id": "gap_missing",
+          "label": "Missing pause",
+          "help": "The voice runs through punctuation or an intended break.",
+          "measurement": "listening",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        },
+        {
+          "id": "leading_silence",
+          "label": "Long silence before speech",
+          "help": "Speech starts later than expected.",
+          "measurement": "signal",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        },
+        {
+          "id": "trailing_silence",
+          "label": "Long silence after speech",
+          "help": "The file continues quietly after the last spoken phrase.",
+          "measurement": "signal",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        },
+        {
+          "id": "clipped_start",
+          "label": "Opening sound is cut off",
+          "help": "The first word, consonant or syllable is incomplete.",
+          "measurement": "listening",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        },
+        {
+          "id": "clipped_end",
+          "label": "Ending sound is cut off",
+          "help": "The final word or sound loses its release.",
+          "measurement": "listening",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        },
+        {
+          "id": "abrupt_join",
+          "label": "Abrupt phrase join",
+          "help": "A transition sounds pasted together or disconnected.",
+          "measurement": "listening",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        },
+        {
+          "id": "pacing_fast",
+          "label": "Speaking too quickly",
+          "help": "The words are hard to follow because the pace is too fast.",
+          "measurement": "listening",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        },
+        {
+          "id": "pacing_slow",
+          "label": "Speaking too slowly",
+          "help": "The delivery drags or draws out words.",
+          "measurement": "listening",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        },
+        {
+          "id": "pacing_uneven",
+          "label": "Uneven speaking pace",
+          "help": "Delivery speeds up and slows down unexpectedly.",
+          "measurement": "listening",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        },
+        {
+          "id": "duration_mismatch",
+          "label": "Wrong overall duration",
+          "help": "The speech does not fit the intended time.",
+          "measurement": "listening",
+          "suggestion": "Compare punctuation, passage boundaries and requested pauses before changing generation settings."
+        }
+      ]
+    },
+    {
+      "id": "words",
+      "label": "Words, pronunciation and language",
+      "suggestion": "Check the exact script and reference transcript; use explicit pronunciation aliases for names and game terms.",
+      "issues": [
+        {
+          "id": "missing_words",
+          "label": "Missing words or syllables",
+          "help": "Part of the requested script was not spoken.",
+          "measurement": "model",
+          "suggestion": "Check the exact script and reference transcript; use explicit pronunciation aliases for names and game terms."
+        },
+        {
+          "id": "repeated_words",
+          "label": "Repeated words or phrase",
+          "help": "The voice repeats something that appears once in the script.",
+          "measurement": "model",
+          "suggestion": "Check the exact script and reference transcript; use explicit pronunciation aliases for names and game terms."
+        },
+        {
+          "id": "added_words",
+          "label": "Unexpected extra words",
+          "help": "Words were added that are not in the script.",
+          "measurement": "model",
+          "suggestion": "Check the exact script and reference transcript; use explicit pronunciation aliases for names and game terms."
+        },
+        {
+          "id": "mispronunciation",
+          "label": "Wrong pronunciation",
+          "help": "A word, name or game term sounds incorrect.",
+          "measurement": "listening",
+          "suggestion": "Check the exact script and reference transcript; use explicit pronunciation aliases for names and game terms."
+        },
+        {
+          "id": "wrong_language",
+          "label": "Wrong language",
+          "help": "The spoken language differs from the intended language.",
+          "measurement": "model",
+          "suggestion": "Check the exact script and reference transcript; use explicit pronunciation aliases for names and game terms."
+        },
+        {
+          "id": "accent_mismatch",
+          "label": "Unexpected accent",
+          "help": "The accent differs from the intended performance.",
+          "measurement": "listening",
+          "suggestion": "Check the exact script and reference transcript; use explicit pronunciation aliases for names and game terms."
+        },
+        {
+          "id": "unclear_words",
+          "label": "Unclear or mumbled words",
+          "help": "Words are present but difficult to understand.",
+          "measurement": "listening",
+          "suggestion": "Check the exact script and reference transcript; use explicit pronunciation aliases for names and game terms."
+        },
+        {
+          "id": "phoneme_cut",
+          "label": "Broken consonant or syllable",
+          "help": "A word contains a missing or interrupted sound.",
+          "measurement": "listening",
+          "suggestion": "Check the exact script and reference transcript; use explicit pronunciation aliases for names and game terms."
+        },
+        {
+          "id": "punctuation_read_aloud",
+          "label": "Punctuation spoken literally",
+          "help": "The voice reads punctuation names instead of using prosody.",
+          "measurement": "listening",
+          "suggestion": "Check the exact script and reference transcript; use explicit pronunciation aliases for names and game terms."
+        },
+        {
+          "id": "symbol_reading",
+          "label": "Wrong symbol or emoji reading",
+          "help": "Symbols, emoji or chat emotes were read incorrectly.",
+          "measurement": "listening",
+          "suggestion": "Check the exact script and reference transcript; use explicit pronunciation aliases for names and game terms."
+        },
+        {
+          "id": "number_reading",
+          "label": "Wrong number, time or currency",
+          "help": "A number or formatted amount was pronounced incorrectly.",
+          "measurement": "listening",
+          "suggestion": "Check the exact script and reference transcript; use explicit pronunciation aliases for names and game terms."
+        }
+      ]
+    },
+    {
+      "id": "artifacts",
+      "label": "Artifacts and distortion",
+      "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click.",
+      "issues": [
+        {
+          "id": "clicks_pops",
+          "label": "Click or pop",
+          "help": "A short, sharp sound interrupts the audio.",
+          "measurement": "signal",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        },
+        {
+          "id": "crackle",
+          "label": "Crackling",
+          "help": "Repeated tiny clicks or crackles appear.",
+          "measurement": "listening",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        },
+        {
+          "id": "buzz_hum",
+          "label": "Buzz or hum",
+          "help": "An unwanted steady electrical or tonal sound is audible.",
+          "measurement": "listening",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        },
+        {
+          "id": "hiss",
+          "label": "Hiss",
+          "help": "A steady high-frequency noise is audible.",
+          "measurement": "listening",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        },
+        {
+          "id": "digital_artifact",
+          "label": "Digital glitch",
+          "help": "A synthetic glitch does not belong to the performance.",
+          "measurement": "listening",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        },
+        {
+          "id": "metallic_voice",
+          "label": "Metallic sound",
+          "help": "The voice sounds metallic, ringing or tinny.",
+          "measurement": "listening",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        },
+        {
+          "id": "watery_voice",
+          "label": "Watery or phasey sound",
+          "help": "The voice has a swirling, liquid or hollow texture.",
+          "measurement": "listening",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        },
+        {
+          "id": "robotic_voice",
+          "label": "Robotic texture",
+          "help": "The sound is unnaturally mechanical or rigid.",
+          "measurement": "listening",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        },
+        {
+          "id": "flutter",
+          "label": "Warble or flutter",
+          "help": "The pitch or timbre shakes rapidly.",
+          "measurement": "listening",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        },
+        {
+          "id": "audio_dropout",
+          "label": "Audio dropout",
+          "help": "A piece of audio vanishes abruptly.",
+          "measurement": "listening",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        },
+        {
+          "id": "distortion",
+          "label": "Audible distortion",
+          "help": "The sound is rough, overloaded or broken.",
+          "measurement": "listening",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        },
+        {
+          "id": "sibilance",
+          "label": "Harsh S or SH sounds",
+          "help": "Sibilant consonants are painfully sharp.",
+          "measurement": "listening",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        },
+        {
+          "id": "plosive_burst",
+          "label": "Plosive burst",
+          "help": "P, B or similar sounds create an excessive burst.",
+          "measurement": "listening",
+          "suggestion": "Listen to the original WAV and reference. An isolated transient can be a consonant rather than a click."
+        }
+      ]
+    },
+    {
+      "id": "tone",
+      "label": "Tone, pitch and intonation",
+      "suggestion": "Native speed and guidance are limited controls; a matching recorded performance is often more useful than changing numeric settings.",
+      "issues": [
+        {
+          "id": "flat_tone",
+          "label": "Too flat or monotonous",
+          "help": "The delivery lacks variation.",
+          "measurement": "listening",
+          "suggestion": "Native speed and guidance are limited controls; a matching recorded performance is often more useful than changing numeric settings."
+        },
+        {
+          "id": "pitch_high",
+          "label": "Pitch too high",
+          "help": "The voice is higher than intended.",
+          "measurement": "listening",
+          "suggestion": "Native speed and guidance are limited controls; a matching recorded performance is often more useful than changing numeric settings."
+        },
+        {
+          "id": "pitch_low",
+          "label": "Pitch too low",
+          "help": "The voice is lower than intended.",
+          "measurement": "listening",
+          "suggestion": "Native speed and guidance are limited controls; a matching recorded performance is often more useful than changing numeric settings."
+        },
+        {
+          "id": "pitch_jump",
+          "label": "Abrupt pitch jump",
+          "help": "The pitch suddenly changes unnaturally.",
+          "measurement": "listening",
+          "suggestion": "Native speed and guidance are limited controls; a matching recorded performance is often more useful than changing numeric settings."
+        },
+        {
+          "id": "pitch_drift",
+          "label": "Pitch drifts",
+          "help": "The voice gradually shifts away from the intended pitch.",
+          "measurement": "listening",
+          "suggestion": "Native speed and guidance are limited controls; a matching recorded performance is often more useful than changing numeric settings."
+        },
+        {
+          "id": "stress_wrong",
+          "label": "Wrong word stress",
+          "help": "The emphasis falls on the wrong syllable or word.",
+          "measurement": "listening",
+          "suggestion": "Native speed and guidance are limited controls; a matching recorded performance is often more useful than changing numeric settings."
+        },
+        {
+          "id": "question_intonation",
+          "label": "Wrong question intonation",
+          "help": "A question does not sound like a question, or a statement does.",
+          "measurement": "listening",
+          "suggestion": "Native speed and guidance are limited controls; a matching recorded performance is often more useful than changing numeric settings."
+        },
+        {
+          "id": "sentence_ending",
+          "label": "Unnatural sentence ending",
+          "help": "The final cadence sounds unfinished, forced or overemphasized.",
+          "measurement": "listening",
+          "suggestion": "Native speed and guidance are limited controls; a matching recorded performance is often more useful than changing numeric settings."
+        },
+        {
+          "id": "emphasis_missing",
+          "label": "Important words lack emphasis",
+          "help": "The meaning needs a different emphasis pattern.",
+          "measurement": "listening",
+          "suggestion": "Native speed and guidance are limited controls; a matching recorded performance is often more useful than changing numeric settings."
+        },
+        {
+          "id": "sing_song",
+          "label": "Unwanted sing-song delivery",
+          "help": "The intonation sounds melodic or repetitive.",
+          "measurement": "listening",
+          "suggestion": "Native speed and guidance are limited controls; a matching recorded performance is often more useful than changing numeric settings."
+        }
+      ]
+    },
+    {
+      "id": "expression",
+      "label": "Emotion and expression",
+      "suggestion": "Describe the intended emotion and compare a suitable reference take. Objective signal tools cannot certify an emotion.",
+      "issues": [
+        {
+          "id": "wrong_emotion",
+          "label": "Wrong emotion",
+          "help": "The performance conveys a different emotion than intended.",
+          "measurement": "listening",
+          "suggestion": "Describe the intended emotion and compare a suitable reference take. Objective signal tools cannot certify an emotion."
+        },
+        {
+          "id": "emotion_missing",
+          "label": "Emotion is missing",
+          "help": "The delivery does not express the requested feeling.",
+          "measurement": "listening",
+          "suggestion": "Describe the intended emotion and compare a suitable reference take. Objective signal tools cannot certify an emotion."
+        },
+        {
+          "id": "emotion_excessive",
+          "label": "Emotion is exaggerated",
+          "help": "The performance is stronger than intended.",
+          "measurement": "listening",
+          "suggestion": "Describe the intended emotion and compare a suitable reference take. Objective signal tools cannot certify an emotion."
+        },
+        {
+          "id": "emotion_change",
+          "label": "Emotion changes unexpectedly",
+          "help": "The feeling changes midway through the passage.",
+          "measurement": "listening",
+          "suggestion": "Describe the intended emotion and compare a suitable reference take. Objective signal tools cannot certify an emotion."
+        },
+        {
+          "id": "expressive_timing",
+          "label": "Expression at the wrong time",
+          "help": "A reaction or emphasis happens too early or too late.",
+          "measurement": "listening",
+          "suggestion": "Describe the intended emotion and compare a suitable reference take. Objective signal tools cannot certify an emotion."
+        },
+        {
+          "id": "sarcasm_mismatch",
+          "label": "Sarcasm is wrong",
+          "help": "The voice sounds sarcastic when it should not, or misses intended sarcasm.",
+          "measurement": "listening",
+          "suggestion": "Describe the intended emotion and compare a suitable reference take. Objective signal tools cannot certify an emotion."
+        },
+        {
+          "id": "shout_unwanted",
+          "label": "Unwanted shouting",
+          "help": "The voice becomes forceful or shouted unexpectedly.",
+          "measurement": "listening",
+          "suggestion": "Describe the intended emotion and compare a suitable reference take. Objective signal tools cannot certify an emotion."
+        },
+        {
+          "id": "whisper_unwanted",
+          "label": "Unwanted whispering",
+          "help": "The voice becomes breathy or whispered unexpectedly.",
+          "measurement": "listening",
+          "suggestion": "Describe the intended emotion and compare a suitable reference take. Objective signal tools cannot certify an emotion."
+        },
+        {
+          "id": "whisper_missing",
+          "label": "Whisper is missing",
+          "help": "A quiet or whispered passage is not performed as intended.",
+          "measurement": "listening",
+          "suggestion": "Describe the intended emotion and compare a suitable reference take. Objective signal tools cannot certify an emotion."
+        }
+      ]
+    },
+    {
+      "id": "loudness",
+      "label": "Volume, clipping and channels",
+      "suggestion": "Inspect the reference intake preparation and original recording. These diagnostics do not add playback gain or normalization.",
+      "issues": [
+        {
+          "id": "quiet_audio",
+          "label": "Audio is too quiet",
+          "help": "The recording has a low measured level; a deliberate whisper can also be quiet.",
+          "measurement": "signal",
+          "suggestion": "Inspect the reference intake preparation and original recording. These diagnostics do not add playback gain or normalization."
+        },
+        {
+          "id": "loud_audio",
+          "label": "Audio is too loud",
+          "help": "The voice is louder than intended.",
+          "measurement": "listening",
+          "suggestion": "Inspect the reference intake preparation and original recording. These diagnostics do not add playback gain or normalization."
+        },
+        {
+          "id": "loudness_drop",
+          "label": "Unnatural volume drop",
+          "help": "A phrase becomes much quieter than surrounding speech.",
+          "measurement": "signal",
+          "suggestion": "Inspect the reference intake preparation and original recording. These diagnostics do not add playback gain or normalization."
+        },
+        {
+          "id": "loudness_jump",
+          "label": "Unnatural volume jump",
+          "help": "A phrase suddenly becomes much louder.",
+          "measurement": "signal",
+          "suggestion": "Inspect the reference intake preparation and original recording. These diagnostics do not add playback gain or normalization."
+        },
+        {
+          "id": "volume_pumping",
+          "label": "Volume pumps up and down",
+          "help": "The level swells and dips repeatedly.",
+          "measurement": "listening",
+          "suggestion": "Inspect the reference intake preparation and original recording. These diagnostics do not add playback gain or normalization."
+        },
+        {
+          "id": "level_mismatch",
+          "label": "Level differs from reference",
+          "help": "Generated and reference audio have different measured levels.",
+          "measurement": "signal",
+          "suggestion": "Inspect the reference intake preparation and original recording. These diagnostics do not add playback gain or normalization."
+        },
+        {
+          "id": "clipping",
+          "label": "Clipping or full-scale peaks",
+          "help": "Samples reach the digital limit; listen for flat-top distortion.",
+          "measurement": "signal",
+          "suggestion": "Inspect the reference intake preparation and original recording. These diagnostics do not add playback gain or normalization."
+        },
+        {
+          "id": "dc_offset",
+          "label": "DC offset",
+          "help": "The waveform has a measured offset from its center line.",
+          "measurement": "signal",
+          "suggestion": "Inspect the reference intake preparation and original recording. These diagnostics do not add playback gain or normalization."
+        },
+        {
+          "id": "stereo_phase",
+          "label": "Stereo cancellation or phase issue",
+          "help": "Stereo channels oppose each other and can cancel when mixed.",
+          "measurement": "signal",
+          "suggestion": "Inspect the reference intake preparation and original recording. These diagnostics do not add playback gain or normalization."
+        },
+        {
+          "id": "stereo_imbalance",
+          "label": "Uneven left and right channels",
+          "help": "One channel is substantially louder than the other.",
+          "measurement": "signal",
+          "suggestion": "Inspect the reference intake preparation and original recording. These diagnostics do not add playback gain or normalization."
+        }
+      ]
+    },
+    {
+      "id": "background",
+      "label": "Background sounds and other voices",
+      "suggestion": "Reuse installed media-import sound-event and speaker tools. Classifier scores are possible evidence, not proof of the sound source.",
+      "issues": [
+        {
+          "id": "background_music",
+          "label": "Possible background music",
+          "help": "Music or instruments may be present under the voice.",
+          "measurement": "model",
+          "suggestion": "Reuse installed media-import sound-event and speaker tools. Classifier scores are possible evidence, not proof of the sound source."
+        },
+        {
+          "id": "background_noise",
+          "label": "Possible background noise",
+          "help": "Noise may be present under or between speech.",
+          "measurement": "model",
+          "suggestion": "Reuse installed media-import sound-event and speaker tools. Classifier scores are possible evidence, not proof of the sound source."
+        },
+        {
+          "id": "background_effect",
+          "label": "Possible sound effect",
+          "help": "An unrelated effect may be present.",
+          "measurement": "model",
+          "suggestion": "Reuse installed media-import sound-event and speaker tools. Classifier scores are possible evidence, not proof of the sound source."
+        },
+        {
+          "id": "reverb_echo",
+          "label": "Unwanted reverb or echo",
+          "help": "The voice has too much room sound or a repeated echo.",
+          "measurement": "listening",
+          "suggestion": "Reuse installed media-import sound-event and speaker tools. Classifier scores are possible evidence, not proof of the sound source."
+        },
+        {
+          "id": "crowd_voice",
+          "label": "Possible crowd or background voices",
+          "help": "Other people may be audible.",
+          "measurement": "model",
+          "suggestion": "Reuse installed media-import sound-event and speaker tools. Classifier scores are possible evidence, not proof of the sound source."
+        },
+        {
+          "id": "overlap_speakers",
+          "label": "Possible overlapping speakers",
+          "help": "Two voices may speak at the same time.",
+          "measurement": "model",
+          "suggestion": "Reuse installed media-import sound-event and speaker tools. Classifier scores are possible evidence, not proof of the sound source."
+        }
+      ]
+    },
+    {
+      "id": "reactions",
+      "label": "Breaths, laughter and emotes",
+      "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion.",
+      "issues": [
+        {
+          "id": "breath_detached",
+          "label": "Detached breath",
+          "help": "A breath sounds separated from the words.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "breath_double",
+          "label": "Double breath",
+          "help": "Two breaths occur around one pause.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "breath_missing",
+          "label": "Missing natural breath",
+          "help": "A phrase needs a natural breathing point.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "breath_loud",
+          "label": "Breath is too loud",
+          "help": "A breath distracts from the words.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "breath_timing",
+          "label": "Breath at the wrong time",
+          "help": "A breath occurs in an unnatural position.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "laugh_missing",
+          "label": "Laughter is missing",
+          "help": "An intended laugh was not produced.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "laugh_short",
+          "label": "Laughter is too short",
+          "help": "The laugh cuts off before it sounds natural.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "laugh_unnatural",
+          "label": "Laughter sounds unnatural",
+          "help": "The laugh is abrupt, repetitive or unlike the reference performance.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "laugh_join",
+          "label": "Laughter-to-speech transition",
+          "help": "The laugh does not connect naturally to surrounding words.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "sigh_unwanted",
+          "label": "Unwanted sigh",
+          "help": "A sigh appears when it was not intended.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "sigh_missing",
+          "label": "Sigh is missing",
+          "help": "An intended sigh was not produced.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "vocalization_wrong",
+          "label": "Wrong vocal reaction",
+          "help": "The voice produces the wrong nonverbal sound.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "emote_missing",
+          "label": "Chat emote reaction is missing",
+          "help": "The expected reaction to a chat emote was not produced.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "emote_wrong",
+          "label": "Wrong chat emote reaction",
+          "help": "A chat emote triggers the wrong reaction.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        },
+        {
+          "id": "emote_timing",
+          "label": "Chat emote reaction timing",
+          "help": "A reaction happens at the wrong point in the message.",
+          "measurement": "listening",
+          "suggestion": "Keep supported native reactions in surrounding speech. Changing a sampler cannot guarantee natural reaction duration or emotion."
+        }
+      ]
+    },
+    {
+      "id": "identity",
+      "label": "Reference and voice consistency",
+      "suggestion": "Compare the exact reference WAV and transcript. Embedding similarity is not identity verification.",
+      "issues": [
+        {
+          "id": "identity_drift",
+          "label": "Voice identity drifts",
+          "help": "The generated voice changes character during the passage.",
+          "measurement": "model",
+          "suggestion": "Compare the exact reference WAV and transcript. Embedding similarity is not identity verification."
+        },
+        {
+          "id": "wrong_voice",
+          "label": "Wrong voice likeness",
+          "help": "The generated voice does not resemble the intended recording.",
+          "measurement": "listening",
+          "suggestion": "Compare the exact reference WAV and transcript. Embedding similarity is not identity verification."
+        },
+        {
+          "id": "reference_leak",
+          "label": "Reference words leak into output",
+          "help": "Words from the reference recording appear in the generated speech.",
+          "measurement": "listening",
+          "suggestion": "Compare the exact reference WAV and transcript. Embedding similarity is not identity verification."
+        },
+        {
+          "id": "reference_noise_copied",
+          "label": "Reference noise carries over",
+          "help": "Noise or room sound from the reference appears in the generated voice.",
+          "measurement": "listening",
+          "suggestion": "Compare the exact reference WAV and transcript. Embedding similarity is not identity verification."
+        },
+        {
+          "id": "reference_transcript_mismatch",
+          "label": "Reference transcript is wrong",
+          "help": "The reference transcript does not match the actual recording.",
+          "measurement": "listening",
+          "suggestion": "Compare the exact reference WAV and transcript. Embedding similarity is not identity verification."
+        },
+        {
+          "id": "reference_style_mismatch",
+          "label": "Reference performance is unsuitable",
+          "help": "The reference emotion or speech type does not fit this message.",
+          "measurement": "listening",
+          "suggestion": "Compare the exact reference WAV and transcript. Embedding similarity is not identity verification."
+        }
+      ]
+    }
+  ]
+}

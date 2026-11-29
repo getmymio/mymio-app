@@ -1,0 +1,9 @@
+.export-submission-recovery{margin:18px 0;padding:16px;border:1px solid #b18a63;border-radius:8px;background:#292a23;min-width:0;scroll-margin-top:100px}
+.export-submission-recovery h3{font-size:15px;line-height:1.6;margin:0}
+.export-submission-recovery p{font-size:13px;line-height:1.8;overflow-wrap:anywhere}
+.export-submission-recovery a{color:var(--accent);text-decoration:underline;text-underline-offset:3px;display:inline-flex;align-items:center;min-height:44px}
+.export-submission-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.export-submission-actions .button,.export-submission-retry .button,.export-submission-recovery>.text-button{min-height:44px;white-space:normal;text-align:left}
+.export-submission-retry{border-top:1px solid var(--border);margin:14px 0;padding-top:10px}
+.export-submission-leave{border-top:1px solid var(--border);margin-top:14px;padding-top:14px}
+@media(max-width:600px){.export-submission-actions .button,.export-submission-retry .button{width:100%;justify-content:center}}

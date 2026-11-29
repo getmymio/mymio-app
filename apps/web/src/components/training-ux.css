@@ -1,0 +1,60 @@
+.training-readiness-list{margin:14px 0;padding:14px 18px;border:1px solid #665443;border-radius:7px;background:#2b2722;color:#d9c7b4;font-size:13px;line-height:1.8}.training-readiness-list ul{margin:7px 0 0;padding-left:20px}.training-import-fields{border:0;padding:0;margin:0;min-width:0}.training-request-recovery{padding:16px;margin:16px 0;border:1px solid #78634c;border-radius:8px;background:#2b2722;font-size:13px;line-height:1.8;overflow-wrap:anywhere}.training-request-recovery h3{font-size:15px}.training-request-recovery p{margin:8px 0}.training-request-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}.training-waiting{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:16px 0;font-size:13px;line-height:1.8}.training-waiting p{flex:1;min-width:180px}.training-jobs-recovery{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.training-jobs-recovery p{flex:1;min-width:180px}@media(max-width:650px){.training-request-actions .button{width:100%;justify-content:center}.training-waiting .button{width:100%}.training-jobs-recovery .button{width:100%}}
+.training-purpose{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 20px;margin-bottom:20px;background:#22292a;border:1px solid #4b5a60;border-radius:9px}
+.training-purpose h2{font-size:15px;font-weight:600;line-height:1.5}
+.training-purpose p{font-size:13px;color:#bdc4cb;line-height:1.7;margin-top:6px;max-width:680px}
+.training-purpose>.button{flex-shrink:0}
+.training-workflow{max-width:1040px;min-width:0}
+.training-stage-guidance{font-size:13px;line-height:1.8;color:#bac3cb;max-width:78ch;margin:0 0 18px}
+.training-recordings-flow{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;margin-bottom:24px;min-width:0}
+.training-recordings-flow>.panel{margin-top:0}
+.training-workflow .panel-content>p{max-width:78ch}
+.training-workflow #training-availability-help a{
+  display:inline-flex;align-items:center;gap:6px;
+  min-height:32px;color:var(--accent);text-decoration:underline;text-underline-offset:.2em;
+}
+.training-workflow .training-import-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;max-width:800px}
+.training-workflow .training-import-fields>label{margin:0}
+.training-workflow .sample-prompts>div{align-items:start;gap:16px}
+.training-workflow .sample-prompts p{flex:1;max-width:66ch}
+.training-workflow .sample-prompts>div>.button{flex-shrink:0}
+.training-workflow .training-selection-panel .info-banner{margin-bottom:18px}
+.training-workflow .training-selection-panel .training-reference span{min-width:0}
+.training-workflow .training-selection-panel .training-reference small{overflow-wrap:anywhere}
+@media(max-width:650px){.training-recordings-flow{gap:18px}.training-workflow .sample-prompts>div{gap:10px;flex-wrap:wrap}.training-workflow .sample-prompts p{flex-basis:calc(100% - 30px)}.training-workflow .sample-prompts>div>.button{margin-left:30px;min-height:42px}.training-workflow .wizard-steps{gap:8px}.training-workflow .wizard-steps button{font-size:12px;line-height:1.5}}
+@media(max-width:650px){.training-purpose{flex-direction:column;align-items:stretch;padding:16px}.training-purpose>.button{white-space:normal}}
+.fine-tuning-guide{margin:22px 0}
+.fine-tuning-guide .panel-content{display:flex;flex-direction:column;gap:18px}
+.fine-tuning-guide .panel-content>p,.fine-tuning-guide .panel-content>label{margin:0}
+.fine-tuning-guide [hidden]{display:none!important}
+.fine-tuning-guide-details:not([hidden]){display:flex;flex-direction:column;gap:18px}
+.fine-tuning-guide-details>p{margin:0}
+.fine-tuning-guide.compact{margin:18px 0}
+.fine-tuning-guide.compact .panel-content{padding:14px 20px}
+.fine-tuning-setup-fields{border:0;margin:0;padding:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-width:720px}
+.fine-tuning-setup-fields label{margin:0}
+.fine-tuning-setup-fields small{display:block;margin-top:7px;line-height:1.7}
+.fine-tuning-setup-fields>p{margin:0}
+.fine-tuning-language{max-width:560px}
+.fine-tuning-recording-guide{padding-left:24px;display:grid;gap:13px;margin:16px 0 0;font-size:13px;line-height:1.9;color:#c6cdd3}
+.fine-tuning-recording-guide strong{color:#eeeae4}
+.fine-tuning-preparation,.fine-tuning-recording-advice,.fine-tuning-lora-settings{font-size:13px;line-height:1.9}
+.fine-tuning-preparation summary,.fine-tuning-recording-advice summary,.fine-tuning-lora-settings summary{cursor:pointer;color:#e4d3bc;font-weight:600}
+.fine-tuning-preparation dl{margin-top:16px;display:grid;gap:16px}
+.fine-tuning-preparation dt{font-weight:600;color:#e9e3da}
+.fine-tuning-preparation dd{margin:4px 0 0;color:#bac3cb;max-width:80ch}
+.fine-tuning-help{color:#aab4be;font-size:12px;line-height:1.8}
+.fine-tuning-guide .button{align-self:flex-start}
+.fine-tuning-doc-links{display:flex;flex-wrap:wrap;gap:14px;margin-top:18px}
+.fine-tuning-doc-links a{display:inline-flex;align-items:center;gap:6px}
+.fine-tuning-lora-settings{margin:20px 0}
+.fine-tuning-lora-settings>p{max-width:78ch;margin:12px 0 16px;color:#bac3cb}
+.fine-tuning-dataset-check{padding:18px;border:1px solid #43555c;background:#202b2c;border-radius:8px;margin:22px 0}
+.fine-tuning-dataset-check h3{font-size:15px}
+.fine-tuning-dataset-check p{font-size:13px;line-height:1.8;margin:10px 0;max-width:78ch}
+.fine-tuning-check-results{margin-top:16px;line-height:1.8;font-size:13px}
+.fine-tuning-check-results ul{padding-left:20px;margin:10px 0}
+.training-workflow .wizard-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;scroll-margin-top:108px}
+.training-workflow .wizard-steps button{min-width:0;white-space:normal}
+@media(max-width:650px){.training-workflow .wizard-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.fine-tuning-guide .panel-header{flex-wrap:wrap;gap:12px}.fine-tuning-dataset-check{padding:14px}.fine-tuning-guide .button{width:100%;justify-content:center}}
+.training-microphone-help p{margin:8px 0 12px;line-height:1.7}
+.training-microphone-help .button{min-height:44px}

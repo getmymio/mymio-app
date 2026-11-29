@@ -1,0 +1,8 @@
+.sve-caption-form{display:grid;gap:14px}
+.sve-caption-form label{display:grid;gap:6px;font-size:13px}
+.sve-caption-form textarea{width:100%;resize:vertical;min-height:72px}
+.sve-caption-form details{padding:8px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.sve-caption-form details p{overflow-wrap:anywhere;margin:8px 0}
+.sve-caption-form details summary{cursor:pointer;font-size:13px}
+.sve-caption-filter{display:inline-flex;align-items:center;gap:7px;margin:8px 0;font-size:12px}
+.sve-caption-filter input{width:auto;height:auto;margin:0;accent-color:var(--accent)}

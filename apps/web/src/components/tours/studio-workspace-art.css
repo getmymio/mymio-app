@@ -1,0 +1,34 @@
+.studio-workspace-art {
+  --studio-time: clamp(0, var(--story-phase, 0), 1);
+  --studio-local: clamp(0, calc((var(--studio-time) - var(--studio-start, 0)) * var(--studio-scale, 1)), 1);
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: inherit;
+  opacity: clamp(.86, var(--story-reveal, 1), 1);
+}
+.studio-workspace-art text {
+  font-family: inherit;
+  letter-spacing: normal;
+}
+.studio-art-reveal, .studio-art-type {
+  transform-box: fill-box;
+  clip-path: inset(0 calc(100% - 100% * var(--studio-local)) 0 0);
+}
+.studio-art-type {clip-path: inset(0 calc(81% - 81% * var(--studio-local)) 0 0)}
+.studio-art-packet {
+  transform: translateX(calc(45px * var(--studio-local)));
+}
+.studio-art-playhead {
+  transform: translateX(calc(425px * var(--studio-time)));
+}
+.studio-art-sun {
+  transform: translateY(calc(13px - 24px * var(--studio-time)));
+}
+.studio-art-caption-first {opacity: clamp(0, calc((.475 - var(--studio-time)) * 1000), 1)}
+.studio-art-caption-second {opacity: clamp(0, calc((var(--studio-time) - .474) * 1000), 1)}
+@media (prefers-reduced-motion: reduce) {
+  .studio-workspace-art {--studio-time: 1; --studio-local: 1; opacity: 1}
+  .studio-workspace-art[data-studio-phase="input"] {--studio-time: 0; --studio-local: 0}
+  .studio-workspace-art[data-studio-phase="action"] {--studio-time: .5; --studio-local: .6}
+}

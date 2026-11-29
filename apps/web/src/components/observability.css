@@ -1,0 +1,62 @@
+.observability-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px}.observability-help{font-size:12px;line-height:1.7;color:#aeb9c2;margin:10px 0 15px}.observability-empty{font-size:13px;color:#aeb9c2;padding:15px 0;line-height:1.7}.observability-operations{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}.observability-operation{padding:16px;background:#171b20;border:1px solid #39424a;border-radius:10px;min-width:0}.observability-operation-title{display:flex;align-items:flex-start;gap:10px;justify-content:space-between}.observability-operation-title strong{line-height:1.6}.observability-operation>p{color:#bdc7ce;font-size:12px;line-height:1.65;margin:10px 0}.observability-operation progress{width:100%;height:8px;accent-color:var(--accent)}.observability-progress-description{display:flex;flex-wrap:wrap;gap:7px 15px;justify-content:space-between;font-size:11px;color:#c0cbd2;margin-top:9px;line-height:1.7}.observability-operation small{display:block;font-size:11px;line-height:1.7;color:#9eafb9;margin-top:5px}.observability-filters{display:grid;grid-template-columns:minmax(180px,2fr) minmax(130px,1fr) minmax(150px,1fr) auto;gap:12px;align-items:end}.observability-log-rows{list-style:none;padding:0;margin:18px 0 0;min-width:0}.observability-log-rows>li{border:1px solid #35404a;border-left:3px solid #6c8d9c;background:#171b20;border-radius:7px;padding:13px 15px;margin-top:10px;overflow-wrap:anywhere;min-width:0}.observability-log-rows .log-level-warning{border-left-color:#e5b265}.observability-log-rows .log-level-error{border-left-color:#f19b9b}.observability-log-rows .log-level-debug{border-left-color:#8a8a9b}.observability-log-meta{display:flex;flex-wrap:wrap;gap:7px 13px;color:#aabcc7;font-size:10px;line-height:1.6}.observability-log-meta>span:nth-child(2){font-weight:700;text-transform:uppercase}.observability-log-rows li>p{font-size:12px;line-height:1.7;margin:8px 0 0;white-space:pre-wrap}.observability-log-rows details{font-size:11px;color:#a7bcc8;margin-top:9px}.observability-log-rows pre{background:#11161a;border:1px solid #35404a;padding:12px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;color:#c6d2d9;font-size:10px;line-height:1.7;margin-top:9px}.observability-footer{border-top:1px solid #46515a;background:#191f24;margin:14px 28px 0;border-radius:10px 10px 0 0;min-width:0}.observability-footer>summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:revert;padding:14px 17px;min-height:48px;font-size:12px}.observability-footer>summary:before{content:'▸';font-size:13px;color:var(--accent)}.observability-footer[open]>summary:before{content:'▾'}.observability-footer>summary>span{color:#a7bac6;font-size:11px}.observability-footer-body{padding:0 17px 18px}.observability-footer-log{max-height:300px;overflow:auto;overscroll-behavior:contain;margin-top:14px}.observability-footer-log .observability-log-rows{margin:0}.observability-footer .observability-operations{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}.observability-footer .observability-operation{padding:12px}.observability-settings fieldset{border:0;padding:0;margin-top:15px}.observability-history .panel-header{gap:15px}.observability-footer summary:focus-visible,.observability-footer-log:focus-visible{outline:2px solid var(--accent);outline-offset:3px}@media(max-width:900px){.observability-filters{grid-template-columns:1fr 1fr}.observability-filters>label:first-child{grid-column:1/-1}.observability-filters>.button{justify-content:center;min-height:40px}}@media(max-width:650px){.observability-footer{margin:12px 16px 0}.observability-footer>summary{align-items:flex-start;flex-direction:column;gap:4px;padding-left:17px}.observability-footer>summary:before{display:none}.observability-footer-log{max-height:260px}.observability-actions{gap:10px}.observability-actions button,.observability-actions a{min-height:40px}.observability-history .panel-header{height:auto;min-height:60px;align-items:flex-start;flex-direction:column;padding-top:14px;padding-bottom:14px}.observability-log-rows>li{padding:12px}.observability-filters{grid-template-columns:1fr}.observability-filters>label:first-child{grid-column:auto}.observability-operation-title{flex-wrap:wrap}.observability-page .tool-page-heading h1{font-size:28px}}@media(prefers-reduced-motion:reduce){.observability-operation progress:indeterminate{animation:none}.observability-footer *{scroll-behavior:auto}}
+.observability-ai-timings {
+  margin-top: 14px;
+  padding: 12px 15px;
+  border: 1px solid #35404a;
+  border-radius: 7px;
+}
+.observability-ai-timings summary { cursor: pointer; font-size: 13px; font-weight: 650; }
+.observability-ai-timings ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.observability-operation-panel .observability-empty{padding-block:2px}
+.observability-log-meta{font-size:12px}
+.observability-history .observability-actions{justify-content:space-between;gap:8px 20px}
+.observability-action-group{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.workspace .observability-action-group>.text-button{color:var(--muted)}
+.workspace .observability-action-group>.text-button:hover:not(:disabled){color:var(--text)}
+
+.observability-log-rows > li.observability-log-operation {padding: 0}
+.observability-log-operation[data-outcome='running'],
+.observability-log-operation[data-outcome='queued'] {border-left-color: var(--accent)}
+.observability-log-operation[data-outcome='complete'] {border-left-color: #85b7a1}
+.observability-log-operation[data-outcome='failed'] {border-left-color: #f19b9b}
+.observability-log-operation[data-outcome='cancelled'] {border-left-color: #e5b265}
+.observability-log-rows .observability-operation-group {margin: 0}
+.observability-operation-group > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 4px;
+  list-style: none;
+  cursor: pointer;
+}
+.observability-operation-group > summary::-webkit-details-marker {display: none}
+.observability-operation-group > summary:focus-visible {outline: 2px solid var(--accent); outline-offset: -2px}
+.observability-operation-group > summary > svg {color: var(--accent); margin-top: 2px}
+.observability-operation-group[open] > summary > svg {transform: rotate(90deg)}
+.observability-group-copy, .observability-group-meta {display: grid; gap: 3px; min-width: 0}
+.observability-group-heading {display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px}
+.observability-group-heading > strong {color: var(--text); font-size: 13px; line-height: 1.5}
+.observability-group-outcome {font-weight: 650}
+.observability-group-note {font-size: 12px; line-height: 1.55}
+.observability-group-meta {text-align: right; font-size: 11px; line-height: 1.5}
+.observability-stage-list {list-style: none; margin: 0 14px 12px 36px; padding: 0}
+.observability-stage-list > li {padding: 8px 12px; border-left: 1px solid #6c8d9c}
+.observability-stage-list > li + li, .observability-log-rows li > p.observability-entry-note {margin-top: 3px}
+.observability-stage-list .observability-log-meta {font-size: 11px}
+.observability-log-rows li > p.observability-entry-note {color: #bdc7ce}
+
+@media (max-width: 650px) {
+  .observability-operation-group > summary {grid-template-columns: auto minmax(0, 1fr)}
+  .observability-group-meta {grid-column: 2; grid-template-columns: auto auto; justify-content: start; gap: 8px; text-align: left}
+}

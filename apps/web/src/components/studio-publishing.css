@@ -1,0 +1,13 @@
+.live-chat-dialog .sve-versions li{display:block;margin:0;padding:12px 0}
+.sve-version-row,.sve-chapter-recovery>div{display:flex;align-items:center;gap:10px}
+.sve-version-row>div,.sve-chapter-recovery span{flex:1;min-width:0;overflow-wrap:anywhere}
+.sve-version-row button,.sve-version-save button{flex-shrink:0}
+.sve-version-confirm{margin-top:10px;overflow-wrap:anywhere}
+.sve-version-confirm p{margin:0 0 12px}
+.sve-version-feedback{margin:0;overflow-wrap:anywhere}
+.sve-versions{margin:0}
+.sve-version-save{margin:0}
+.sve-chapters .sve-chapter-row time{white-space:nowrap;min-width:3.5em}
+.sve-chapter-recovery{display:grid;gap:6px;border-left:2px solid var(--accent);padding:8px 12px;margin:10px 0;background:var(--panel-raised)}
+.sve-chapter-recovery p,.sve-chapter-recovery>div{font-size:12px}
+.sve-chapters>label{margin:10px 0}

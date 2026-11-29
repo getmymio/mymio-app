@@ -1,0 +1,14 @@
+.studio-markers { border:1px solid var(--border);border-radius:7px;background:var(--panel);padding:11px 14px; }
+.sve .studio-markers summary { display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;font-size:13px;line-height:1.5;font-weight:600; }
+.studio-markers summary svg { flex:none;color:var(--accent); }
+.studio-marker-missing{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.studio-marker-body { display:grid;gap:12px;margin-top:12px; }
+.studio-marker-heading,.studio-marker-fields { display:flex;flex-wrap:wrap;align-items:center;gap:12px; }
+.studio-marker-heading { justify-content:space-between; }
+.studio-marker-heading small,.studio-marker-clocks small { display:block;color:var(--muted);font-size:12px; }
+.studio-marker-body p { margin:0;font-size:13px;line-height:1.5; }
+.studio-marker-fields { align-items:end; }
+.studio-marker-fields label { display:grid;gap:4px;font-size:13px; }
+.studio-marker-fields input { max-width:200px; }
+.studio-marker-clocks { border-inline-start:2px solid var(--border);padding-inline-start:10px; }
+.studio-marker-clocks[open]>:not(summary) { margin-top:8px; }

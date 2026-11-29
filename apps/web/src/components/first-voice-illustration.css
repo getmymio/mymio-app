@@ -1,0 +1,38 @@
+.first-voice-illustration {margin: 16px 0 20px;container-type:inline-size;min-width:0}
+.first-voice-illustration > ol {
+  list-style: none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;
+  margin:0;padding:0;
+}
+.first-voice-illustration li {position:relative;padding:0;margin:0;display:flex;flex-direction:column;gap:9px;min-width:0}
+.first-voice-illustration li strong {display:block;color:var(--text);font-size:.88rem;line-height:1.35}
+.first-voice-illustration li p {margin:4px 0 0;color:var(--muted);font-size:.8rem;line-height:1.45}
+.fvi-scene {
+  width:100%;min-width:0;height:80px;border:1px solid #d1c5bc;border-radius:12px;
+  display:flex;align-items:center;justify-content:center;gap:9px;overflow:hidden;
+  background:#fff;color:#302b30;
+}
+.fvi-wave {display:flex;align-items:center;gap:3px}
+.fvi-wave i {display:block;width:3px;border-radius:2px;background:#a04432}
+.fvi-message {gap:5px}
+.fvi-message > span {border:1px solid #c59989;background:#fbe9df;border-radius:8px 8px 8px 2px;padding:5px;color:#302b30;font-size:.8rem;white-space:nowrap}
+.fvi-message i {margin-left:2px;display:inline-block;height:.9em;width:1px;vertical-align:-1px;background:#a04432}
+.fvi-listen {position:relative;color:#35634c}
+.fvi-listen > svg:last-child {position:absolute;left:50%;top:50%;transform:translate(-50%,-5%);width:13px}
+.fvi-arrow {position:absolute;left:calc(100% + 3px);top:33px;color:var(--muted)}
+@keyframes fvi-speak {0%,100%{transform:scaleY(.6)}55%{transform:scaleY(1)}}
+@keyframes fvi-type {from{clip-path:inset(0 88% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes fvi-listen {0%,100%{opacity:.6}50%{opacity:1}}
+@media (prefers-reduced-motion:no-preference) {
+  .fvi-wave i {animation:fvi-speak .65s ease-in-out 2}
+  .fvi-wave i:nth-child(even){animation-delay:.13s}
+  .fvi-message > span{animation:fvi-type .8s steps(8,end) .85s backwards}
+  .fvi-listen > svg:last-child{animation:fvi-listen .55s ease-in-out 1.65s 2}
+}
+@container (max-width:430px){
+  .first-voice-illustration > ol {grid-template-columns:1fr;gap:12px}
+  .first-voice-illustration li {display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:12px}
+  .fvi-scene {height:52px;gap:5px;border-radius:9px}
+  .fvi-message > svg{display:none}
+  .fvi-wave {gap:2px}.fvi-wave i{width:2px}
+  .fvi-arrow{display:none}
+}

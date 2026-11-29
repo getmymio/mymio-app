@@ -1,0 +1,105 @@
+.launchpad-dialog .lp-editor-behavior {
+  display: grid;
+  gap: 7px;
+}
+
+.launchpad-dialog .lp-editor-behavior p {
+  color: var(--lp-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.launchpad-dialog .lp-editor-sequences {
+  display: grid;
+  gap: 10px;
+}
+
+.launchpad-dialog .lp-editor-sequences h3 {
+  margin: 0;
+}
+
+.launchpad-dialog .lp-editor-sequence-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.launchpad-dialog .lp-editor-sequence-picker .lp-button {
+  max-width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.launchpad-dialog .lp-editor-sequence-picker .lp-button[aria-pressed=true] {
+  background: #3a2d2c;
+  border-color: #cf9683;
+  color: #ffe3d7;
+}
+
+.lp-editor-sequence-picker .lp-button strong {
+  font-weight: 630;
+  overflow-wrap: anywhere;
+}
+
+.lp-editor-sequence-picker .lp-button span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 5px;
+  background: #48414b;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-editor-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.lp-editor-option-tools {
+  display: flex;
+  gap: 4px;
+}
+
+.launchpad-dialog .lp-editor-hardware[open] {
+  display: grid;
+  gap: 8px;
+}
+
+.lp-editor-hardware > .lp-button {
+  justify-self: start;
+}
+
+.lp-larynx-shortcut-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.lp-larynx-shortcut-actions .lp-button[aria-pressed=true] {
+  background: #3a2d2c;
+  border-color: #cf9683;
+  color: #ffe3d7;
+}
+
+.lp-larynx-order {
+  display: grid;
+  gap: 8px;
+}
+
+.lp-larynx-effect {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.lp-larynx-effect select { min-width: 0; }
+.lp-larynx-order > .lp-button { justify-self: start; }
+.lp-larynx-target {display:grid;gap:9px;min-width:0}
+.lp-larynx-target .lp-link {justify-self:start}

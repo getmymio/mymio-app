@@ -1,0 +1,83 @@
+.tour-sound-art {
+  --sound-ink:var(--art-ink,#163c52);
+  --sound-accent:var(--art-accent,#117c86);
+  --sound-paper:var(--art-paper,#fff);
+  --sound-wash:var(--art-wash,#e2f3ef);
+  --sound-success:var(--art-success,#2c805f);
+  flex:1; display:flex; flex-direction:column; justify-content:center;
+  min-width:0; color:var(--sound-ink);
+}
+.tour-sound-stage {display:grid; grid-template-columns:minmax(70px,25%) minmax(0,1fr); gap:6px; align-items:center; flex:1; min-height:80px}
+.tour-sound-instrument {display:block; width:100%; min-height:78px; height:100%; max-height:165px; overflow:visible}
+.tour-sound-instrument .tour-sound-halo {fill:var(--sound-wash)}
+.tour-sound-instrument .sound-paper {fill:var(--sound-paper);stroke:var(--sound-ink);stroke-width:2.6px}
+.tour-sound-instrument .sound-tint {fill:var(--sound-wash);stroke:var(--sound-ink);stroke-width:2.7px}
+.tour-sound-instrument .sound-fill {fill:var(--sound-accent);fill-opacity:.25;stroke:var(--sound-ink);stroke-width:2px}
+.tour-sound-instrument .sound-accent {stroke:var(--sound-accent);stroke-width:3.5px}
+.tour-sound-instrument .sound-ink {stroke:var(--sound-ink);stroke-width:2.5px}
+.tour-sound-instrument .sound-fine {stroke:var(--sound-ink);stroke-width:1.9px}
+.tour-sound-lanes {min-width:0; display:grid; align-content:center; gap:4px; padding:3px 0}
+.tour-sound-track-label {display:flex; align-items:center; gap:6px; margin-bottom:3px; color:var(--sound-ink); font-size:.76rem; line-height:1.15; font-weight:650; overflow-wrap:anywhere}
+.tour-sound-track-label i {width:7px;height:7px;border-radius:50%;background:var(--sound-accent)}
+.tour-sound-lane-1 .tour-sound-track-label i {background:var(--sound-success)}
+.tour-sound-graph {position:relative; overflow:hidden; isolation:isolate; height:clamp(56px,8vw,94px); border-radius:6px; background:var(--sound-paper); border:1px solid color-mix(in srgb,var(--sound-ink) 23%,var(--sound-paper))}
+.tour-sound-grid {position:absolute; inset:0;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(12.5% - 1px),color-mix(in srgb,var(--sound-ink) 11%,transparent) calc(12.5% - 1px),color-mix(in srgb,var(--sound-ink) 11%,transparent) 12.5%)}
+.tour-sound-grid::before {content:''; position:absolute; inset:50% 0 auto; border-top:1px solid color-mix(in srgb,var(--sound-ink) 24%,transparent)}
+.tour-sound-art .tour-waveform-poster.tour-sound-ink {position:absolute; inset:8% 2%; width:96%; height:84%; overflow:visible}
+.tour-sound-art .tour-waveform-poster::before {content:none}
+.tour-sound-ink canvas,.tour-sound-fallback {position:absolute; inset:0; display:block; width:100%; height:100%; color:var(--sound-ink)}
+.tour-sound-lane-1 .tour-sound-ink canvas {color:var(--sound-success)}
+.tour-sound-ink canvas[data-drawn=true]+.tour-sound-fallback {display:none}
+.tour-sound-selection {position:absolute; inset:0 14% 0 0; background:var(--sound-wash); opacity:.85}
+.tour-sound-head {position:absolute; inset:0 auto 0 86%; width:2px; background:var(--sound-accent)}
+.tour-sound-head::before {position:absolute; content:''; left:-3px; top:0; border-top:6px solid var(--sound-accent); border-inline:4px solid transparent}
+.tour-sound-art[data-delivery="record"] .tour-sound-selection {display:none}
+.tour-sound-art[data-delivery="record"] .tour-sound-head,.tour-sound-art[data-delivery="import"] .tour-sound-head {left:96%}
+.tour-sound-art[data-delivery="import"] .tour-sound-selection {display:none}
+.tour-sound-art[data-delivery="inspect"] .tour-sound-selection {inset:0 24% 0 32%; border-inline:2px solid var(--sound-accent); background:color-mix(in srgb,var(--sound-accent) 26%,var(--sound-paper)); transform-origin:0 50%}
+.tour-sound-art[data-delivery="inspect"] .tour-sound-head {left:72%}
+.tour-sound-art[data-delivery="inspect"] .tour-sound-boundary {position:absolute; inset:0 auto 0 32%; border-left:2px solid var(--sound-accent)}
+.tour-sound-art[data-delivery="compare"] .tour-sound-graph {height:clamp(27px,4.25vw,47px)}
+.tour-sound-art[data-delivery="compare"] .tour-sound-selection:not(.tour-sound-lane-1 *) {background:var(--sound-wash)}
+.tour-sound-art[data-delivery="compare"] .tour-sound-head {left:86%}
+.tour-sound-transcript {display:flex; align-items:center; gap:8px; padding:5px 9px; color:var(--sound-ink); background:var(--sound-wash); border-left:3px solid var(--sound-accent); border-radius:3px; font-weight:630; font-size:.91rem; line-height:1.25; overflow-wrap:anywhere}
+.tour-sound-transcript svg {flex:none;color:var(--sound-accent)}
+.tour-sound-mic,.tour-sound-air,.tour-sound-headphones,.tour-sound-transfer {transform-box:fill-box;transform-origin:center}
+@keyframes tour-sound-write {0%,24%{clip-path:inset(0 100% 0 0)} 79%,100%{clip-path:inset(0)}}
+@keyframes tour-sound-transfer-chart {0%,30%{opacity:0;transform:translateX(-18px) scaleX(.7)} 60%,100%{opacity:1;transform:translateX(0) scaleX(1)}}
+@keyframes tour-sound-capture-head {0%,24%{left:2%}79%,100%{left:96%}}
+@keyframes tour-sound-sweep {0%,36%{left:3%}83%,100%{left:86%}}
+@keyframes tour-sound-listen-fill {0%,36%{transform:scaleX(0)}83%,100%{transform:scaleX(1)}}
+@keyframes tour-sound-mic-lean {0%,18%{transform:translate(-5px,4px) rotate(-8deg)}32%,75%,100%{transform:translate(0) rotate(0)}}
+@keyframes tour-sound-utterance {0%,20%,37%,57%{opacity:.35;transform:scale(.86)}29%,47%,69%{opacity:1;transform:scale(1.16)}86%,100%{opacity:1;transform:scale(1)}}
+@keyframes tour-sound-headphone-nod {0%,36%,59%,82%,100%{transform:translateY(0)}45%,69%{transform:translateY(2px)}}
+@keyframes tour-sound-move-file {0%,29%{transform:translate(-17px,0);opacity:.35}54%,100%{transform:translate(0);opacity:1}}
+@keyframes tour-sound-scan {0%,33%{transform:translate(-24px,14px)}60%,100%{transform:translate(0,0)}}
+@keyframes tour-sound-isolate {0%,34%{transform:scaleX(.03);opacity:.2}63%,100%{transform:scaleX(1);opacity:.85}}
+@keyframes tour-sound-review-head {0%,38%{left:32%}77%,100%{left:72%}}
+@keyframes tour-sound-first-pass {0%,19%{left:2%}51%,100%{left:86%}}
+@keyframes tour-sound-second-pass {0%,53%{left:2%}85%,100%{left:86%}}
+@keyframes tour-sound-split-takes {0%,32%{transform:translate(-18px,-20px);opacity:.5}59%,100%{transform:translate(0);opacity:1}}
+@keyframes tour-sound-readback {0%,58%{opacity:0;transform:translateY(6px)}75%,100%{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:no-preference){
+  .tour-scene[data-started="true"] .tour-sound-art :is(.tour-sound-ink,.tour-sound-head,.tour-sound-selection,.tour-sound-mic,.tour-sound-air,.tour-sound-transfer,.tour-sound-glass,.tour-sound-second-card,.tour-sound-headphones,.tour-sound-transcript) {
+    animation:var(--sound-motion,none) var(--tour-beat,5s) ease-in-out both;
+  }
+  .tour-sound-art[data-delivery="record"] .tour-sound-ink {--sound-motion:tour-sound-write}
+  .tour-sound-art[data-delivery="record"] .tour-sound-head,.tour-sound-art[data-delivery="import"] .tour-sound-head {--sound-motion:tour-sound-capture-head}
+  .tour-sound-art[data-delivery="import"] .tour-sound-ink {--sound-motion:tour-sound-transfer-chart}
+  .tour-sound-art[data-delivery="listen"] .tour-sound-head {--sound-motion:tour-sound-sweep}
+  .tour-sound-art[data-delivery="listen"] .tour-sound-selection {--sound-motion:tour-sound-listen-fill;transform-origin:left center}
+  .tour-sound-art[data-delivery="inspect"] .tour-sound-head {--sound-motion:tour-sound-review-head}
+  .tour-sound-art[data-delivery="inspect"] .tour-sound-selection {--sound-motion:tour-sound-isolate}
+  .tour-sound-art[data-delivery="compare"] .tour-sound-lane-0 .tour-sound-head {--sound-motion:tour-sound-first-pass}
+  .tour-sound-art[data-delivery="compare"] .tour-sound-lane-1 .tour-sound-head {--sound-motion:tour-sound-second-pass}
+  .tour-sound-art[data-delivery="compare"] .tour-sound-lane-1 .tour-sound-ink,.tour-sound-second-card {--sound-motion:tour-sound-split-takes}
+  .tour-sound-mic {--sound-motion:tour-sound-mic-lean}
+  .tour-sound-air {--sound-motion:tour-sound-utterance}
+  .tour-sound-transfer {--sound-motion:tour-sound-move-file}
+  .tour-sound-glass {--sound-motion:tour-sound-scan}
+  .tour-sound-headphones {--sound-motion:tour-sound-headphone-nod}
+  .tour-sound-transcript {--sound-motion:tour-sound-readback}
+  .tour-scene[data-started][data-playing="false"] .tour-sound-art * {animation-play-state:paused}
+}

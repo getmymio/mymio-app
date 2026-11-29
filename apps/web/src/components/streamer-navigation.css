@@ -1,0 +1,18 @@
+/* Live operations stay separate from the setup path, with one keyboard tablist. */
+.streamer-workspace .streamer-navigation.streamer-grouped-navigation{display:grid;grid-template-columns:minmax(150px,.6fr) minmax(0,2fr);gap:16px;padding:0;border:0;border-radius:0;background:none;overflow:visible;margin:0 0 24px}
+.streamer-navigation-group{min-width:0;border:1px solid var(--border);border-radius:9px;background:#191b1f;padding:12px}
+.streamer-navigation-label{display:block;margin:0 0 9px;color:#b7b1ab;font-size:11px;font-weight:600;line-height:1.5;letter-spacing:.3px}
+.streamer-navigation-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-width:0}
+.streamer-navigation-group.group-operate .streamer-navigation-items{grid-template-columns:minmax(0,1fr)}
+.streamer-workspace .streamer-navigation.streamer-grouped-navigation button{justify-content:flex-start;padding:10px;min-width:0;min-height:44px;white-space:normal;line-height:1.5;text-align:left;font-size:12px}
+.streamer-workspace .streamer-navigation.streamer-grouped-navigation button:last-child:nth-child(odd){grid-column:auto}
+.streamer-section-save-help{color:#aab3bb;font-size:12px;line-height:1.8;max-width:82ch;margin:-10px 0 22px}
+.streamer-workspace .streamer-navigation-label{scroll-margin-top:24px}
+.streamer-workspace .sd-setup-shortcuts .sd-setup-path{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:1000px){.streamer-workspace .streamer-navigation.streamer-grouped-navigation{grid-template-columns:minmax(0,1fr)}.streamer-navigation-group.group-operate .streamer-navigation-items{grid-template-columns:repeat(2,minmax(0,1fr))}.streamer-navigation-items{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.streamer-workspace .streamer-navigation.streamer-grouped-navigation{gap:10px;margin-inline:0}.streamer-navigation-group{padding:10px}.streamer-navigation-items{grid-template-columns:repeat(2,minmax(0,1fr))}.streamer-workspace .streamer-navigation.streamer-grouped-navigation button{font-size:12px;padding:9px}.streamer-workspace .sd-setup-shortcuts .sd-setup-path{grid-template-columns:minmax(0,1fr)}}
+/* Keep every section reachable without placing a full settings menu above each task. */
+@media(max-width:650px){.streamer-workspace .streamer-navigation.streamer-grouped-navigation{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overscroll-behavior-inline:contain;scroll-padding-inline:6px;padding:4px 2px 10px;margin-bottom:14px}.streamer-grouped-navigation .streamer-navigation-group,.streamer-grouped-navigation .streamer-navigation-items{display:contents}.streamer-grouped-navigation .streamer-navigation-label{display:none}.streamer-workspace .streamer-navigation.streamer-grouped-navigation button{flex:none;width:auto;max-width:190px;white-space:nowrap;min-height:44px;padding:10px 12px;border:1px solid var(--border);background:#191b1f}.streamer-workspace .streamer-navigation.streamer-grouped-navigation button[aria-selected=true]{background:#3a2e29}}
+
+.streamer-section-save-help a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.streamer-retained-section[hidden]{display:none!important}

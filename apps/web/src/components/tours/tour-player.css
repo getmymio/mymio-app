@@ -1,0 +1,43 @@
+/* Guide chrome uses the same dialog, buttons, type and palette as the workspace.
+   The illustrated screen inside .tour-scene owns its white explainer palette. */
+dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"]{
+  width:min(1060px,calc(100vw - 40px));max-width:calc(100vw - 40px)
+}
+dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-heading{padding:16px 24px 12px;align-items:center}
+dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-heading .eyebrow{margin:0 0 4px}
+dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-heading h2{margin:0}
+dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-content{padding:16px 24px}
+.screen-tour,.screen-tour-stage{min-width:0}
+.screen-tour-meter{display:flex;gap:4px;margin:9px 0 12px}
+.screen-tour-meter span{flex:1;height:3px;overflow:hidden;border-radius:2px;background:var(--border)}
+.screen-tour-meter i{display:block;width:100%;height:100%;background:var(--accent);transform-origin:left;transform:scaleX(0)}
+.screen-tour-meter span[data-read=true]{background:var(--accent)}
+.screen-tour-description{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
+.screen-tour-caption{flex:1;min-width:0;min-height:83px}
+.screen-tour-caption small,.screen-tour-state{color:var(--muted);font-size:.79rem}
+.screen-tour-caption h3{margin:3px 0;color:var(--text);font-size:1.1rem}
+.modal .screen-tour-caption p{margin:0;font-size:.9rem;line-height:1.5;color:var(--text)}
+.screen-tour-chapters{position:relative;flex:none}
+.screen-tour-chapters>summary{list-style:none;cursor:pointer}
+.screen-tour-chapters>summary::-webkit-details-marker{display:none}
+.screen-tour-chapters>summary>span{color:var(--muted);font-variant-numeric:tabular-nums}
+.screen-tour-chapters nav{position:absolute;z-index:4;bottom:calc(100% + 5px);right:0;width:285px;max-width:75vw;padding:5px;border:1px solid var(--border);border-radius:8px;background:var(--panel-raised);box-shadow:0 8px 26px #0005}
+.screen-tour-chapters ol{list-style:none;overflow:auto;max-height:clamp(150px,38vh,320px);margin:0;padding:3px;overscroll-behavior:contain}
+.screen-tour-chapters li{margin:0;padding:0}
+.screen-tour-chapters button{background:transparent;color:var(--text);border:0;border-radius:5px;text-align:left;width:100%;padding:7px 8px;display:flex;align-items:baseline;gap:10px;font:inherit;line-height:1.4}
+.screen-tour-chapters button>span{color:var(--muted);min-width:2ch;text-align:right;font-variant-numeric:tabular-nums}
+.screen-tour-chapters button:hover{background:var(--bg)}
+.screen-tour-chapters button[aria-current=step]{color:var(--accent);box-shadow:inset 2px 0 var(--accent);background:var(--panel)}
+.screen-tour-controls,.screen-tour-step-controls{display:flex;align-items:center;gap:8px}
+.screen-tour-controls{margin-top:8px}.screen-tour-step-controls{margin-left:auto}
+.screen-tour .button{margin:0;min-height:36px;font-size:.81rem}
+.screen-tour .screen-tour-speed{width:auto;min-height:36px;font-size:.81rem}
+.screen-tour-state{margin-left:6px}
+.screen-tour-preference{margin-top:12px;border-top:1px solid var(--border);padding-top:3px}
+.screen-tour-preference .tour-preference-row{min-height:35px}
+@media(prefers-reduced-motion:reduce){.screen-tour-meter i{visibility:hidden}}
+@media(max-height:760px){
+  dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-heading{padding-block:9px}
+  dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-content{padding-block:10px}
+  .screen-tour-caption{min-height:72px}.screen-tour-preference{margin-top:7px}
+}

@@ -1,0 +1,18 @@
+.stream-context-card{margin-top:16px}.stream-context-fields,.stream-context-list{display:grid;gap:16px}.stream-context-fields label,.stream-context-item label,.stream-context-editor>label{display:grid;gap:6px}.stream-context-editor{display:grid;gap:16px}.stream-context-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-block:12px}.stream-context-item{min-width:0;border:1px solid var(--border,#35353d);border-radius:12px;padding:16px;display:grid;gap:12px}.stream-context-status{padding:12px;border:1px solid var(--border,#35353d);border-radius:10px;overflow-wrap:anywhere}.stream-context-editor textarea{min-height:100px;resize:vertical}.stream-context-editor input:not([type=checkbox]),.stream-context-editor select,.stream-context-editor textarea,.stream-context-fields input,.stream-context-item input:not([type=checkbox]),.stream-context-item select{width:100%;min-width:0;box-sizing:border-box}.stream-context-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;padding:12px;border:1px solid var(--border,#35353d);border-radius:10px}.stream-context-viewer-heading{display:flex;justify-content:space-between;gap:12px;align-items:start;flex-wrap:wrap}
+
+.stream-context-form{border:0;padding:0;margin:0;min-width:0}
+.stream-context-editor label.check-label,.stream-context-item label.check-label{display:flex;align-items:flex-start;gap:10px;line-height:1.6}
+.stream-context-form label.check-label input[type=checkbox]{flex:0 0 auto;margin-top:3px}
+.stream-context-actions [role=tab][aria-selected=true]{background:var(--accent,#ef957f);border-color:var(--accent,#ef957f);color:#141820}
+.stream-context-preview p{white-space:pre-wrap;margin-block:8px}
+.stream-context-editor[hidden],.channel-knowledge [hidden]{display:none}
+.channel-knowledge{line-height:1.6}
+.channel-knowledge-controls{display:grid;gap:16px}
+.channel-knowledge-list-heading{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.channel-knowledge-list-heading h3{font-size:15px;letter-spacing:normal}
+.channel-knowledge-list-heading .button{margin-left:auto}
+.channel-knowledge-list{display:grid;max-height:230px;overflow:auto;gap:6px;padding:4px;margin:0;list-style:none}
+.channel-knowledge-list li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 12px;border:1px solid var(--border);border-radius:8px}
+.channel-knowledge-list li>div{display:grid;overflow-wrap:anywhere}
+.channel-knowledge-list li small{color:var(--muted)}
+.channel-knowledge details>div{margin-top:10px;overflow-wrap:anywhere}

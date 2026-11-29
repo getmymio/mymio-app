@@ -1,0 +1,10 @@
+{
+  "name": "Mymio Launchpad",
+  "short_name": "Launchpad",
+  "start_url": "./launchpad/",
+  "scope": "./launchpad/",
+  "display": "standalone",
+  "background_color": "#10121c",
+  "theme_color": "#10121c",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

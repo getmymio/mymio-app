@@ -1,0 +1,18 @@
+.screen-guide-launcher{min-width:0}
+.screen-guide-launcher[hidden]{display:none}
+.live-chat-dialog-heading>.screen-guide-launcher,.sandbox-persona-dialog-header>.screen-guide-launcher{margin-left:auto;flex-shrink:0}
+.screen-guide-launcher>button{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;
+  padding:6px 11px;font-size:.8125rem;white-space:nowrap
+}
+.screen-guide-launcher>small{display:block;max-width:28ch;padding:4px;color:var(--text)}
+@media(max-width:650px){
+  .interface-view-bar:has(.screen-guide-launcher){flex-wrap:wrap;justify-content:flex-start}
+  .interface-view-bar:has(.screen-guide-launcher)>.interface-view-label{display:none}
+  .interface-view-bar>.screen-guide-launcher{margin-right:auto}
+  .interface-view-bar .screen-guide-launcher>button{padding-inline:7px;gap:5px}
+}
+@media(max-width:390px){
+  .interface-view-bar:has(.screen-guide-launcher) .interface-mode-switch>button{min-width:0;padding-inline:6px}
+  .interface-view-bar:has(.screen-guide-launcher) .interface-view-help summary{min-width:34px}
+}

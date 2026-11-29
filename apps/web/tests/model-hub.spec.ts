@@ -1,0 +1,113 @@
+import { test, expect } from '@playwright/test';
+import { catalogWeight, mockModelCatalog } from './model-hub-fixture';
+
+test('chooses languages across the index and compares multiple weights with their exact requirements', async ({ page }, testInfo) => {
+  const heart = await mockModelCatalog(page);
+  await page.goto('/models/?language=French');
+  const hub = page.getByRole('region', { name: 'Language and model catalog', exact: true });
+  const languages = hub.getByRole('complementary', { name: 'Choose a language', exact: true });
+  await expect(languages.getByRole('button', { name: /^French/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(hub.locator('.catalog-variant')).toHaveCount(2);
+  const verified = hub.getByRole('article', { name: 'Weight French base weights', exact: true });
+  await expect(verified).toContainText('french_base.safetensors');
+  await expect(verified).toContainText('1.20 GB');
+  await expect(verified).toContainText('CC-BY-4.0');
+  await verified.getByText('Required files and compatibility', { exact: true }).click();
+  await expect(verified.locator('dd')).toHaveText(['OmniVoice', 'tokenizer.json', 'audio_tokenizer/', 'config.json', '7a5c29f44ef12a6d0ff4e862ab004028db55adcf']);
+  const candidate = hub.getByRole('article', { name: 'Weight French legacy weights', exact: true });
+  await expect(candidate).toContainText('Matching vocabulary and architecture have not been verified.');
+  await expect(candidate).toContainText('Size not indexed');
+  await expect(candidate.getByRole('button', { name: 'Download model', exact: true })).toHaveCount(0);
+  await expect(verified.getByRole('button', { name: 'Download model', exact: true })).toBeEnabled();
+  await languages.getByRole('searchbox', { name: 'Search languages', exact: true }).fill('jap');
+  await languages.getByRole('button', { name: /^Japanese/ }).click();
+  await expect(hub.getByRole('article')).toHaveCount(1);
+  await expect(hub.getByRole('article')).toContainText('Unsupported architecture');
+  await expect(hub.getByRole('article').getByRole('button', { name: 'Download model', exact: true })).toHaveCount(0);
+  await languages.getByRole('searchbox', { name: 'Search languages', exact: true }).fill('');
+  await languages.getByRole('button', { name: /^All indexed languages/ }).click();
+  await hub.getByRole('searchbox', { name: 'Search models and repositories', exact: true }).fill('community/fr-voice');
+  await expect(hub.locator('.catalog-variant')).toHaveCount(2);
+  expect(heart.downloads).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath('language-hub-french-variants.png'), fullPage: true });
+});
+
+test('downloads only a verified weight and replaces progress with its installed Studio action', async ({ page }) => {
+  const heart = await mockModelCatalog(page);
+  await page.goto('/models/?language=English');
+  const hub = page.getByRole('region', { name: 'Language and model catalog', exact: true });
+  const weight = hub.getByRole('article', { name: 'Weight English FP16 weights', exact: true });
+  await weight.getByRole('button', { name: 'Download model', exact: true }).click();
+  await expect.poll(() => heart.downloads).toEqual(['english-fp16']);
+  await expect(weight.getByRole('status')).toContainText('verified model files are queued');
+  Object.assign(heart.jobs[0], { status: 'running', progress: 37, message: 'Downloading the verified weight and matching vocabulary.' });
+  await expect(weight.getByRole('progressbar', { name: 'Model download progress', exact: true })).toHaveAttribute('value', '37');
+  Object.assign(heart.jobs[0], { status: 'complete', progress: 100, message: 'Model files are installed.' });
+  Object.assign(heart.catalog.models.find(model => model.id === 'english-fp16')!, { status: 'ready', availability: 'ready', downloadable: false });
+  await expect(weight.getByRole('link', { name: 'Use in Studio', exact: true })).toHaveAttribute('href', '/studio/?checkpoint=english-fp16');
+  await expect(weight).toContainText('On your device');
+  await expect(weight.getByRole('button', { name: 'Download model', exact: true })).toHaveCount(0);
+  await hub.getByRole('button', { name: /^On this device/ }).click();
+  await expect(hub.locator('.catalog-variant')).toHaveCount(2);
+});
+
+test('continues partial discovery, reports real progress and keeps the saved list after a refresh error', async ({ page }) => {
+  const heart = await mockModelCatalog(page);
+  heart.catalog.discovery = { ...heart.catalog.discovery, status: 'partial', truncated: true, errors: ['The last public index request timed out.'] };
+  await page.goto('/models/?language=French');
+  const hub = page.getByRole('region', { name: 'Language and model catalog', exact: true });
+  await expect(hub).toContainText('This is a partial index.');
+  await hub.getByRole('button', { name: 'Continue discovery', exact: true }).click();
+  await expect.poll(() => heart.refreshes.length).toBe(1);
+  await expect(hub.getByRole('progressbar', { name: 'Model index refresh progress', exact: true })).not.toHaveAttribute('value');
+  heart.catalog.refresh_job!.progress = 25;
+  await expect(hub.getByRole('progressbar', { name: 'Model index refresh progress', exact: true })).toHaveAttribute('value', '25');
+  heart.catalog.models.push(catalogWeight('french-new', 'French newly indexed weights', 'French', 'fr'));
+  heart.catalog.discovery = { ...heart.catalog.discovery, status: 'ready', truncated: false, variant_count: 12, errors: [] };
+  heart.catalog.languages.find(language => language.id === 'fr')!.model_count = 3;
+  Object.assign(heart.catalog.refresh_job!, { status: 'complete', progress: 100, message: 'The next indexed page was merged into the saved catalog.' });
+  await expect(hub.getByRole('article', { name: 'Weight French newly indexed weights', exact: true })).toBeVisible();
+  await expect(hub.getByRole('button', { name: 'Refresh model list', exact: true })).toBeEnabled();
+  heart.control.refreshError = 'The public model index is unavailable. Try again later.';
+  await hub.getByRole('button', { name: 'Refresh model list', exact: true }).click();
+  await expect(hub.getByRole('alert')).toContainText('public model index is unavailable');
+  await expect(hub.getByRole('article')).toHaveCount(3);
+  await expect(hub.getByRole('button', { name: 'Retry discovery', exact: true })).toBeEnabled();
+});
+
+test('keeps cached results searchable when Heart disconnects and clearly disables downloads', async ({ page }, testInfo) => {
+  const heart = await mockModelCatalog(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/models/?language=French');
+  const hub = page.getByRole('region', { name: 'Language and model catalog', exact: true });
+  await expect(hub.getByRole('article')).toHaveCount(2);
+  heart.control.healthOffline = true;
+  await page.getByRole('button', { name: 'Refresh connection', exact: true }).click();
+  await expect(hub.getByRole('status').filter({ hasText: 'Showing the last loaded list' })).toBeVisible();
+  await expect(hub.getByRole('article', { name: 'Weight French base weights', exact: true }).getByRole('button', { name: 'Download model', exact: true })).toBeDisabled();
+  await hub.getByRole('searchbox', { name: 'Search models and repositories', exact: true }).fill('legacy');
+  await expect(hub.getByRole('article')).toHaveCount(1);
+  await hub.getByRole('button', { name: /^Needs review/ }).click();
+  await expect(hub.getByRole('article')).toContainText('French legacy weights');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('language-hub-mobile-cached.png'), fullPage: true });
+});
+
+test('bounds rendered variants and pages through the complete matching index', async ({ page }) => {
+  const heart = await mockModelCatalog(page);
+  for (let index = 0; index < 15; index++) heart.catalog.models.push(catalogWeight(`extra-${index}`, `Additional English weight ${index}`, 'English', 'en', { repo: `community/english-${index}` }));
+  heart.catalog.discovery.variant_count = heart.catalog.models.length;
+  heart.catalog.discovery.repo_count = 24;
+  Object.assign(heart.catalog.languages.find(language => language.id === 'en')!, { model_count: 17, downloadable_count: 16 });
+  await page.goto('/models/?language=English');
+  const hub = page.getByRole('region', { name: 'Language and model catalog', exact: true });
+  await expect(hub.locator('.catalog-variant')).toHaveCount(12);
+  await expect(hub.getByRole('navigation', { name: 'Model result pages', exact: true })).toContainText('Page 1 of 2');
+  await hub.getByRole('button', { name: 'Next weights', exact: true }).click();
+  await expect(hub.locator('.catalog-variant')).toHaveCount(5);
+  await expect(hub.getByRole('navigation', { name: 'Model result pages', exact: true })).toContainText('Page 2 of 2');
+  await hub.getByRole('button', { name: /^Unavailable/ }).click();
+  await expect(hub.getByText('No weights match these filters', { exact: true })).toBeVisible();
+  await hub.getByRole('button', { name: 'Clear model filters', exact: true }).click();
+  await expect(hub.locator('.catalog-variant')).toHaveCount(12);
+});

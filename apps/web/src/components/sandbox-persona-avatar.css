@@ -1,0 +1,25 @@
+.sandbox-persona-avatar{display:block;width:100%;height:auto;aspect-ratio:1;overflow:visible;flex-shrink:0}
+.sandbox-persona-avatar .sandbox-persona-bob{transform-origin:80px 142px;transform:translateY(var(--persona-rise,0px)) scale(var(--persona-scale,1));transition:transform .14s ease-out}
+.sandbox-persona-avatar .sandbox-persona-mouth-talking{display:none}
+.sandbox-persona-avatar[data-state=talking] .sandbox-persona-mouth-idle{display:none}
+.sandbox-persona-avatar[data-state=talking] .sandbox-persona-mouth-talking{display:block}
+.sandbox-persona-avatar .sandbox-persona-prop{transform-origin:80px 133px}
+.sandbox-persona-avatar:hover .sandbox-persona-bob,:where(button,a,[role=button]):is(:hover,:focus-visible) .sandbox-persona-avatar .sandbox-persona-bob{animation:sandbox-persona-nod 1.5s ease-in-out infinite}
+.sandbox-persona-avatar:hover .sandbox-persona-eyes,:where(button,a,[role=button]):is(:hover,:focus-visible) .sandbox-persona-avatar .sandbox-persona-eyes{animation:sandbox-persona-blink 3s ease-in-out infinite;transform-origin:80px 78px}
+.sandbox-persona-avatar:hover .sandbox-persona-prop,:where(button,a,[role=button]):is(:hover,:focus-visible) .sandbox-persona-avatar .sandbox-persona-prop{animation:sandbox-persona-prop-sway 1.5s ease-in-out infinite}
+.sandbox-persona-avatar:hover .sandbox-persona-mouth-idle,:where(button,a,[role=button]):is(:hover,:focus-visible) .sandbox-persona-avatar .sandbox-persona-mouth-idle{display:none}
+.sandbox-persona-avatar:hover .sandbox-persona-mouth-talking,:where(button,a,[role=button]):is(:hover,:focus-visible) .sandbox-persona-avatar .sandbox-persona-mouth-talking{display:block;animation:sandbox-persona-chat .7s ease-in-out infinite;transform-origin:80px 100px}
+.sandbox-persona-avatar[data-reduced-motion=true] *{animation:none!important;transition:none!important}
+.sandbox-persona-avatar[data-reduced-motion=true] .sandbox-persona-bob{transform:none}
+.sandbox-persona-avatar[data-reduced-motion=true][data-state=idle] .sandbox-persona-mouth-idle{display:block!important}
+.sandbox-persona-avatar[data-reduced-motion=true][data-state=idle] .sandbox-persona-mouth-talking{display:none!important}
+@keyframes sandbox-persona-nod{0%,100%{transform:translateY(0) rotate(0)}35%{transform:translateY(-3px) rotate(-2deg)}70%{transform:translateY(-1px) rotate(2deg)}}
+@keyframes sandbox-persona-blink{0%,43%,48%,100%{transform:scaleY(1)}45%,46%{transform:scaleY(.12)}}
+@keyframes sandbox-persona-prop-sway{0%,100%{transform:rotate(0)}50%{transform:rotate(4deg)}}
+@keyframes sandbox-persona-chat{0%,100%{transform:scaleY(.75)}50%{transform:scaleY(1.15)}}
+@media(prefers-reduced-motion:reduce){
+ .sandbox-persona-avatar *{animation:none!important;transition:none!important}
+ .sandbox-persona-avatar .sandbox-persona-bob{transform:none!important}
+ .sandbox-persona-avatar[data-state=idle] .sandbox-persona-mouth-idle{display:block!important}
+ .sandbox-persona-avatar[data-state=idle] .sandbox-persona-mouth-talking{display:none!important}
+}

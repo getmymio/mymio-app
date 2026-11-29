@@ -1,0 +1,21 @@
+dialog[aria-labelledby="private-chant-arrangement-title"] {
+  width: min(36rem, calc(100vw - 1.5rem));
+}
+
+dialog[aria-labelledby="private-chant-arrangement-title"] :is(label, audio, select, input) {
+  display: block;
+  max-width: 100%;
+}
+
+dialog[aria-labelledby="private-chant-arrangement-title"] :is(audio, select, input) {
+  width: 100%;
+  margin-block: 0.4rem;
+}
+
+dialog[aria-labelledby="private-chant-arrangement-title"] input[type="number"] {
+  width: 8rem;
+}
+
+dialog[aria-labelledby="private-chant-arrangement-title"] p {
+  overflow-wrap: anywhere;
+}

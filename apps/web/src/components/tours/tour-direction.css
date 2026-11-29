@@ -1,0 +1,115 @@
+/* The measured button, tab, field, and result keep fixed positions. The
+   movement takes place inside their frames, so the illustrated pointer still
+   lands on the same controls while the camera draws attention to the result. */
+.tour-scene {
+  --tour-room: clamp(192px, calc(55vh - 221px), 326px);
+  --tour-art-height: clamp(75px, calc(19vh - 65px), 140px);
+  --tour-gutter: clamp(14px, 2.1cqw, 28px);
+  --tour-press-radius: 8px;
+}
+.tour-scene .tour-workarea {
+  grid-template-columns: minmax(0, .79fr) minmax(0, 1.78fr);
+  min-height: var(--tour-room);
+  gap: var(--tour-gutter);
+  padding: clamp(8px, 1.5vh, 17px) var(--tour-gutter);
+}
+.tour-scene :is(.tour-screen-bar, .tour-screen-tabs, .tour-frame-strip) {padding-inline: var(--tour-gutter)}
+.tour-scene .tour-screen-bar {min-height: 36px}
+.tour-scene .tour-frame-strip {min-height: 34px}
+.tour-scene .tour-origin-tile {gap: clamp(9px, 1.7vh, 18px)}
+.tour-scene .tour-example-fields {gap: clamp(6px, 1vh, 11px) 10px}
+.tour-scene .tour-example-field > span {font-size: clamp(.78rem, 1.4cqw, .95rem); margin-bottom: 4px}
+.tour-scene .tour-field-input {min-height: clamp(33px, 4.5vh, 47px); padding: 6px 10px}
+.tour-scene .tour-field-input b {font-size: clamp(.9rem, 1.62cqw, 1.08rem)}
+.tour-scene .tour-origin-drawing {position: relative}
+.tour-scene .tour-action-control {
+  min-height: clamp(39px, 5.1vh, 54px);
+  padding: 8px 9px;
+  font-size: clamp(.88rem, 1.58cqw, 1.06rem);
+}
+.tour-scene .tour-output-title {min-height: clamp(36px, 4.8vh, 50px); padding: 6px 13px; font-size: clamp(.9rem, 1.72cqw, 1.14rem)}
+.tour-scene .tour-output-check {width: 23px; height: 23px}
+.tour-scene .tour-rich-output {
+  --tour-camera-x: 4%; --tour-camera-y: 0%;
+  transform-origin: 69% 52%;
+  padding: clamp(8px, 1.4vh, 16px) clamp(10px, 1.6cqw, 22px);
+  gap: clamp(7px, 1.15vh, 12px);
+}
+.tour-scene[data-kind="wave"] .tour-rich-output {--tour-camera-x: -4%; --tour-camera-y: 2%}
+.tour-scene[data-kind="overlay"] .tour-rich-output {--tour-camera-x: 0%; --tour-camera-y: 5%; transform-origin: 50% 64%}
+.tour-scene[data-kind="timeline"] .tour-rich-output {--tour-camera-x: -4%; transform-origin: 25% 58%}
+.tour-scene :is(.tour-output-example, .tour-form-receipt) {
+  min-height: 34px; padding: 6px 10px; font-size: clamp(.9rem, 1.64cqw, 1.1rem); line-height: 1.3;
+}
+.tour-scene .tour-alert-preview {gap: clamp(10px, 1.34cqw, 18px); padding: clamp(8px, 1.2cqw, 15px)}
+.tour-scene .tour-alert-host {width: clamp(51px, 7.5cqw, 86px); height: auto; aspect-ratio: 1}
+.tour-scene .tour-alert-message {font-size: clamp(1rem, 1.95cqw, 1.42rem)}
+.tour-scene .tour-waveform-poster {height: var(--tour-art-height)}
+.tour-scene .tour-audio-example {grid-template-columns: 34px minmax(0, 1fr); gap: 10px}
+.tour-scene .tour-audio-indicator {width: 34px; height: 34px}
+.tour-scene .tour-clip-timeline {flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 9px 12px}
+.tour-scene .tour-timeline-ruler {font-size: .76rem; padding-bottom: 6px}
+.tour-scene .tour-clip-lane {margin-top: clamp(6px, 1.1vh, 11px)}
+.tour-scene .tour-clip-track {height: clamp(26px, 4vh, 44px)}
+.tour-scene .tour-meter-bars {height: var(--tour-art-height); gap: clamp(2px, .29cqw, 5px)}
+.tour-scene .tour-progress-box, .tour-scene .tour-amount-result {flex: 1; min-height: 70px}
+.tour-scene .tour-progress-box > span {font-size: clamp(.98rem, 1.9cqw, 1.3rem)}
+.tour-scene .tour-progress-track {height: clamp(14px, 2.6vh, 28px)}
+.tour-scene .tour-amount-result {font-size: clamp(1.5rem, 3.9cqw, 3rem)}
+.tour-scene .tour-list-example {flex: 1; align-content: center; gap: 9px 14px; grid-template-columns: minmax(0, 1.8fr) minmax(70px, 1fr)}
+.tour-scene .tour-example-entry {min-height: clamp(36px, 5.3vh, 57px); font-size: clamp(.88rem, 1.58cqw, 1.06rem); padding: 6px 8px}
+.tour-scene .tour-form-diagram {max-height: none; min-height: 0; align-content: center}
+.tour-scene .tour-result-drawing {height: var(--tour-art-height); max-height: none}
+.tour-scene .tour-mini-proof {padding-left: 8px}
+
+/* Stage the playback in time with the illustrated pointer (field 22%, press
+   49%, result 72%). Animation uses the compositor and ends at natural scale. */
+@media (prefers-reduced-motion: no-preference) {
+  .tour-scene[data-started="true"] .tour-rich-output {
+    animation: tour-camera-arrival var(--tour-beat) cubic-bezier(.22,.68,.28,1) both;
+  }
+  .tour-scene[data-started="true"] .tour-example-fields {
+    animation: tour-spotlight-fields var(--tour-beat) ease-in-out both;
+  }
+  .tour-scene[data-started="true"] .tour-origin-drawing::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: -4px;
+    border: 2px solid var(--art-accent);
+    border-radius: var(--tour-press-radius);
+    animation: tour-show-press var(--tour-beat) ease-out both;
+  }
+  .tour-scene[data-playing="false"] :is(.tour-rich-output, .tour-example-fields),
+  .tour-scene[data-playing="false"] .tour-origin-drawing::before {animation-play-state: paused}
+}
+@keyframes tour-camera-arrival {
+  0%, 34% {opacity: .68; transform: translate(var(--tour-camera-x), var(--tour-camera-y)) scale(.91)}
+  49% {opacity: .74; transform: translate(var(--tour-camera-x), var(--tour-camera-y)) scale(.93)}
+  73%, 100% {opacity: 1; transform: none}
+}
+@keyframes tour-spotlight-fields {
+  0%, 39% {opacity: 1}
+  51%, 73% {opacity: .7}
+  92%, 100% {opacity: 1}
+}
+@keyframes tour-show-press {
+  0%, 43% {opacity: 0; transform: scale(.99)}
+  46%, 51% {opacity: .9; transform: scale(1)}
+  64%, 100% {opacity: 0; transform: scale(1.075, 1.3)}
+}
+@media (max-height: 760px) {
+  .tour-scene .tour-screen-bar {min-height: 30px}
+  .tour-scene .tour-screen-tabs {min-height: 26px}
+  .tour-scene .tour-frame-strip {min-height: 30px}
+  .tour-scene .tour-example-field > span {margin-bottom: 2px}
+  .tour-scene .tour-origin-tile {gap: 7px}
+  .tour-scene .tour-field-input {min-height: 30px; padding-block: 4px}
+  .tour-scene .tour-action-control {min-height: 35px; padding-block: 5px}
+  .tour-scene .tour-form-example {gap: 6px}
+}
+@container (max-width: 640px) {
+  .tour-scene .tour-workarea {grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr)}
+  .tour-scene .tour-mini-proof {display: none}
+  .tour-scene .tour-list-example {grid-template-columns: 1fr}
+}

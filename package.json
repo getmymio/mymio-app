@@ -1,0 +1,16 @@
+{
+  "name": "mymio",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "workspaces": ["apps/web", "apps/studio", "apps/live"],
+  "scripts": {
+    "dev": "npm run dev --workspace @mymio/web",
+    "build": "npm run build --workspace @mymio/web && npm run build --workspace @mymio/studio && npm run build --workspace @mymio/live",
+    "dev:studio": "npm run dev --workspace @mymio/studio",
+    "dev:live": "npm run dev --workspace @mymio/live",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:web": "npm run test --workspace @mymio/web",
+    "test:regression": "npm run typecheck && npm run build && npm run test:regression --workspace @mymio/web"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@mymio/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "postbuild": "node scripts/normalize-export.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test",
+    "test:performance": "playwright test --config playwright.performance.config.ts",
+    "test:regression": "playwright test tests/regression- tests/bug-bash- tests/resource- tests/task-recovery-ux.spec.ts tests/speech-controls.unit.spec.ts tests/end-to-end-language-handoff.unit.spec.ts",
+    "test:export": "node --test scripts/normalize-export.test.mjs"
+  },
+  "dependencies": {
+    "gsap": "3.15.1",
+    "lucide-react": "1.67.0",
+    "motion": "14.14.0",
+    "next": "16.4.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@tailwindcss/postcss": "4.3.4",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tailwindcss": "4.3.4",
+    "typescript": "^5.9.3"
+  }
+}

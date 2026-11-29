@@ -1,0 +1,181 @@
+.chatbot-tools {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.chatbot-heading,
+.chatbot-actions,
+.chatbot-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chatbot-heading,
+.chatbot-inline {
+  justify-content: space-between;
+}
+
+.chatbot-heading {
+  margin-bottom: 6px;
+  gap: 12px;
+}
+
+.chatbot-tools p,
+.chatbot-tools small {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.chatbot-tools small,
+.chatbot-help,
+.chatbot-heading p {
+  color: var(--muted);
+}
+
+.chatbot-panel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel, #1b1d21);
+}
+
+.chatbot-panel > summary,
+.chatbot-record > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.chatbot-panel > summary::-webkit-details-marker,
+.chatbot-record > summary::-webkit-details-marker {
+  display: none;
+}
+
+.chatbot-panel > summary > span,
+.chatbot-record > summary > code {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.chatbot-panel > summary > svg:first-child {
+  color: var(--accent);
+}
+
+.chatbot-panel > summary > svg:last-child {
+  color: var(--muted);
+  transition: transform .16s ease;
+}
+
+.chatbot-panel[open] > summary > svg:last-child {
+  transform: rotate(180deg);
+}
+
+.chatbot-panel-body,
+.chatbot-mini-stack,
+.chatbot-result,
+.chatbot-form > fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.chatbot-panel-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.chatbot-mini-stack:empty {
+  display: none;
+}
+
+.chatbot-record,
+.chatbot-result {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-raised, #212328);
+}
+
+.chatbot-record > summary > small {
+  margin-inline-start: auto;
+}
+
+.chatbot-record > .chatbot-form,
+.chatbot-result {
+  padding: 12px;
+}
+
+.chatbot-form > fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.chatbot-form label > :is(input, select, textarea) {
+  margin-top: 4px;
+}
+
+.chatbot-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 10px;
+}
+
+.chatbot-form label.chatbot-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chatbot-check input[type=checkbox] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.chatbot-form > fieldset > button,
+.chatbot-result > button {
+  justify-self: start;
+}
+
+.chatbot-list,
+.chatbot-poll {
+  display: grid;
+  gap: 5px;
+  max-height: 280px;
+  overflow: auto;
+  margin: 0;
+  padding: 0 3px 0 0;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.chatbot-list > li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.chatbot-list > li > p {
+  flex: 1 1 155px;
+}
+
+.chatbot-poll progress {
+  width: 100%;
+  height: 9px;
+  accent-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chatbot-panel > summary > svg:last-child {
+    transition: none;
+  }
+}

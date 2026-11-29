@@ -1,0 +1,81 @@
+.live-process-art {
+  --workflow-phase: var(--story-phase, 0);
+  --journey: clamp(0, calc((var(--workflow-phase) - .05) * 1.45), 1);
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: clamp(192px, 34vh, 340px);
+  overflow: visible;
+  color: #29486b;
+  font-family: inherit;
+}
+.live-process-art [data-ink="blue"] {color: #3159a2; --tint: #e9effc}
+.live-process-art [data-ink="green"] {color: #126f59; --tint: #ddf2e9}
+.live-process-art [data-ink="amber"] {color: #96601a; --tint: #fff1cd}
+.live-process-art [data-ink="red"] {color: #a63d49; --tint: #fce6e9}
+.live-process-art [data-ink="violet"] {color: #70509d; --tint: #eee8fa}
+.live-process-art [data-ink="gray"] {color: #526878; --tint: #e9eef1}
+.live-process-art text {pointer-events: none; font-family: inherit; letter-spacing: normal}
+.live-process-art .lp-board {fill: #f9fcff; stroke: #c6d8e4; stroke-width: 1.5}
+.live-process-art .lp-grid {fill: none; stroke: #a2bfce; stroke-width: 1.3; opacity: .9}
+.lp-title {font-size: 22px; font-weight: 720; fill: #213b54}
+.lp-tag-bg {fill: var(--tint)}
+.lp-tag-text {fill: currentColor; font-size: 12.5px; font-weight: 680}
+.lp-rail {fill: none; stroke: #d9e5ed; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round}
+.lp-rail-inner {fill: none; stroke: #8aa4b9; stroke-width: 1.5; stroke-dasharray: 3 7; stroke-linecap: round}
+.lp-reject-route {fill: none; stroke: #b94859; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 5 5}
+.lp-paper {fill: #dae6ed; stroke: #c7d7e2; stroke-width: 1.5}
+.lp-paper-front {fill: #fff; stroke: #bbcedc; stroke-width: 1.7}
+.lp-muted-line {fill: none; stroke: #b5c8d8; stroke-width: 2; stroke-linecap: round}
+.lp-ticket-name, .lp-ticket-amount {fill: #284460; font-weight: 730; font-size: 14px}
+.lp-ticket-amount {font-size: 18px}
+.lp-tint-shape, .lp-result-box {fill: var(--tint); stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round}
+.lp-icon-field {fill: #fff; opacity: .8}
+.lp-monitor-border {fill: #2c465a; stroke: #183146; stroke-width: 2}
+.lp-monitor-name {fill: #234258; font-size: 11.5px; font-weight: 700}
+.lp-monitor-sub {fill: #3c5869; font-size: 10.5px}
+.lp-station-captions text, .lp-station-caption {fill: #213d53; font-size: 16px; font-weight: 670}
+.lp-station-captions text, .lp-station-notes text {text-anchor: middle}
+.lp-station-notes text, .lp-body-small, .lp-footnote, .lp-tick {fill: #465f74; font-size: 13px; font-weight: 520}
+.lp-footnote {font-size: 12.5px}
+.lp-body, .lp-subtitle, .lp-track-name {fill: #2b435a; font-size: 16px; font-weight: 580}
+.lp-subtitle {font-weight: 690}
+.lp-track-name {font-size: 14px}
+.lp-number, .lp-large {font-weight: 720; font-size: 21px; fill: #203f55; font-variant-numeric: tabular-nums}
+.lp-large {font-size: 29px}
+.lp-provider-symbol {fill: #fff; font-weight: 700; font-size: 13px}
+.lp-stop-note {fill: #9e3646; font-size: 14px; font-weight: 680}
+.lp-tick {text-anchor: middle; font-size: 12px; font-variant-numeric: tabular-nums}
+.lp-clip-bg {fill: var(--tint); stroke: currentColor; stroke-width: 1}
+.lp-clip-label {fill: currentColor; font-weight: 670; font-size: 13px}
+.lp-packet {
+  transform: translate(calc((var(--packet-x) + var(--travel-x) * var(--journey)) * 1px),
+    calc((var(--packet-y) + var(--travel-y) * var(--journey)) * 1px));
+}
+.lp-packet-label {fill: white; font-size: 11px; font-weight: 750}
+.lp-playhead, .lp-checkpoint {
+  transform: translateX(calc((var(--head-x) + var(--head-travel) * var(--workflow-phase)) * 1px));
+}
+.lp-goal-progress {
+  transform-box: fill-box; transform-origin: left;
+  transform: scaleX(calc(var(--from-level) + (var(--to-level) - var(--from-level)) * var(--journey)));
+}
+.lp-monitor-alert {
+  transform: translateY(calc((1 - var(--story-reveal, 1)) * 7px));
+  opacity: var(--story-reveal, 1);
+}
+.lp-hub-ring {
+  fill: none; stroke: currentColor; stroke-width: 1.5; stroke-dasharray: 4 6;
+  stroke-dashoffset: calc(-40px * var(--workflow-phase));
+}
+@supports (transform: scaleY(calc(.75 + sin(40deg) * .25))) {
+  .lp-wave-bar {
+    transform-box: fill-box; transform-origin: center;
+    transform: scaleY(calc(.75 + sin(calc(var(--workflow-phase) * 720deg + var(--offset))) * .25));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-process-art {--workflow-phase: 1; --journey: 1}
+  .lp-wave-bar, .lp-monitor-alert {transform: none}
+  .lp-monitor-alert {opacity: 1}
+}

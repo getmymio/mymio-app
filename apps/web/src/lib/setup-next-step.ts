@@ -1,0 +1,40 @@
+import type {Checkpoint,Profile,Reference} from './api';
+import {isReadyVoiceCheckpoint} from './voice-checkpoint';
+
+export type VoiceNextStep = {message:string;label:string;href?:string;recordingId?:string;offline?:boolean};
+
+function unsuitableRecording(reference:Reference) {
+  return reference.speaker_check?.status==='multiple_speakers'||reference.speaker_check?.speech_activity?.status==='no_speech';
+}
+
+export function savedVoiceIssue(profile:Profile,primary:Reference|undefined,checkpoints:Checkpoint[]):VoiceNextStep|null {
+  if(!checkpoints.some(model=>model.id===profile.checkpoint_id&&isReadyVoiceCheckpoint(model)))return {message:'This voice needs its speech model installed.',label:'Find the required model',href:'/models/'};
+  if(!primary)return {message:'The default recording is missing. Choose a saved recording or add a new one.',label:'Choose a recording'};
+  if(unsuitableRecording(primary))return {message:'The default recording needs one person speaking clearly. Choose another take.',label:'Change default recording'};
+  if(!primary.transcript.trim())return {message:`Add the words spoken in “${primary.name}” so this voice can read a new message.`,label:'Add recording transcript',recordingId:primary.id};
+  return null;
+}
+
+export function nextVoiceStep(profiles:Profile[],references:Reference[],checkpoints:Checkpoint[],libraryError:string|null) {
+  const byId=new Map(references.map(recording=>[recording.id,recording]));
+  const choices=profiles.map(profile=>({profile,issue:savedVoiceIssue(profile,byId.get(profile.reference_id),checkpoints)}));
+  const ready=choices.filter(choice=>!choice.issue);
+  if(ready.length) {
+    const query=new URLSearchParams({tab:'tts'});
+    // An unqualified sandbox link can restore a previously selected incomplete voice.
+    const suggested=ready.length===1||ready.length<profiles.length?ready[0].profile:null;
+    if(suggested)query.set('voice',suggested.id);
+    return {href:'/sandbox/?'+query, label:'Test a saved voice privately',
+      message:suggested?`Hear ${suggested.name} in the Speech Sandbox before using it live.`:'Choose a saved voice in the Speech Sandbox to hear a private test.'};
+  }
+  if(libraryError)return {href:'/voices/',label:'Open My Voices',message:'Open My Voices to check your saved recordings and profiles.'};
+  const repair=choices[0];
+  if(repair?.issue)return {href:`/voices/#voice-profile-${encodeURIComponent(repair.profile.id)}`,label:'Review saved voice',
+    message:`${repair.profile.name} needs attention. ${repair.issue.message}`};
+  const usable=references.filter(item=>!unsuitableRecording(item));
+  if(usable.some(item=>item.transcript?.trim()))return {href:'/voices/#create-voice-profile',label:'Create your first voice',
+    message:'You already have a transcribed recording. Choose it and name your first voice.'};
+  if(usable.length)return {href:`/voices/#reference-recording-${encodeURIComponent(usable[0].id)}`,label:'Review your recording',
+    message:`Listen to “${usable[0].name}” and add the words you spoke to create your first voice.`};
+  return {href:'/voices/#your-voice',label:'Create your first voice',message:'In Add a voice, record a short sample, upload a WAV, or find a speaker in YouTube or local media.'};
+}

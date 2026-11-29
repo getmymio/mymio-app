@@ -1,0 +1,72 @@
+/* Transforms stay inside the design artboard. The alert lifetime remains controlled by playback. */
+.overlay-canvas .overlay-stage.enter-wipe{animation:overlay-motion-wipe var(--entry-ms) ease-out both}
+.overlay-canvas .overlay-stage.enter-iris{animation:overlay-motion-iris var(--entry-ms) ease-out both}
+.overlay-canvas .overlay-stage.enter-drop{animation:overlay-motion-drop var(--entry-ms) cubic-bezier(.25,.82,.3,1.1) both}
+.overlay-canvas .overlay-stage.enter-swing{animation:overlay-motion-swing var(--entry-ms) ease-out both;transform-origin:top left}
+.overlay-canvas .overlay-stage.enter-unfold{animation:overlay-motion-unfold var(--entry-ms) ease-out both;transform-origin:top center}
+.overlay-canvas .overlay-stage.enter-glide-right{animation:overlay-motion-glide-right var(--entry-ms) ease-out both}
+.overlay-canvas .overlay-stage.is-exiting.exit-wipe{animation:overlay-motion-wipe var(--exit-ms) ease-in reverse both}
+.overlay-canvas .overlay-stage.is-exiting.exit-iris{animation:overlay-motion-iris var(--exit-ms) ease-in reverse both}
+.overlay-canvas .overlay-stage.is-exiting.exit-drop{animation:overlay-motion-drop-out var(--exit-ms) ease-in both}
+.overlay-canvas .overlay-stage.is-exiting.exit-tilt{animation:overlay-motion-tilt-out var(--exit-ms) ease-in both;transform-origin:bottom right}
+.overlay-canvas .overlay-stage.is-exiting.exit-fold{animation:overlay-motion-unfold var(--exit-ms) ease-in reverse both;transform-origin:top center}
+@keyframes overlay-motion-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes overlay-motion-iris{from{clip-path:circle(0% at 50% 50%)}to{clip-path:circle(75% at 50% 50%)}}
+@keyframes overlay-motion-drop{from{opacity:0;transform:translateY(-45%)}to{opacity:1;transform:none}}
+@keyframes overlay-motion-swing{from{opacity:0;transform:rotate(-17deg)}to{opacity:1;transform:none}}
+@keyframes overlay-motion-unfold{from{opacity:0;transform:perspective(800px) rotateX(-65deg) scaleY(.6)}to{opacity:1;transform:none}}
+@keyframes overlay-motion-glide-right{from{opacity:0;transform:translateX(26%)}to{opacity:1;transform:none}}
+@keyframes overlay-motion-drop-out{to{opacity:0;transform:translateY(45%)}}
+@keyframes overlay-motion-tilt-out{to{opacity:0;transform:rotate(14deg) translateY(24%)}}
+
+.overlay-stage:is([data-text-animation=wipe],[data-text-animation=pop],[data-text-animation=tilt],
+  [data-text-animation=glide],[data-text-animation=roll],[data-text-animation=stretch]) .overlay-word{
+  transition-property:opacity,translate,rotate,scale,clip-path;
+  transition-timing-function:ease-out;
+}
+.overlay-stage[data-text-animation] .overlay-word{transition-duration:var(--reveal-ms,350ms)}
+.overlay-stage[data-text-animation=wipe] .overlay-word{clip-path:inset(-.4em -.1em)}
+.overlay-stage[data-text-animation=wipe] .overlay-word[data-revealed=false]{clip-path:inset(-.4em 100% -.4em 0)}
+.overlay-stage[data-text-animation=pop] .overlay-word[data-revealed=false]{scale:1.45}
+.overlay-stage[data-text-animation=tilt] .overlay-word[data-revealed=false]{rotate:-16deg;translate:0 .2em}
+.overlay-stage[data-text-animation=glide] .overlay-word[data-revealed=false]{translate:-.7em 0}
+.overlay-stage[data-text-animation=roll] .overlay-word[data-revealed=false]{rotate:x 85deg;translate:0 .38em}
+.overlay-stage[data-text-animation=stretch] .overlay-word[data-revealed=false]{scale:.4 1.4}
+.overlay-stage[data-text-animation=spotlight] .overlay-word[data-highlighted=true]{
+  text-decoration:underline .11em var(--accent);text-underline-offset:.14em;
+  background-color:color-mix(in srgb,var(--accent) 20%,transparent);border-radius:.14em;
+}
+.overlay-stage.motion-reduced .overlay-word{clip-path:none!important;rotate:none!important;transition:none!important}
+
+.talking-head{display:grid;place-items:center;position:relative;aspect-ratio:1;width:auto;height:100%;max-height:180px;max-width:100%;min-width:0;min-height:0;flex:none}
+.talking-head:not([data-frame=open]){overflow:hidden}
+.talking-head[data-frame=circle]{border-radius:50%}
+.talking-head[data-frame=rounded]{border-radius:22%}
+.head-framing,.head-posture{width:100%;height:100%;min-width:0;min-height:0;display:grid;place-items:center}
+.head-posture{transform-origin:50% 78%;transition:transform 75ms linear}
+.talking-head[data-reduced=true] .head-posture{transition:none}
+.talking-head .head-posture>.reactive-avatar,.overlay-stage.overlay-stage .overlay-visual .talking-head .reactive-avatar{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
+.head-edit-button{margin:10px 0}
+.head-editor-content{display:grid;gap:16px}
+.head-editor-content details{border-top:1px solid var(--border);padding-top:10px}
+.head-editor-content summary{cursor:pointer;padding:6px 0;font-weight:600}
+.head-editor-content p{font-size:12px;color:var(--muted);line-height:1.6}
+.head-audition{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.head-audition-controls{display:grid;gap:8px;flex:1;min-width:min(100%,13rem)}
+.head-audition-controls [role=group],.head-edit-actions{display:flex;gap:6px;flex-wrap:wrap}
+.head-audition-controls [aria-pressed=true]{border-color:var(--accent)}
+.head-audition-controls>button{justify-self:start}
+.head-swatch{background:repeating-conic-gradient(#25272d 0 25%,#32353b 0 50%) 50%/16px 16px;
+  width:128px;height:128px;border-radius:8px;overflow:hidden;display:grid;place-items:center}
+.head-edit-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));align-items:start;gap:16px;margin:8px 0}
+.head-slider{display:grid;align-items:center;grid-template-columns:1fr auto;gap:8px}
+.head-slider input{grid-column:1/-1}
+.head-slider output{font-variant-numeric:tabular-nums;color:var(--text)}
+.head-state-list{list-style:none;margin:0;padding:0}
+.head-state-list li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding:6px 0}
+.head-state-list li>span{flex:1}
+.head-state-list li>img{width:42px;height:42px;object-fit:contain}
+.head-pose-tools{display:grid;gap:8px}
+.head-pose-tools>p{margin:0}
+.head-pose-tools>button{justify-self:start}
+.head-edit-actions{justify-content:flex-end}

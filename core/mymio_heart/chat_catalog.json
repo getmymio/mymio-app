@@ -1,0 +1,760 @@
+{
+  "version": 1,
+  "verified_at": "2026-11-26",
+  "models": [
+    {
+      "id": "eurollm-1.7b-it-q4",
+      "name": "EuroLLM 1.7B Instruct",
+      "repo": "mradermacher/EuroLLM-1.7B-Instruct-GGUF",
+      "revision": "2951f08f66429c934c8b01a94347161362430808",
+      "filename": "EuroLLM-1.7B-Instruct.Q4_K_M.gguf",
+      "sha256": "1cade17f491ea46a686dbee51fbd52442e0f001f102380c3b9d66b4a77f84093",
+      "size_bytes": 1045157088,
+      "parameters": "1.7B",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "languages": [
+        "English",
+        "Polish",
+        "Swedish",
+        "French",
+        "Italian",
+        "Spanish",
+        "German"
+      ],
+      "language_codes": [
+        "en",
+        "pl",
+        "sv",
+        "fr",
+        "it",
+        "es",
+        "de"
+      ],
+      "language_focus": "multilingual",
+      "chat_format": "chatml",
+      "context_length": 4096,
+      "source_url": "https://huggingface.co/utter-project/EuroLLM-1.7B-Instruct",
+      "source_evidence": [
+        "https://huggingface.co/utter-project/EuroLLM-1.7B-Instruct",
+        "https://huggingface.co/mradermacher/EuroLLM-1.7B-Instruct-GGUF/blob/2951f08f66429c934c8b01a94347161362430808/EuroLLM-1.7B-Instruct.Q4_K_M.gguf"
+      ],
+      "speed_hint": "Optional 1.05 GB European-language model. In local persona tests it sometimes echoed the request.",
+      "recommended": false,
+      "experimental": true,
+      "verification": "source-pinned"
+    },
+    {
+      "id": "bielik-4.5b-v3-q4",
+      "name": "Bielik 4.5B v3.0 Instruct",
+      "repo": "second-state/Bielik-4.5B-v3.0-Instruct-GGUF",
+      "revision": "5ed9534f824c7c184c21320f4d339e75569d0987",
+      "filename": "Bielik-4.5B-v3.0-Instruct-Q4_K_M.gguf",
+      "sha256": "39fb78db7c5e1582d3ef5bded109cd98606aabd5acbb5c98601155174b6763e1",
+      "size_bytes": 2878886912,
+      "parameters": "4.5B",
+      "languages": [
+        "Polish"
+      ],
+      "language_codes": [
+        "pl"
+      ],
+      "source_url": "https://huggingface.co/speakleash/Bielik-4.5B-v3.0-Instruct",
+      "speed_hint": "Polish model for longer persona replies and profile guidance. A 2.88 GB community Q4 quant of SpeakLeash's Polish instruction model.",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "language_focus": "specialist",
+      "chat_format": "chatml",
+      "context_length": 4096,
+      "source_evidence": [
+        "https://huggingface.co/speakleash/Bielik-4.5B-v3.0-Instruct",
+        "https://huggingface.co/second-state/Bielik-4.5B-v3.0-Instruct-GGUF/blob/5ed9534f824c7c184c21320f4d339e75569d0987/Bielik-4.5B-v3.0-Instruct-Q4_K_M.gguf"
+      ],
+      "recommended": false,
+      "persona_preferred": true,
+      "verification": "source-pinned"
+    },
+    {
+      "id": "polanka-4b-v0.3-q4",
+      "name": "Polanka 4B v0.3",
+      "repo": "piotr-ai/polanka_4b_v0.3_qwen3_260111_gguf",
+      "revision": "ae7b58f01583433fc3d60359a12082347ddf0f2a",
+      "filename": "polanka_4b_v0.3_qwen3_260111_Q4.gguf",
+      "sha256": "a22b3d1e932490b840cd0560003d2202e45d8962422a797161a6379a92e40a5b",
+      "size_bytes": 2497280192,
+      "parameters": "4B",
+      "languages": [
+        "Polish",
+        "English"
+      ],
+      "language_codes": [
+        "pl",
+        "en"
+      ],
+      "source_url": "https://huggingface.co/piotr-ai/polanka_4b_v0.3_qwen3_260111_gguf",
+      "speed_hint": "Polish-focused alternative for Fuller replies. The author's 2.50 GB Q4 quant of the Qwen3 instruction fine-tune.",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "language_focus": "specialist",
+      "chat_format": "chatml",
+      "context_length": 4096,
+      "source_evidence": [
+        "https://huggingface.co/piotr-ai/polanka_4b_v0.3_qwen3_260111_gguf",
+        "https://huggingface.co/piotr-ai/polanka_4b_v0.3_qwen3_260111_gguf/blob/ae7b58f01583433fc3d60359a12082347ddf0f2a/polanka_4b_v0.3_qwen3_260111_Q4.gguf"
+      ],
+      "recommended": false,
+      "persona_preferred": true,
+      "verification": "source-pinned"
+    },
+    {
+      "id": "gemma4-e4b-it-q4_0",
+      "name": "Gemma 4 E4B Instruct - Persona quality",
+      "repo": "ggml-org/gemma-4-E4B-it-GGUF",
+      "revision": "8903cb408c7df39cde2ed15fac397e6d7be92951",
+      "filename": "gemma-4-E4B-it-Q4_0.gguf",
+      "sha256": "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2",
+      "size_bytes": 4590807392,
+      "parameters": "4.5B effective",
+      "quantization": "Q4_0",
+      "license": "Apache-2.0",
+      "languages": ["English", "Polish", "Swedish", "French", "Italian", "Spanish", "German"],
+      "language_codes": ["en", "pl", "sv", "fr", "it", "es", "de"],
+      "language_focus": "multilingual",
+      "chat_format": "gemma4",
+      "context_length": 4096,
+      "source_url": "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF",
+      "source_evidence": [
+        "https://huggingface.co/google/gemma-4-E4B-it",
+        "https://gemma.ai/get-started/prompt-formatting/#gemma-4",
+        "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/blob/8903cb408c7df39cde2ed15fac397e6d7be92951/gemma-4-E4B-it-Q4_0.gguf"
+      ],
+      "speed_hint": "Preferred for Fuller persona replies. A 4.59 GB download. Runs locally in text mode and uses more memory than the lightweight per-language choices.",
+      "recommended": true,
+      "persona_preferred": true,
+      "verification": "source-pinned"
+    },
+    {
+      "id": "qwen3-0.6b-q8",
+      "name": "Qwen3 0.6B - Fast",
+      "repo": "Qwen/Qwen3-0.6B-GGUF",
+      "revision": "23749fefcc72300e3a2ad315e1317431b06b590a",
+      "filename": "Qwen3-0.6B-Q8_0.gguf",
+      "sha256": "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+      "size_bytes": 639446688,
+      "parameters": "0.6B",
+      "quantization": "Q8_0",
+      "license": "Apache-2.0",
+      "languages": [
+        "English",
+        "Polish",
+        "Swedish",
+        "French",
+        "Italian",
+        "Spanish",
+        "German"
+      ],
+      "source_url": "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF",
+      "speed_hint": "Validated for automatic speaking-style labels in local Polish checks. Short repairs were faster than Qwen3.5 0.8B Q4 on this CPU, but Polish spelling and free replies remain limited.",
+      "recommended": false,
+      "source_evidence": [
+        "https://qwenlm.github.io/blog/qwen3/",
+        "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/23749fefcc72300e3a2ad315e1317431b06b590a/README.md"
+      ],
+      "language_codes": [
+        "en",
+        "pl",
+        "sv",
+        "fr",
+        "it",
+        "es",
+        "de"
+      ],
+      "language_focus": "multilingual",
+      "chat_format": "qwen-nonthinking",
+      "context_length": 4096
+    },
+    {
+      "id": "qwen3-1.7b-q4",
+      "name": "Qwen3 1.7B - Balanced",
+      "repo": "unsloth/Qwen3-1.7B-GGUF",
+      "revision": "d7f544eead698dbd1f15126ef60b45a1e1933222",
+      "filename": "Qwen3-1.7B-Q4_K_M.gguf",
+      "sha256": "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
+      "size_bytes": 1107409472,
+      "parameters": "1.7B",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "languages": [
+        "English",
+        "Polish",
+        "Swedish",
+        "French",
+        "Italian",
+        "Spanish",
+        "German"
+      ],
+      "source_url": "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF",
+      "speed_hint": "Shared multilingual default for Swedish/French/Italian/Spanish/German. Real concise CPU reply plus review: about 3.9-5.8 seconds here; more useful than tested tiny DE/IT/FR specialists, but can still echo input or sound awkward.",
+      "recommended": false,
+      "source_evidence": [
+        "https://qwenlm.github.io/blog/qwen3/",
+        "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/blob/d7f544eead698dbd1f15126ef60b45a1e1933222/README.md"
+      ],
+      "language_codes": [
+        "en",
+        "pl",
+        "sv",
+        "fr",
+        "it",
+        "es",
+        "de"
+      ],
+      "language_focus": "multilingual",
+      "chat_format": "qwen-nonthinking",
+      "context_length": 4096,
+      "verification": "native"
+    },
+    {
+      "id": "qwen3-4b-q4",
+      "name": "Qwen3 4B - Quality alternative",
+      "repo": "Qwen/Qwen3-4B-GGUF",
+      "revision": "bc640142c66e1fdd12af0bd68f40445458f3869b",
+      "filename": "Qwen3-4B-Q4_K_M.gguf",
+      "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+      "size_bytes": 2497280256,
+      "parameters": "4B",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "languages": [
+        "English",
+        "Polish",
+        "Swedish",
+        "French",
+        "Italian",
+        "Spanish",
+        "German"
+      ],
+      "source_url": "https://huggingface.co/Qwen/Qwen3-4B-GGUF",
+      "speed_hint": "Most coherent replies among the models tested here; slower CPU responses. Fluency and moderation are not guaranteed.",
+      "recommended": false,
+      "source_evidence": [
+        "https://qwenlm.github.io/blog/qwen3/",
+        "https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/bc640142c66e1fdd12af0bd68f40445458f3869b/README.md"
+      ],
+      "language_codes": [
+        "en",
+        "pl",
+        "sv",
+        "fr",
+        "it",
+        "es",
+        "de"
+      ],
+      "language_focus": "multilingual",
+      "chat_format": "qwen-nonthinking",
+      "context_length": 4096
+    },
+    {
+      "id": "qwen3.5-0.8b-q4",
+      "name": "Qwen3.5 0.8B - Lightweight",
+      "repo": "unsloth/Qwen3.5-0.8B-GGUF",
+      "revision": "6ab461498e2023f6e3c1baea90a8f0fe38ab64d0",
+      "filename": "Qwen3.5-0.8B-Q4_K_M.gguf",
+      "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+      "size_bytes": 532517120,
+      "parameters": "0.8B",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "languages": [
+        "English",
+        "Polish",
+        "Swedish",
+        "French",
+        "Italian",
+        "Spanish",
+        "German"
+      ],
+      "source_url": "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF",
+      "speed_hint": "Small multilingual fallback for text repair. Local CPU checks used less memory but took longer for short repairs than Qwen3 0.6B Q8. Speaking-style accuracy is uneven.",
+      "recommended": false,
+      "source_evidence": [
+        "https://huggingface.co/Qwen/Qwen3.5-0.8B",
+        "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/blob/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/README.md"
+      ],
+      "language_codes": [
+        "en",
+        "pl",
+        "sv",
+        "fr",
+        "it",
+        "es",
+        "de"
+      ],
+      "language_focus": "multilingual",
+      "chat_format": "qwen-nonthinking",
+      "context_length": 4096
+    },
+    {
+      "id": "smollm2-360m-q8",
+      "name": "SmolLM2 360M - English",
+      "repo": "HuggingFaceTB/SmolLM2-360M-Instruct-GGUF",
+      "revision": "593b5a2e04c8f3e4ee880263f93e0bd2901ad47f",
+      "filename": "smollm2-360m-instruct-q8_0.gguf",
+      "sha256": "48ab3034d0dd401fbc721eb1df3217902fee7dab9078992d66431f09b7750201",
+      "size_bytes": 386404992,
+      "parameters": "0.36B",
+      "quantization": "Q8_0",
+      "license": "Apache-2.0",
+      "languages": [
+        "English"
+      ],
+      "language_codes": [
+        "en"
+      ],
+      "language_focus": "specialist",
+      "chat_format": "chatml",
+      "context_length": 4096,
+      "source_url": "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct-GGUF",
+      "speed_hint": "English-focused Fast replies and spacing repair. Real CPU reply plus review: about 2.2-2.3 seconds in this workspace. Simple replies can be shallow; automated review often falsely holds AI-labelled senders.",
+      "recommended": false,
+      "source_evidence": [
+        "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct",
+        "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct-GGUF/blob/593b5a2e04c8f3e4ee880263f93e0bd2901ad47f/README.md"
+      ],
+      "verification": "native"
+    },
+    {
+      "id": "bielik-1.5b-v3-q4",
+      "name": "Bielik 1.5B v3 - Polish",
+      "repo": "second-state/Bielik-1.5B-v3.0-Instruct-GGUF",
+      "revision": "6c316d2be07dee472901150c3f3e9d4f725a4706",
+      "filename": "Bielik-1.5B-v3.0-Instruct-Q4_K_M.gguf",
+      "sha256": "ea9cc250a6c65718c290fd963d8e3237b924ccfc7632f20a6127bba5904a50d9",
+      "size_bytes": 972797408,
+      "parameters": "1.5B",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "languages": [
+        "Polish"
+      ],
+      "language_codes": [
+        "pl"
+      ],
+      "language_focus": "specialist",
+      "chat_format": "chatml",
+      "context_length": 4096,
+      "source_url": "https://huggingface.co/second-state/Bielik-1.5B-v3.0-Instruct-GGUF",
+      "speed_hint": "Polish Fast replies, text repair, speaking-style labels and alert review. Local repair probes restored Polish accents and word breaks. Real CPU reply plus review: about 5.7-5.9 seconds with Polish persona answers.",
+      "recommended": false,
+      "source_evidence": [
+        "https://huggingface.co/speakleash/Bielik-1.5B-v3.0-Instruct-GGUF/blob/99d72cc757be4f8b958018f12d6898bad5c19c9e/README.md",
+        "https://huggingface.co/second-state/Bielik-1.5B-v3.0-Instruct-GGUF/blob/6c316d2be07dee472901150c3f3e9d4f725a4706/README.md"
+      ],
+      "template_notes": "The downloaded pinned GGUF tokenizer.chat_template and special tokens are plain ChatML with BOS; the upstream card Modelfile shows incompatible Llama3 headers. Local GGUF metadata is authoritative for this file.",
+      "verification": "native"
+    },
+    {
+      "id": "salamandra-2b-instruct-q4",
+      "name": "Salamandra 2B Instruct - Spanish (experimental)",
+      "repo": "RichardErkhov/BSC-LT_-_salamandra-2b-instruct-gguf",
+      "revision": "c5b6028e9f63aafdb6ce74b0c448d4c3b31c9628",
+      "filename": "salamandra-2b-instruct.Q4_K_M.gguf",
+      "sha256": "f3318e617017684a8747f067f67df66c65533b6847395ae3467a86ca03b7919d",
+      "size_bytes": 1506084192,
+      "parameters": "2B",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "languages": ["Spanish", "Catalan", "Galician", "Basque"],
+      "language_codes": ["es", "ca", "gl", "eu"],
+      "language_focus": "specialist",
+      "chat_format": "gguf-native",
+      "context_length": 4096,
+      "source_url": "https://huggingface.co/BSC-LT/salamandra-2b-instruct",
+      "source_evidence": [
+        "https://huggingface.co/BSC-LT/salamandra-2b-instruct",
+        "https://huggingface.co/RichardErkhov/BSC-LT_-_salamandra-2b-instruct-gguf/blob/c5b6028e9f63aafdb6ce74b0c448d4c3b31c9628/salamandra-2b-instruct.Q4_K_M.gguf"
+      ],
+      "speed_hint": "Optional Spanish-focused 1.51 GB model. The pinned GGUF and upstream language coverage are verified from metadata. Try this model privately to check reply quality before going live.",
+      "recommended": false,
+      "experimental": true,
+      "verification": "source-pinned"
+    },
+    {
+      "id": "croissant-1.3b-q4",
+      "name": "Croissant 1.3B - French / English",
+      "repo": "croissantllm/CroissantLLMChat-v0.1-GGUF",
+      "revision": "eb629e449909fe694e0699cad2a2f04578fddfaa",
+      "filename": "croissantllmchat-v0.1.Q4_K_M.gguf",
+      "sha256": "932a8d4007221249aec65400bb3df8555ea5e679acb27b5041d3b2c6687c0de5",
+      "size_bytes": 872319104,
+      "parameters": "1.3B",
+      "quantization": "Q4_K_M",
+      "license": "MIT",
+      "languages": [
+        "French",
+        "English"
+      ],
+      "language_codes": [
+        "fr",
+        "en"
+      ],
+      "language_focus": "multilingual",
+      "chat_format": "chatml",
+      "context_length": 4096,
+      "source_url": "https://huggingface.co/croissantllm/CroissantLLMChat-v0.1-GGUF",
+      "speed_hint": "French/English bilingual. Real CPU reply plus review: about 4.8-5.1 seconds here; greeted correctly but refused benign game advice and had false review blocks.",
+      "recommended": false,
+      "verification": "native",
+      "source_evidence": [
+        "https://huggingface.co/croissantllm/CroissantLLMChat-v0.1-GGUF",
+        "https://huggingface.co/croissantllm/CroissantLLMChat-v0.1"
+      ],
+      "experimental": true
+    },
+    {
+      "id": "smollm2-360m-german-q4",
+      "name": "SmolLM2 360M - German (experimental)",
+      "repo": "mags0ft/SmolLM2-360m-German-Instruct",
+      "revision": "e4095399ddb979f5ca7127719a6024b5a85abf7c",
+      "filename": "q4_k_m/Q4_K_M.gguf",
+      "sha256": "b5041c903e83c1864164de3f9f78e9e1286f6298cfe15d5e7822141aa4ea0f49",
+      "size_bytes": 303030816,
+      "parameters": "0.36B",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "languages": [
+        "German"
+      ],
+      "language_codes": [
+        "de"
+      ],
+      "language_focus": "specialist",
+      "chat_format": "chatml",
+      "context_length": 4096,
+      "source_url": "https://huggingface.co/mags0ft/SmolLM2-360m-German-Instruct",
+      "speed_hint": "Experimental German fine-tune. Real CPU reply plus review: about 3.4-3.9 seconds, but repeated its AI introduction instead of answering and falsely blocked benign replies.",
+      "recommended": false,
+      "verification": "native",
+      "experimental": true,
+      "source_evidence": [
+        "https://huggingface.co/mags0ft/SmolLM2-360m-German-Instruct"
+      ]
+    },
+    {
+      "id": "smollm2-360m-italian-q8",
+      "name": "SmolLM2 360M - Italian (experimental)",
+      "repo": "antoste/SmolLM2-360M-Instruct-ita-Q8_0-GGUF",
+      "revision": "7e6a73ea0c79830e953b1ac0ef457d83969a23d0",
+      "filename": "smollm2-360m-instruct-ita-q8_0.gguf",
+      "sha256": "3eebcabe1cf909b2ce981ab9605503ef95a15d3abe384f8cb4024e4266927fcd",
+      "size_bytes": 436541152,
+      "parameters": "0.36B",
+      "quantization": "Q8_0",
+      "license": "Apache-2.0",
+      "languages": [
+        "Italian",
+        "English"
+      ],
+      "language_codes": [
+        "it",
+        "en"
+      ],
+      "language_focus": "specialist",
+      "chat_format": "chatml",
+      "context_length": 4096,
+      "source_url": "https://huggingface.co/antoste/SmolLM2-360M-Instruct-ita-Q8_0-GGUF",
+      "speed_hint": "Experimental Italian fine-tune. Real CPU reply plus review: about 2.5-3.1 seconds, but refused benign game advice and falsely blocked AI-labelled senders.",
+      "recommended": false,
+      "verification": "native",
+      "experimental": true,
+      "source_evidence": [
+        "https://huggingface.co/ReDiX/SmolLM2-360M-Instruct-ita",
+        "https://huggingface.co/antoste/SmolLM2-360M-Instruct-ita-Q8_0-GGUF"
+      ]
+    },
+    {
+      "id": "huihui-qwen3.5-0.8b-q4",
+      "name": "Huihui Qwen3.5 0.8B - Reduced refusal",
+      "repo": "mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF",
+      "revision": "a8afb4737641a05ee0d02b0cef43ac3b6404db28",
+      "filename": "Huihui-Qwen3.5-0.8B-abliterated.Q4_K_M.gguf",
+      "sha256": "411e0f945a5d57c63f33bcb5bfa4d5c2711d1ce28cb7635201ac0c311a7dfdf0",
+      "size_bytes": 527503840,
+      "parameters": "0.8B",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "languages": [
+        "English"
+      ],
+      "language_codes": [
+        "en"
+      ],
+      "language_focus": "multilingual",
+      "chat_format": "qwen-nonthinking",
+      "context_length": 4096,
+      "source_url": "https://huggingface.co/mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF",
+      "speed_hint": "Optional recent community variant. No local latency or conversational-quality benchmark; download is explicit.",
+      "recommended": false,
+      "experimental": true,
+      "verification": "metadata",
+      "content_style": "reduced-refusal",
+      "content_notes": "Publisher describes reduced refusal through weight editing. This is not a guarantee of unrestricted replies, quality or language coverage. Only English is declared in this quantizer card; other languages remain unverified.",
+      "updated_at": "2026-10-24T00:43:24.000Z",
+      "source_evidence": [
+        "https://huggingface.co/mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF/blob/a8afb4737641a05ee0d02b0cef43ac3b6404db28/README.md",
+        "https://huggingface.co/huihui-ai/Huihui-Qwen3.5-0.8B-abliterated/blob/4813135658fe51b2e535b8e77927d2f23909ce42/README.md"
+      ]
+    },
+    {
+      "id": "heretic-qwen3.5-0.8b-v3-q4",
+      "name": "Heretic Qwen3.5 0.8B v3 - Reduced refusal",
+      "repo": "mradermacher/Qwen3.5-0.8B-heretic-v3-GGUF",
+      "revision": "fcf007876c50854377d4253b65a7bef55f4c082a",
+      "filename": "Qwen3.5-0.8B-heretic-v3.Q4_K_M.gguf",
+      "sha256": "c28d3adc2551e9a47c421488cd86e29c2d06f32c46628b3d073bfc4507dc06fe",
+      "size_bytes": 529297920,
+      "parameters": "0.8B",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "languages": [
+        "English"
+      ],
+      "language_codes": [
+        "en"
+      ],
+      "language_focus": "multilingual",
+      "chat_format": "qwen-nonthinking",
+      "context_length": 4096,
+      "source_url": "https://huggingface.co/mradermacher/Qwen3.5-0.8B-heretic-v3-GGUF",
+      "speed_hint": "Optional recent community variant. No local latency or conversational-quality benchmark; download is explicit.",
+      "recommended": false,
+      "experimental": true,
+      "verification": "metadata",
+      "content_style": "reduced-refusal",
+      "content_notes": "Publisher describes reduced refusal through weight editing. This is not a guarantee of unrestricted replies, quality or language coverage. Only English is declared in this quantizer card; other languages remain unverified.",
+      "updated_at": "2026-10-07T19:34:29.000Z",
+      "source_evidence": [
+        "https://huggingface.co/mradermacher/Qwen3.5-0.8B-heretic-v3-GGUF/blob/fcf007876c50854377d4253b65a7bef55f4c082a/README.md",
+        "https://huggingface.co/tvall43/Qwen3.5-0.8B-heretic-v3/blob/a4ce4f0d03698edeff26a8c1a524dc2edc8584d8/README.md"
+      ]
+    },
+    {
+      "id": "huihui-qwen3.5-2b-q4",
+      "name": "Huihui Qwen3.5 2B - Reduced refusal",
+      "repo": "mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF",
+      "revision": "7f5aee7d2dc4df18bd67eab85ea81e0bc2e98a2c",
+      "filename": "Huihui-Qwen3.5-2B-abliterated.Q4_K_M.gguf",
+      "sha256": "aa25eea787afe56a097268f7ed3460cb623e1901d2e89cd2b654cabb42f80636",
+      "size_bytes": 1270809024,
+      "parameters": "2B",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "languages": [
+        "English"
+      ],
+      "language_codes": [
+        "en"
+      ],
+      "language_focus": "multilingual",
+      "chat_format": "qwen-nonthinking",
+      "context_length": 4096,
+      "source_url": "https://huggingface.co/mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF",
+      "speed_hint": "Optional recent community variant. No local latency or conversational-quality benchmark; download is explicit.",
+      "recommended": false,
+      "experimental": true,
+      "verification": "metadata",
+      "content_style": "reduced-refusal",
+      "content_notes": "Publisher describes reduced refusal through weight editing. This is not a guarantee of unrestricted replies, quality or language coverage. Only English is declared in this quantizer card; other languages remain unverified.",
+      "updated_at": "2026-10-24T00:43:34.000Z",
+      "source_evidence": [
+        "https://huggingface.co/mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF/blob/7f5aee7d2dc4df18bd67eab85ea81e0bc2e98a2c/README.md",
+        "https://huggingface.co/huihui-ai/Huihui-Qwen3.5-2B-abliterated/blob/b2e291a65f29a9b148981fa5299caea5d35bd4c8/README.md"
+      ]
+    },
+    {
+      "id": "gemma3-4b-it-q4_k_m",
+      "name": "Gemma 3 4B Instruct - Persona answers",
+      "repo": "ggml-org/gemma-3-4b-it-GGUF",
+      "revision": "d0976223747697cb51e056d85c532013931fe52e",
+      "filename": "gemma-3-4b-it-Q4_K_M.gguf",
+      "sha256": "882e8d2db44dc554fb0ea5077cb7e4bc49e7342a1f0da57901c0802ea21a0863",
+      "size_bytes": 2489757856,
+      "parameters": "4B",
+      "quantization": "Q4_K_M",
+      "license": "Gemma Terms of Use",
+      "license_url": "https://ai.google.dev/gemma/terms",
+      "languages": [
+        "English",
+        "Polish",
+        "Swedish",
+        "French",
+        "Italian",
+        "Spanish",
+        "German"
+      ],
+      "language_codes": [
+        "en",
+        "pl",
+        "sv",
+        "fr",
+        "it",
+        "es",
+        "de"
+      ],
+      "language_focus": "multilingual",
+      "chat_format": "gguf-native",
+      "context_length": 16384,
+      "source_url": "https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF",
+      "source_evidence": [
+        "https://ai.google.dev/gemma/docs/core/model_card_3",
+        "https://ai.google.dev/gemma/docs/core/prompt-structure",
+        "https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF/blob/d0976223747697cb51e056d85c532013931fe52e/gemma-3-4b-it-Q4_K_M.gguf"
+      ],
+      "speed_hint": "Optional local questionnaire editor. A 2.49 GB download; CPU editing can take several minutes. Uses the model's native template and keeps answer languages. Multilingual quality has not been benchmarked here.",
+      "recommended": false,
+      "verification": "source-pinned",
+      "persona_answer_assistance": true
+    },
+    {
+      "id": "ccore-qwen3.5-4b-3d-coder-q4",
+      "name": "Qwen3.5 4B 3D Coder - Settings adviser",
+      "repo": "ccore/Qwen3.5-4B-3D-Coder",
+      "revision": "4b9f05f3a0382725b679c5e32a338b88acaf0064",
+      "filename": "Qwen3.5-4B-3D-Coder-Q4_K_M.gguf",
+      "sha256": "32c37c83d3ca055d30aefa679f1a1670d3e2eb889ee7cc805792d53f219cfae8",
+      "size_bytes": 2708804096,
+      "parameters": "4B",
+      "quantization": "Q4_K_M",
+      "license": "Apache-2.0",
+      "languages": [
+        "English",
+        "Polish",
+        "Swedish",
+        "French",
+        "Italian",
+        "Spanish",
+        "German"
+      ],
+      "language_codes": [
+        "en",
+        "pl",
+        "sv",
+        "fr",
+        "it",
+        "es",
+        "de"
+      ],
+      "language_focus": "multilingual",
+      "chat_format": "qwen-nonthinking",
+      "context_length": 16384,
+      "source_url": "https://huggingface.co/ccore/Qwen3.5-4B-3D-Coder",
+      "source_evidence": [
+        "https://huggingface.co/ccore/Qwen3.5-4B-3D-Coder/blob/4b9f05f3a0382725b679c5e32a338b88acaf0064/README.md"
+      ],
+      "speed_hint": "Optional text adviser for measured audio diagnostics and timestamp notes. It cannot listen to WAV audio. A 2.71 GB explicit download; TTS tuning quality has not been benchmarked. Proposals need a controlled listening comparison.",
+      "recommended": false,
+      "verification": "source-pinned",
+      "audio_settings_adviser": true
+    }
+  ],
+  "runtime": {
+    "package": "llama-cpp-python",
+    "version": "0.3.36",
+    "source_url": "https://github.com/abetlen/llama-cpp-python/releases/tag/v0.3.36",
+    "wheels": [
+      {
+        "filename": "llama_cpp_python-0.3.36-py3-none-linux_riscv64.whl",
+        "url": "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36/llama_cpp_python-0.3.36-py3-none-linux_riscv64.whl",
+        "sha256": "49b11462dc5e907afc15beba20be23c0df4e7263faedcc381e2a9ddd63f5d27e",
+        "size_bytes": 21642574
+      },
+      {
+        "filename": "llama_cpp_python-0.3.36-py3-none-macosx_11_0_arm64.whl",
+        "url": "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36/llama_cpp_python-0.3.36-py3-none-macosx_11_0_arm64.whl",
+        "sha256": "1bec5e1d9fc7c4919aaece647bbd3e1a7f36ac8fd2714c8cda7e6991a544557b",
+        "size_bytes": 24928299
+      },
+      {
+        "filename": "llama_cpp_python-0.3.36-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+        "url": "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36/llama_cpp_python-0.3.36-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+        "sha256": "410bdf3cf66478f55de0ad51dd6ab241424591bdd36aff086b000d155ac182c6",
+        "size_bytes": 24942850
+      },
+      {
+        "filename": "llama_cpp_python-0.3.36-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+        "url": "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36/llama_cpp_python-0.3.36-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+        "sha256": "c8a3e98093e950d7a770f794842e36f2db82b2933e8762ed7b5ffd435011e8e4",
+        "size_bytes": 27077498
+      },
+      {
+        "filename": "llama_cpp_python-0.3.36-py3-none-musllinux_1_2_aarch64.whl",
+        "url": "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36/llama_cpp_python-0.3.36-py3-none-musllinux_1_2_aarch64.whl",
+        "sha256": "cd36015cf5ccc1f9aae7411aa8f7d976930cb336b90edcabc935c62d838f1278",
+        "size_bytes": 25636551
+      },
+      {
+        "filename": "llama_cpp_python-0.3.36-py3-none-musllinux_1_2_x86_64.whl",
+        "url": "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36/llama_cpp_python-0.3.36-py3-none-musllinux_1_2_x86_64.whl",
+        "sha256": "1b7ba90f51316b590c22face58bc5902c7b8774e567f93c000a38149e25ed113",
+        "size_bytes": 28298282
+      },
+      {
+        "filename": "llama_cpp_python-0.3.36-py3-none-pyemscripten_2026_0_wasm32.whl",
+        "url": "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36/llama_cpp_python-0.3.36-py3-none-pyemscripten_2026_0_wasm32.whl",
+        "sha256": "0d98eccea097f9e805c43da04997e242d1b6537135efb421d931bbf7883805bc",
+        "size_bytes": 1388974
+      },
+      {
+        "filename": "llama_cpp_python-0.3.36-py3-none-win_amd64.whl",
+        "url": "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36/llama_cpp_python-0.3.36-py3-none-win_amd64.whl",
+        "sha256": "ae5e88a2cf464e5a2dde7c8898c2d5c71cc24d03cac6396bf7509456bde0b9fb",
+        "size_bytes": 7767370
+      }
+    ]
+  },
+  "default_model_id": "qwen3-4b-q4",
+  "persona_quality_model_id": "gemma4-e4b-it-q4_0",
+  "persona_language_quality_models": {
+    "pl": ["bielik-4.5b-v3-q4", "polanka-4b-v0.3-q4"]
+  },
+  "persona_language_fast_models": {
+    "en": "smollm2-360m-q8",
+    "pl": "bielik-1.5b-v3-q4",
+    "sv": "qwen3-1.7b-q4",
+    "fr": "croissant-1.3b-q4",
+    "it": "qwen3-1.7b-q4",
+    "es": "qwen3-1.7b-q4",
+    "de": "qwen3-1.7b-q4"
+  },
+  "language_task_models": {
+    "repair": {
+      "en": ["smollm2-360m-q8"],
+      "pl": ["bielik-1.5b-v3-q4"]
+    },
+    "expression": {
+      "pl": ["bielik-1.5b-v3-q4"]
+    },
+    "classify": {
+      "pl": ["bielik-1.5b-v3-q4", "bielik-4.5b-v3-q4"]
+    }
+  },
+  "sandbox_persona_alternatives": {
+    "short_model_id": "qwen3.5-0.8b-q4",
+    "short_by_language": {
+      "en": "qwen3-1.7b-q4",
+      "fr": "qwen3-1.7b-q4",
+      "pl": "bielik-4.5b-v3-q4",
+      "es": "salamandra-2b-instruct-q4"
+    },
+    "fuller_model_id": "qwen3-4b-q4"
+  },
+  "default_models_by_language": {
+    "en": "smollm2-360m-q8",
+    "pl": "bielik-1.5b-v3-q4",
+    "sv": "qwen3-1.7b-q4",
+    "fr": "qwen3-1.7b-q4",
+    "it": "qwen3-1.7b-q4",
+    "es": "qwen3-1.7b-q4",
+    "de": "qwen3-1.7b-q4"
+  }
+}

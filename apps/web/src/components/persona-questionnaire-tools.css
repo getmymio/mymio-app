@@ -1,0 +1,29 @@
+.persona-questionnaire-tools{margin:1rem 0 1.3rem;padding:1rem;border:1px solid var(--border);border-radius:12px;min-width:0;background:var(--panel-raised)}
+.persona-questionnaire-actions{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.persona-questionnaire-help{font-size:.84rem;color:var(--muted);line-height:1.5;margin:.65rem 0 0}
+.persona-questionnaire-ai,.persona-questionnaire-review{margin-top:1rem;border-top:1px solid var(--border);padding-top:1rem;min-width:0}
+.persona-questionnaire-review:focus{outline:2px solid var(--accent);outline-offset:4px}
+.persona-questionnaire-review ol{padding-left:1.4rem;display:grid;gap:.9rem;max-height:27rem;overflow:auto;overscroll-behavior:contain}
+.persona-questionnaire-review li{padding:.65rem;border-radius:8px;background:var(--bg);overflow-wrap:anywhere}
+.persona-questionnaire-review h4{font-size:.9rem;line-height:1.5;margin:0 0 .2rem}
+.persona-questionnaire-review small{color:var(--muted)}
+.persona-questionnaire-review p{white-space:pre-wrap;margin:.4rem 0;line-height:1.6}
+.persona-questionnaire-review>.button,.persona-questionnaire-review>.text-button{margin:.6rem .6rem 0 0}
+.persona-answer-comparison{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:.6rem}
+.persona-answer-comparison>div{min-width:0}
+.persona-answer-comparison strong{font-size:.78rem;color:var(--muted)}
+.persona-questionnaire-external label{display:grid;gap:.4rem;margin:.75rem 0}
+.persona-questionnaire-external textarea{width:100%;max-width:100%;resize:vertical;font-family:inherit;line-height:1.5}
+.persona-questionnaire-job{margin:.75rem 0;padding:.75rem;border:1px solid var(--border);border-radius:8px}
+.persona-questionnaire-job progress{display:block;width:100%;margin:.6rem 0}
+.persona-answer-language{display:flex;align-items:center;gap:.5rem;margin:.4rem 0 1rem;font-size:.78rem;color:var(--muted)}
+.persona-answer-language select{max-width:14rem;font-size:.8rem;padding:.35rem .5rem}
+.persona-speaking-guide-body{border-top:1px solid var(--border);padding:1rem;display:grid;gap:.75rem;justify-items:start;overflow-wrap:anywhere}
+.persona-speaking-guide-body>p,.persona-speaking-guide-body dl,.persona-speaking-guide-body dd{margin:0}
+.persona-speaking-guide-body>small,.persona-speaking-guide-body dt{color:var(--muted)}
+.persona-speaking-guide-body>section{width:100%;display:grid;gap:.7rem;justify-items:start}
+.persona-speaking-guide-body dl{display:grid;gap:.65rem}
+.persona-speaking-guide-body dt{font-weight:650;font-size:.84rem}
+.persona-speaking-guide-body dd{line-height:1.5;white-space:pre-wrap}
+.persona-speaking-guide-body progress{display:block;max-width:100%;margin-top:.35rem}
+@media(max-width:600px){.persona-answer-comparison{grid-template-columns:1fr}.persona-questionnaire-tools{padding:.75rem}.persona-questionnaire-actions>.button{flex:1 1 12rem}.persona-questionnaire-review ol{max-height:24rem;padding-left:1rem}}

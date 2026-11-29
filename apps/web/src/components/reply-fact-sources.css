@@ -1,0 +1,30 @@
+.reply-fact-sources {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.reply-fact-sources > summary {
+  cursor: pointer;
+  padding-block: 5px;
+  color: var(--text);
+  font-weight: 650;
+}
+
+.reply-fact-sources > p,
+.reply-fact-sources li > span,
+.reply-fact-note { color: var(--muted); font-size: 12px; }
+
+.reply-fact-sources ul {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 3px;
+  padding-inline-start: 17px;
+}
+
+.reply-fact-sources li { overflow-wrap: anywhere; }
+.reply-fact-sources li > span { display: block; }
+.reply-fact-sources li > .reply-fact-used { color: var(--text); font-weight: 650; }
+.reply-fact-excerpt { margin: 3px 0 0; line-height: 1.4; }

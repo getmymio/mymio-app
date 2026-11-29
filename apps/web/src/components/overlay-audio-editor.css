@@ -1,0 +1,7 @@
+.overlay-audio-editor{display:grid;gap:16px}
+.overlay-audio-editor fieldset{min-width:0;margin:0;padding:15px;border:1px solid var(--border);border-radius:8px;display:grid;gap:10px}
+.overlay-audio-editor legend{font-weight:650;padding:0 5px}.overlay-audio-editor legend svg{vertical-align:middle}
+.overlay-audio-editor p,.overlay-audio-editor small{margin:0;line-height:1.5}
+.overlay-audio-files,.overlay-audio-actions{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px}
+.overlay-audio-files label{flex:1 1 190px;min-width:0}.overlay-audio-files select{width:100%}
+.overlay-channel-gain{display:grid;grid-template-columns:1fr auto;gap:5px}.overlay-channel-gain input{grid-column:1/-1;width:100%}

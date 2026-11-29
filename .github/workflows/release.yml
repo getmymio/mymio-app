@@ -1,0 +1,63 @@
+name: Publish source release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check release version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          expected="v$(node -p "require('./package.json').version")"
+          if [[ "$RELEASE_TAG" != "$expected" ]]; then
+            printf 'Tag %s must match package.json (%s).\n' "$RELEASE_TAG" "$expected" >&2
+            exit 1
+          fi
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            printf 'Release %s already exists.\n' "$RELEASE_TAG"
+            exit 0
+          fi
+
+          notes=$(mktemp)
+          trap 'rm -f "$notes"' EXIT
+          awk -v heading="## ${RELEASE_TAG#v}" '
+            { sub(/\r$/, "") }
+            /^## / { if (found) exit; found = ($0 == heading); next }
+            found { print }
+          ' CHANGELOG.md > "$notes"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            printf 'Add release notes under %s in CHANGELOG.md.\n' "## ${RELEASE_TAG#v}" >&2
+            exit 1
+          fi
+
+          options=()
+          if [[ "$RELEASE_TAG" == v0.* || "$RELEASE_TAG" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$RELEASE_TAG" --verify-tag --title "Mymio $RELEASE_TAG" \
+            --notes-file "$notes" "${options[@]}"

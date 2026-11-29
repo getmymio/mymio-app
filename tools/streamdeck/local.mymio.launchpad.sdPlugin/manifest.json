@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Author": "Mymio",
+  "Name": "Mymio Launchpad",
+  "Category": "Mymio Launchpad",
+  "Description": "Run a saved button from Mymio Live Launchpad, including alerts, OBS controls and macros.",
+  "UUID": "local.mymio.launchpad",
+  "Version": "1.1.0.0",
+  "SDKVersion": 2,
+  "CodePath": "plugin.mjs",
+  "Nodejs": {
+    "Version": "24"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "13"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "Icon": "images/plugin",
+  "CategoryIcon": "images/category",
+  "Actions": [
+    {
+      "Name": "Run Launchpad Button",
+      "UUID": "local.mymio.launchpad.run-button",
+      "Icon": "images/action",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "inspector.html",
+      "SupportedInMultiActions": true,
+      "Tooltip": "Run an alert, OBS control or macro saved in Mymio Live Launchpad.",
+      "States": [
+        {
+          "Image": "images/key",
+          "Title": "Choose\nbutton",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    }
+  ]
+}

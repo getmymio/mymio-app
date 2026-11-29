@@ -1,0 +1,9 @@
+/* Keep the workspace edges stable as users change pages and Streamer sections. */
+.workspace main{width:100%;max-width:none;margin-inline:0}
+@media(min-width:1201px){.workspace main{padding-inline:28px}}
+.workspace main :is(.sandbox-declutter,.catalog-hub,.settings-workspace,.training-workflow){max-width:none;width:100%;margin-inline:0}
+.workspace main .settings-workspace .settings-section{max-width:none}
+.workspace main .settings-workspace .settings-ownership-guide{max-width:none}
+.workspace main .tool-grid.voices-create-grid{max-width:none}
+.workspace main :is(.studio-grid.studio-compose,.studio-review,.studio-listen-download){max-width:none;margin-inline:0}
+.workspace main .streamer-workspace :is(.streamer-connections,.donation-analysis,.live-flow-grid,.live-chat-stack,.streamer-moderation-grid){max-width:none;width:100%;margin-inline:0}

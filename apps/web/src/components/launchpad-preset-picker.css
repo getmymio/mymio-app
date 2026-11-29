@@ -1,0 +1,183 @@
+.launchpad-dialog:has(.lp-presets) {
+  width: min(920px, calc(100vw - 26px));
+}
+
+.lp-presets {
+  display: grid;
+  gap: 12px;
+}
+
+.lp-presets-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lp-presets strong { color: var(--lp-fg); }
+
+.lp-presets-filters {
+  display: grid;
+  gap: 10px;
+}
+
+@media (min-width: 620px) and (min-height: 450px) {
+  .lp-dialog-body:has(.lp-presets) { scroll-padding-block-start: 136px; }
+  .lp-presets-filters {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: -4px calc(-1 * var(--lp-dialog-padding));
+    padding: 8px var(--lp-dialog-padding);
+    background: #1c1f24;
+    border-bottom: 1px solid var(--lp-line);
+  }
+}
+
+.lp-presets-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--lp-muted);
+  background: #15181d;
+  border: 1px solid #555e6c;
+  border-radius: 9px;
+}
+
+.lp-presets-search:has(input:focus-visible) { outline: 2px solid var(--lp-accent); outline-offset: 2px; }
+
+.launchpad-dialog .lp-presets-search > input[type=search],
+.workspace .launchpad-shell .launchpad-dialog .lp-dialog-body .lp-presets .lp-presets-search > input[type=search] {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  outline: none;
+  color: var(--lp-fg);
+  background: transparent;
+  font: inherit;
+}
+
+.launchpad-dialog .lp-presets-search > input:focus-visible { outline: none; }
+.lp-presets-search input::-webkit-search-cancel-button { appearance: none; }
+.lp-presets-search .lp-icon { min-width: 32px; width: 32px; min-height: 32px; padding: 0; }
+
+.lp-presets-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.launchpad-dialog .lp-presets-categories button {
+  border: 1px solid var(--lp-line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--lp-muted);
+  font-size: 13px;
+  min-height: 34px;
+  padding: 5px 10px;
+}
+
+.launchpad-dialog .lp-presets-categories button:hover { background: #292d35; color: var(--lp-fg); }
+.launchpad-dialog .lp-presets-categories button[aria-pressed=true] {
+  border-color: #a4776e;
+  background: #362c2e;
+  color: #ffe2d7;
+}
+
+.launchpad-dialog .lp-presets-count { margin: 0; font-size: 12px; }
+.lp-presets > .lp-link { justify-self: start; }
+
+.lp-presets-section + .lp-presets-section { margin-top: 18px; }
+.launchpad-dialog .lp-presets-section h3 { font-size: 15px; margin: 0 0 8px; }
+
+.lp-presets-section ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-presets-section li,
+.lp-preset-kit-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid var(--lp-line);
+  border-radius: 9px;
+  background: #22262d;
+  padding: 10px;
+}
+
+.lp-preset-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.lp-preset-copy strong { display: block; font-size: 14px; font-weight: 630; overflow-wrap: anywhere; }
+.launchpad-dialog .lp-preset-copy p { margin: 2px 0 0; line-height: 1.35; font-size: 12px; }
+.lp-presets-section li > .lp-button,
+.lp-preset-kit-card > .lp-button { white-space: nowrap; }
+
+.launchpad-dialog .lp-presets-prerequisite {
+  color: #eec491;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.lp-presets-section > .lp-presets-prerequisite { margin: 0 0 8px; }
+.lp-preset-kit-card { background: #2b2636; border-color: #5b5071; }
+.lp-preset-kit > .lp-link { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
+
+.lp-preset-kit .lp-preset-kit-options {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--lp-line);
+  border-radius: 9px;
+  margin: 0;
+  padding: 10px;
+  min-width: 0;
+}
+
+.lp-preset-kit-options legend { padding-inline: 5px; color: var(--lp-fg); }
+.launchpad-dialog .lp-preset-kit-options > p { margin: 0; font-size: 12px; }
+.lp-preset-kit-checks { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+
+.lp-preset-kit .lp-preset-kit-checks > label {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--lp-line);
+  border-radius: 6px;
+}
+
+.lp-preset-kit .lp-preset-kit-checks > label:has(input:checked) { border-color: #a4776e; background: #362c2e; }
+.lp-preset-kit-checks input { flex: none; margin-top: 2px; accent-color: var(--lp-accent); }
+.lp-preset-kit-checks label:has(input:disabled) { opacity: .62; }
+.lp-preset-kit-checks small { display: block; color: var(--lp-muted); font-size: 12px; line-height: 1.4; margin-top: 2px; }
+
+@media(max-width:520px) {
+  .lp-preset-kit-checks { grid-template-columns: 1fr; }
+}
+
+@media(max-width:760px) {
+  .lp-presets-section ul { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media(max-width:460px) {
+  .lp-presets-section li,.lp-preset-kit-card { padding: 8px; gap: 7px; }
+  .lp-preset-icon { width: 28px; height: 28px; }
+  .lp-preset-icon svg { width: 17px; height: 17px; }
+  .lp-presets-section li > .lp-button,.lp-preset-kit-card > .lp-button { padding: 7px 8px; }
+}

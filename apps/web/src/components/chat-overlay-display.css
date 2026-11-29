@@ -1,0 +1,99 @@
+body:has(.chat-overlay-source) {
+  background: transparent;
+  overflow: hidden;
+}
+
+.chat-overlay-source {
+  width: 100%;
+  height: 100vh;
+  padding: min(12px, 3vmin);
+  display: flex;
+  align-items: end;
+  overflow: hidden;
+  background: transparent;
+}
+
+.chat-overlay-log {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  gap: .38em;
+  min-width: 0;
+  width: min(100%, 680px);
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 500 var(--chat-font, 22px)/1.35 system-ui, sans-serif;
+  color: #f7f7fa;
+}
+
+.chat-overlay-message {
+  --chat-platform: #d0d9e6;
+  flex: none;
+  min-width: 0;
+  padding: .48em .68em .5em;
+  border: 1px solid #ffffff26;
+  border-inline-start: .14em solid var(--chat-platform);
+  border-radius: .45em;
+  background: #171a23ed;
+  animation: chat-overlay-enter .18s ease-out both;
+}
+
+.chat-overlay-message[data-platform='twitch'] { --chat-platform: #d9b8ff; }
+.chat-overlay-message[data-platform='kick'] { --chat-platform: #bbf48d; }
+.chat-overlay-message[data-platform='youtube'] { --chat-platform: #ffb8ba; }
+
+.chat-overlay-byline {
+  display: flex;
+  align-items: baseline;
+  gap: .52em;
+  margin-block-end: .21em;
+  font-size: .78em;
+  font-weight: 720;
+}
+
+.chat-overlay-platform {
+  display: inline-block;
+  padding: .1em .44em;
+  border-radius: .3em;
+  color: #171922;
+  background: var(--chat-platform);
+  font-size: .78em;
+  white-space: nowrap;
+}
+
+.chat-overlay-byline strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-overlay-message p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.chat-overlay-log[data-style='plain'] .chat-overlay-message {
+  padding-inline: .45em;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-shadow: 0 1px 2px #000, 0 2px 4px #000, 0 0 8px #000d;
+}
+
+.chat-overlay-log[data-style='plain'] .chat-overlay-platform { text-shadow: none; }
+
+@keyframes chat-overlay-enter {
+  from { opacity: 0; transform: translateY(.16em); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-overlay-message { animation: none; }
+}

@@ -1,0 +1,7 @@
+import type {VoiceEmotion,SpeechType} from './api';
+export type DeliveryIntonation='statement'|'question'|'exclamation';
+export type SpeechPreviewQuality='fast'|'balanced'|'profile';
+export type SpeechRenderGrouping='precise'|'fluent';
+export type DeliverySegment={index:number;start_char:number;end_char:number;text:string;emotion:VoiceEmotion;speech_type:SpeechType;pace?:'slow'|'normal'|'brisk';intonation?:DeliveryIntonation;pause_after_ms?:number;label_source?:'llm'|'punctuation'|'neutral';speed?:number;reference_id?:string;reference_match?:string;reference_fallback?:boolean;reference_emotion?:VoiceEmotion;reference_speech_type?:SpeechType};
+export type DeliveryReadiness={renderable:boolean;reasons:string[];missing_model?:boolean;missing_vocabulary?:boolean;missing_references?:string[];missing_transcripts?:string[]};
+export type DeliveryPlan={source:'llm'|'punctuation'|'neutral'|'off'|'natural'|'manual';available:boolean;reason:string|null;model_id:string|null;language:string;text_sha256:string;planner_version?:number;speech_traits?:import('./api').SpeechTraits;segments:DeliverySegment[];render_segments?:DeliverySegment[];timings?:{analysis_seconds:number};mode?:'natural'|'automatic'|'manual';profile_id?:string;checkpoint_id?:string;reference_id?:string;speed?:number;quality?:SpeechPreviewQuality;generation?:import('./api').GenerationOptions|null;readiness?:DeliveryReadiness;matched_count?:number;fallback_count?:number};

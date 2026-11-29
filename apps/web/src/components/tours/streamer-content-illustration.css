@@ -1,0 +1,81 @@
+.streamer-content-art {
+  width: 100%;
+  height: auto;
+  max-height: min(34vh, 315px);
+  display: block;
+  color: #192d4c;
+  font-family: inherit;
+  --sca-phase: var(--story-phase, 0);
+  --sca-reveal: var(--story-reveal, 1);
+  --sca-mark: clamp(0, calc((var(--sca-phase) - .08) * 2.7), 1);
+}
+.streamer-content-art .sca-type {fill: currentColor; font-weight: 615}
+.streamer-content-art .sca-label {fill: #354e71; font-size: 16px; font-weight: 680}
+.streamer-content-art .sca-small {fill: #42597a; font-size: 15px; font-weight: 520}
+.streamer-content-art .sca-owner {fill: #243c60; font-size: 19px; font-weight: 690}
+.streamer-content-art .sca-paper {fill: #fff; stroke: #9eb1cc; stroke-width: 1.7}
+.streamer-content-art .sca-paper-shadow {fill: #c6d4e6; opacity: .75}
+.streamer-content-art .sca-rule-box {fill: #eef2ff; stroke: #8c9fc9; stroke-width: 1.7}
+.streamer-content-art .sca-reader-body {fill: #e4edfb; stroke: #91a7ca; stroke-width: 1.7}
+.streamer-content-art .sca-prompt-paper {fill: #eff4ff; stroke: #90a6cf; stroke-width: 1.7}
+.streamer-content-art .sca-result-idle {fill: #f0f4f9; stroke: #a4b6c9; stroke-width: 1.7}
+.streamer-content-art .sca-result-ready {fill: #e2f4ed; stroke: #6a9f88; stroke-width: 1.9}
+.streamer-content-art .sca-fold, .streamer-content-art .sca-rule, .streamer-content-art .sca-faint-rule {fill: none; stroke: #a9b9d0; stroke-width: 1.5}
+.streamer-content-art .sca-faint-rule {stroke: #d5cdbc}
+.streamer-content-art .sca-connector {fill: none; stroke: #8299bc; stroke-width: 2.9; stroke-linecap: round; stroke-linejoin: round}
+.streamer-content-art .sca-placeholder {fill: none; stroke: #cdd9e7; stroke-width: 7; stroke-linecap: round}
+.streamer-content-art .sca-muted {color: #69809c}
+.streamer-content-art .sca-green {color: #17644e}
+.streamer-content-art .sca-blue {color: #31559d}
+.streamer-content-art .sca-proof {font-family: Consolas, 'Liberation Mono', monospace; font-size: 37.33px; font-weight: 600; fill: #1e3656}
+.streamer-content-art .sca-token-move {transform: translateX(calc(var(--sca-mark) * 22.4px))}
+.streamer-content-art[data-state="checked"] .sca-token-move {transform: translateX(22.4px)}
+.streamer-content-art .sca-space-bracket {opacity: var(--sca-mark)}
+.streamer-content-art[data-state="checked"] .sca-space-bracket {opacity: 1}
+.streamer-content-art .sca-space-bracket rect {fill: #f7d272; opacity: .8}
+.streamer-content-art .sca-space-bracket path {fill: none; stroke: #724817; stroke-width: 2}
+.streamer-content-art .sca-note-rule {fill: none; stroke: #9f6c2e; stroke-width: 1.5}
+.streamer-content-art .sca-annotation {fill: #704e26; font-size: 17px; font-weight: 600}
+.streamer-content-art .sca-scan {transform: translateX(calc(min(1, var(--sca-phase) * 1.75) * 128px))}
+.streamer-content-art .sca-scan rect {fill: #e7efff; fill-opacity: .52; stroke: #405eac; stroke-width: 2}
+.streamer-content-art .sca-scan path {fill: none; stroke: #405eac; stroke-width: 4; stroke-linecap: round}
+.streamer-content-art .sca-branch {color: #71849c}
+.streamer-content-art .sca-branch rect {fill: #f7f9fd; stroke: #bac8d9; stroke-width: 1.3}
+.streamer-content-art .sca-branch[data-selected="true"][data-route="allow"] {color: #146446}
+.streamer-content-art .sca-branch[data-selected="true"][data-route="clean"] {color: #245c91}
+.streamer-content-art .sca-branch[data-selected="true"][data-route="block"] {color: #94374f}
+.streamer-content-art .sca-branch[data-selected="true"][data-route="allow"] rect {fill: #dcf3e5; stroke: currentColor}
+.streamer-content-art .sca-branch[data-selected="true"][data-route="clean"] rect {fill: #e3ecff; stroke: currentColor}
+.streamer-content-art .sca-branch[data-selected="true"][data-route="block"] rect {fill: #fce9ed; stroke: currentColor}
+.streamer-content-art .sca-branch-label {font-size: 17px; fill: currentColor; font-weight: 650}
+.streamer-content-art .sca-branch-result {font-size: 15px; fill: currentColor; font-weight: 520}
+.streamer-content-art .sca-branch-rail {fill: none; stroke: #b7c8db; stroke-width: 2.5}
+.streamer-content-art .sca-route-trace, .streamer-content-art .sca-ink-mark {
+  fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 3.5;
+  stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--sca-mark));
+}
+.streamer-content-art .sca-ink-mark {stroke: #a37b2e; stroke-width: 2}
+.streamer-content-art .sca-tag-match {fill: #dce9ff; stroke: #5978b5; stroke-width: 1.5}
+.streamer-content-art .sca-tag-missed {fill: #f1ede5; stroke: #b39769; stroke-width: 1.5}
+.streamer-content-art .sca-tag-type {font-family: Consolas, monospace; font-weight: 700; font-size: 23px; fill: #233d69}
+.streamer-content-art .sca-message-words {font-size: 24px; font-weight: 615; fill: #203451}
+.streamer-content-art .sca-origin-tick {fill: none; stroke: #5474a7; stroke-width: 1.6}
+.streamer-content-art .sca-host-halo {fill: #e2ebff; stroke: #b5c7ed; stroke-width: 1.7}
+.streamer-content-art .sca-host-face {fill: #eabe98; stroke: #6c5a58; stroke-width: 1.7}
+.streamer-content-art .sca-composing {fill: #365692}
+.streamer-content-art .sca-composing circle {
+  opacity: calc(.4 + .6 * max(0, sin((var(--sca-phase) * 2 - var(--dot-order)) * 1turn)));
+  transform: translateY(calc(-6px * max(0, sin((var(--sca-phase) * 2 - var(--dot-order)) * 1turn))));
+}
+.streamer-content-art .sca-notebook-back {fill: #69809d; stroke: #516783; stroke-width: 1.7}
+.streamer-content-art .sca-book-page {fill: #fffdf7; stroke: #afa99b; stroke-width: 1.8}
+.streamer-content-art .sca-pencil-track {transform: translateX(calc(182px * var(--sca-mark)))}
+.streamer-content-art .sca-stamp-ring {fill: #e1f3e8; stroke: #578e76; stroke-width: 2}
+.streamer-content-art .sca-stamp-done {color: #18654e; opacity: var(--sca-reveal)}
+.streamer-content-art .sca-signal {stroke: #a5baca}
+.streamer-content-art .sca-signal line {transform: scaleY(.15)}
+.streamer-content-art .sca-signal.is-voiced {stroke: #19765d}
+.streamer-content-art .sca-signal.is-voiced line {transform: scaleY(calc(.38 + .62 * abs(sin((var(--sca-phase) * 2 + var(--bar-order)) * 1turn))))}
+@media (prefers-reduced-motion: reduce) {
+  .streamer-content-art {--sca-phase: 1; --sca-reveal: 1; --sca-mark: 1}
+}

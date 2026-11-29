@@ -1,0 +1,354 @@
+{
+  "profile": {
+    "id": "contract-voice",
+    "name": "Multilingual test voice",
+    "reference_id": "neutral-en",
+    "checkpoint_id": "omnivoice",
+    "speed": 1,
+    "samples": [
+      {
+        "reference_id": "neutral-en",
+        "emotion": "neutral",
+        "speech_type": "normal",
+        "language_id": "en"
+      },
+      {
+        "reference_id": "happy-en",
+        "emotion": "happy",
+        "speech_type": "conversation",
+        "language_id": "en"
+      },
+      {
+        "reference_id": "neutral-pl",
+        "emotion": "neutral",
+        "speech_type": "normal",
+        "language_id": "pl"
+      },
+      {
+        "reference_id": "happy-pl",
+        "emotion": "happy",
+        "speech_type": "conversation",
+        "language_id": "pl"
+      },
+      {
+        "reference_id": "neutral-de",
+        "emotion": "neutral",
+        "speech_type": "normal",
+        "language_id": "de"
+      },
+      {
+        "reference_id": "happy-de",
+        "emotion": "happy",
+        "speech_type": "conversation",
+        "language_id": "de"
+      },
+      {
+        "reference_id": "neutral-fr",
+        "emotion": "neutral",
+        "speech_type": "normal",
+        "language_id": "fr"
+      },
+      {
+        "reference_id": "happy-fr",
+        "emotion": "happy",
+        "speech_type": "conversation",
+        "language_id": "fr"
+      },
+      {
+        "reference_id": "neutral-it",
+        "emotion": "neutral",
+        "speech_type": "normal",
+        "language_id": "it"
+      },
+      {
+        "reference_id": "happy-it",
+        "emotion": "happy",
+        "speech_type": "conversation",
+        "language_id": "it"
+      },
+      {
+        "reference_id": "neutral-sv",
+        "emotion": "neutral",
+        "speech_type": "normal",
+        "language_id": "sv"
+      },
+      {
+        "reference_id": "happy-sv",
+        "emotion": "happy",
+        "speech_type": "conversation",
+        "language_id": "sv"
+      },
+      {
+        "reference_id": "neutral-es",
+        "emotion": "neutral",
+        "speech_type": "normal",
+        "language_id": "es"
+      },
+      {
+        "reference_id": "happy-es",
+        "emotion": "happy",
+        "speech_type": "conversation",
+        "language_id": "es"
+      },
+      {
+        "reference_id": "excited-en",
+        "emotion": "excited",
+        "speech_type": "normal",
+        "language_id": "en"
+      },
+      {
+        "reference_id": "whisper-de",
+        "emotion": "neutral",
+        "speech_type": "whisper",
+        "language_id": "de"
+      },
+      {
+        "reference_id": "happy-pl-later",
+        "emotion": "happy",
+        "speech_type": "conversation",
+        "language_id": "pl"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "chosen Everyday wins among duplicate neutral labels",
+      "natural": true,
+      "language": "pl", "emotion": "neutral", "speech_type": "normal", "reference_id": "everyday", "fallback": false,
+      "profile": {"reference_id": "everyday", "samples": [
+        {"reference_id": "previous", "emotion": "neutral", "speech_type": "normal", "language_id": "pl"},
+        {"reference_id": "everyday", "emotion": "neutral", "speech_type": "normal", "language_id": "pl"}
+      ]}
+    },
+    {
+      "name": "expressive mapping of duplicate Everyday labels uses the operator's earlier take",
+      "language": "pl", "emotion": "neutral", "speech_type": "normal", "reference_id": "previous", "fallback": false,
+      "profile": {"reference_id": "everyday", "samples": [
+        {"reference_id": "previous", "emotion": "neutral", "speech_type": "normal", "language_id": "pl"},
+        {"reference_id": "everyday", "emotion": "neutral", "speech_type": "normal", "language_id": "pl"}
+      ]}
+    },
+    {
+      "name": "ordinary French speech does not fall back to a French shout",
+      "language": "fr", "emotion": "neutral", "speech_type": "normal", "reference_id": "everyday", "fallback": true,
+      "profile": {"reference_id": "everyday", "samples": [
+        {"reference_id": "shout", "emotion": "angry", "speech_type": "shout", "language_id": "fr"}
+      ]}
+    },
+    {
+      "name": "Everyday stays the default when the local take is narration",
+      "language": "fr", "emotion": "neutral", "speech_type": "normal", "reference_id": "everyday", "fallback": true,
+      "profile": {"reference_id": "everyday", "samples": [
+        {"reference_id": "narrator", "emotion": "neutral", "speech_type": "narration", "language_id": "fr"}
+      ]}
+    },
+    {
+      "name": "missing delivery uses the local Everyday even if an expressive take came first",
+      "language": "fr", "emotion": "calm", "speech_type": "whisper", "reference_id": "ordinary-fr", "fallback": true,
+      "profile": {"reference_id": "everyday", "samples": [
+        {"reference_id": "shout", "emotion": "angry", "speech_type": "shout", "language_id": "fr"},
+        {"reference_id": "ordinary-fr", "emotion": "neutral", "speech_type": "normal", "language_id": "fr"}
+      ]}
+    },
+    {
+      "name": "a performed chant matches the requested delivery across emotions",
+      "language": "pl", "emotion": "happy", "speech_type": "chant", "reference_id": "excited-chant", "fallback": true,
+      "profile": {"reference_id": "everyday", "samples": [
+        {"reference_id": "happy", "emotion": "happy", "speech_type": "normal", "language_id": "pl"},
+        {"reference_id": "excited-chant", "emotion": "excited", "speech_type": "chant", "language_id": "pl"}
+      ]}
+    },
+    {
+      "name": "en: exact style in selected language",
+      "language": "en",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-en",
+      "fallback": false
+    },
+    {
+      "name": "eng: three-letter language alias",
+      "language": "eng",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-en",
+      "fallback": false
+    },
+    {
+      "name": "pl: exact style in selected language",
+      "language": "pl",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-pl",
+      "fallback": false
+    },
+    {
+      "name": "pol: three-letter language alias",
+      "language": "pol",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-pl",
+      "fallback": false
+    },
+    {
+      "name": "de: exact style in selected language",
+      "language": "de",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-de",
+      "fallback": false
+    },
+    {
+      "name": "deu: three-letter language alias",
+      "language": "deu",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-de",
+      "fallback": false
+    },
+    {
+      "name": "fr: exact style in selected language",
+      "language": "fr",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-fr",
+      "fallback": false
+    },
+    {
+      "name": "fra: three-letter language alias",
+      "language": "fra",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-fr",
+      "fallback": false
+    },
+    {
+      "name": "it: exact style in selected language",
+      "language": "it",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-it",
+      "fallback": false
+    },
+    {
+      "name": "ita: three-letter language alias",
+      "language": "ita",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-it",
+      "fallback": false
+    },
+    {
+      "name": "sv: exact style in selected language",
+      "language": "sv",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-sv",
+      "fallback": false
+    },
+    {
+      "name": "swe: three-letter language alias",
+      "language": "swe",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-sv",
+      "fallback": false
+    },
+    {
+      "name": "es: exact style in selected language",
+      "language": "es",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-es",
+      "fallback": false
+    },
+    {
+      "name": "spa: three-letter language alias",
+      "language": "spa",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-es",
+      "fallback": false
+    },
+    {
+      "name": "uppercase two-letter language",
+      "language": "PL",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-pl",
+      "fallback": false
+    },
+    {
+      "name": "language takes priority over an exact foreign emotion",
+      "language": "pl",
+      "emotion": "excited",
+      "speech_type": "normal",
+      "reference_id": "neutral-pl",
+      "fallback": true
+    },
+    {
+      "name": "ordinary style keeps the selected emotional recording",
+      "language": "sv",
+      "emotion": "happy",
+      "speech_type": "narration",
+      "reference_id": "happy-sv",
+      "fallback": true
+    },
+    {
+      "name": "neutral whisper takes priority over a foreign happy voice",
+      "language": "de",
+      "emotion": "happy",
+      "speech_type": "whisper",
+      "reference_id": "whisper-de",
+      "fallback": true
+    },
+    {
+      "name": "missing whisper falls back inside selected language",
+      "language": "pl",
+      "emotion": "happy",
+      "speech_type": "whisper",
+      "reference_id": "neutral-pl",
+      "fallback": true
+    },
+    {
+      "name": "missing shout uses the selected language primary",
+      "language": "fr",
+      "emotion": "angry",
+      "speech_type": "shout",
+      "reference_id": "neutral-fr",
+      "fallback": true
+    },
+    {
+      "name": "unavailable language retains the ordinary matching fallback",
+      "language": "nl",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-en",
+      "fallback": false
+    },
+    {
+      "name": "automatic does not guess a recording language",
+      "language": "auto",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "happy-en",
+      "fallback": false
+    },
+    {
+      "name": "legacy profile without explicit samples",
+      "language": "pl",
+      "emotion": "happy",
+      "speech_type": "conversation",
+      "reference_id": "neutral-en",
+      "fallback": true,
+      "profile": {
+        "id": "contract-voice",
+        "name": "Multilingual test voice",
+        "reference_id": "neutral-en",
+        "checkpoint_id": "omnivoice",
+        "speed": 1,
+        "samples": []
+      }
+    }
+  ]
+}

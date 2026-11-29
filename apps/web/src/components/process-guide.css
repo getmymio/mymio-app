@@ -1,0 +1,97 @@
+.process-guide {
+  --pg-current: #ffad91;
+  --pg-finished: #9cd7bc;
+  --pg-border: #3c424e;
+  container-type: inline-size;
+  min-width: 0;
+  width: 100%;
+}
+.process-guide > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.process-guide[open] > summary svg {transform: rotate(180deg)}
+.process-guide .process-guide-flow {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.process-guide .process-guide-step {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  position: relative;
+  min-width: 0;
+  padding: 3px 0;
+  margin: 0;
+}
+.process-guide-track {display: flex;align-items: center;min-width: 0}
+.process-guide-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  border: 1px solid var(--pg-border);
+  border-radius: 12px;
+  background: #232730;
+  color: #c5c9d3;
+}
+.process-guide-connector {
+  flex: 1 1 auto;
+  position: relative;
+  margin: 0 10px;
+  border-top: 1px dashed #626875;
+}
+.process-guide-connector::after {
+  content: ''; position: absolute; right: 0; top: -3px;
+  width: 5px; height: 5px; border: solid #828995; border-width: 1px 1px 0 0; transform: rotate(45deg);
+}
+.process-guide-step:last-child .process-guide-connector {display: none}
+.pg-complete .process-guide-connector {border-top-style: solid;border-top-color: #66917d}
+.pg-complete .process-guide-icon {color: var(--pg-finished);background: #22302c;border-color: #456357}
+.pg-ready .process-guide-icon,.pg-working .process-guide-icon {color: var(--pg-current);background: #392c29;border-color: #aa7261}
+.pg-blocked .process-guide-icon {color: #f6c67d;background: #332b21;border-color: #917243}
+.process-guide-mark,.process-guide-meter {
+  display: grid;place-items: center;position: absolute;bottom: -3px;right: -4px;
+  min-width: 14px;height: 14px;border-radius: 6px;background: #20242b;
+}
+.process-guide-mark {color: inherit}
+.process-guide-meter {display: flex;gap: 2px;align-items: center;justify-content: center;padding: 0 3px}
+.process-guide-meter i {width: 2px;height: 7px;background: currentColor;border-radius: 2px}
+.process-guide-meter i:nth-child(2) {height: 11px}
+.process-guide-meter i:nth-child(3) {height: 5px}
+.process-guide-copy {display: grid;gap: 3px;align-content: start;padding: 9px 15px 0 0;overflow-wrap: anywhere}
+.process-guide-step:last-child .process-guide-copy {padding-right: 0}
+.process-guide-copy small {color: #b0b4bf;font-size: .6875rem;font-weight: 600;line-height: 1.3}
+.process-guide-copy strong {color: #ececf2;font-size: .875rem;line-height: 1.35}
+.process-guide-copy > span {font-size: .8125rem;line-height: 1.45;color: #b6bac6}
+.pg-ready .process-guide-copy small,.pg-working .process-guide-copy small {color: var(--pg-current)}
+.pg-complete .process-guide-copy small {color: var(--pg-finished)}
+.pg-blocked .process-guide-copy small {color: #f6c67d}
+.process-guide-compact .process-guide-copy > span {display: none}
+.process-guide-compact .process-guide-icon {flex-basis: 32px;height: 32px;border-radius: 9px}
+@container (max-width: 470px) {
+  .process-guide .process-guide-flow {flex-direction: column;gap: 0}
+  .process-guide .process-guide-step {flex-direction: row;gap: 12px;padding: 0 0 13px}
+  .process-guide .process-guide-step:last-child {padding-bottom: 0}
+  .process-guide-track {align-items: flex-start;flex:0 0 34px;width:34px}
+  .process-guide-icon {flex-basis: 34px;width: 34px;height: 34px;border-radius: 10px}
+  .process-guide-connector {position: absolute;top: 38px;bottom: 4px;left: 16px;border: 0;border-left: 1px dashed #626875;margin: 0}
+  .process-guide-connector::after {display:none}
+  .process-guide-copy {padding: 0;gap: 1px;flex:1 1 0;min-width:0}
+}
+@keyframes mymio-guide-meter {0%,100%{transform: scaleY(.55)}50%{transform:scaleY(1)}}
+@media (prefers-reduced-motion: no-preference) {
+  .process-guide-meter i {animation: mymio-guide-meter 1s ease-in-out infinite alternate}
+  .process-guide-meter i:nth-child(2) {animation-delay: -.38s}
+  .process-guide-meter i:nth-child(3) {animation-delay: -.62s}
+}

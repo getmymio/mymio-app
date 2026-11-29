@@ -1,0 +1,6 @@
+.help-dialog .help-destinations {margin:14px 0;padding:10px 0;border-block:1px solid #353942}
+.help-destinations summary {cursor:pointer;color:#e4dfdc;font-size:.875rem;font-weight:600;line-height:1.6;min-height:44px;align-content:center}
+.help-destinations dl {margin:9px 0 0}
+.help-destinations dl > div {display:grid;grid-template-columns:minmax(110px,.75fr) minmax(0,1.4fr);gap:12px;padding:6px 0}
+.help-destinations dt,.help-destinations dd {margin:0;font-size:.8125rem;line-height:1.5}
+.help-destinations dd {color:#bfbdc4}

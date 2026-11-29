@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mymio-heart"
+version = "0.1.0"
+description = "Local speech engine shared by Mymio Studio and Mymio Live"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115,<1", "uvicorn[standard]>=0.34,<1",
+  "python-multipart>=0.0.20", "regex>=2024.11.6", "huggingface-hub>=1.31,<3", "num2words==0.5.14",
+  "zeroconf>=0.154,<1"
+]
+
+[project.optional-dependencies]
+engine = ["omnivoice @ https://github.com/k2-fsa/OmniVoice/archive/08be0b4ccbac3e13e374e86fbfead4b4cac343e2.zip", "torch==2.8.0", "torchaudio==2.8.0", "transformers==5.22.1", "huggingface-hub==2.4.0", "peft>=0.20,<0.21", "imageio-ffmpeg==0.6.0", "scipy>=1.14,<2"]
+test = ["pytest>=8", "httpx>=0.28"]
+integrations = [
+  "python-socketio[asyncio-client]>=5.13,<6", "aiohttp>=3.11,<4", "websockets>=14,<18",
+  "grpcio>=1.78.2,<2", "protobuf>=5.29,<8"
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["mymio_heart*"]
+
+[tool.setuptools.package-data]
+mymio_heart = ["*.json", "*.proto"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,22 @@
+dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"]:has(.workspace-art-stage) {
+  width: min(1190px, calc(100vw - 40px));
+}
+.tour-scene.workspace-art-stage {
+  --story-phase: 0;
+  --story-reveal: 1;
+  --art-accent: #284db2;
+  --art-ink: #192744;
+  width: 100%;
+  min-height: clamp(255px, 49vh, 454px);
+  display: grid;
+  align-items: center;
+  padding: clamp(12px, 2.2vw, 24px);
+  border-color: #b7c6dd;
+  background: #edf4ff radial-gradient(ellipse at 10% 0%, #fff, #eaf2fd 58%, #dce9fa);
+}
+.workspace-art-content {min-width: 0}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-art-stage {--story-phase: 1 !important;--story-reveal: 1 !important}
+  .workspace-art-stage[data-workspace-phase="input"] {--story-phase: 0 !important}
+  .workspace-art-stage[data-workspace-phase="action"] {--story-phase: .5 !important}
+}

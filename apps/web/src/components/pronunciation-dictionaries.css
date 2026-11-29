@@ -1,0 +1,13 @@
+.pronunciation-dictionaries{border:1px solid var(--border)!important;border-radius:8px;padding:16px!important;margin:18px 0!important;min-width:0;display:grid;gap:13px}
+.pronunciation-dictionaries legend{font-size:13px;font-weight:600;padding:0 7px}
+.pronunciation-dictionaries p,.pronunciation-dictionaries small{font-size:11px;line-height:1.85;color:var(--muted);margin:0;overflow-wrap:anywhere}
+.pronunciation-reading-choices{display:grid;gap:10px}.pronunciation-reading-choices small{margin:0 0 4px 24px}
+.pronunciation-language-banks{border-top:1px solid var(--border);padding-top:12px;min-width:0}
+.pronunciation-language-banks>summary{cursor:pointer;font-size:12px;line-height:1.6}.pronunciation-language-banks>summary span{color:var(--muted);margin-left:8px}
+.pronunciation-language-banks>p{margin:13px 0}.pronunciation-language-banks>ul{list-style:none;padding:0;margin:12px 0;display:grid;gap:15px}
+.pronunciation-language-banks>ul>li{padding:13px;border:1px solid var(--border);border-radius:7px;background:#191c20;display:grid;gap:13px;min-width:0}
+.pronunciation-bank-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pronunciation-bank-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,.7fr);gap:12px;min-width:0}
+.pronunciation-bank-entries{display:grid;gap:12px;min-width:0}.pronunciation-bank-entries>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px;gap:8px;align-items:end;min-width:0}
+.pronunciation-bank-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.pronunciation-dictionaries input,.pronunciation-dictionaries select{min-width:0;max-width:100%}
+@media(max-width:600px){.pronunciation-dictionaries{padding:12px!important}.pronunciation-bank-fields{grid-template-columns:minmax(0,1fr)}.pronunciation-bank-entries>div{grid-template-columns:minmax(0,1fr) 28px}.pronunciation-bank-entries>div>label:first-child{grid-column:1/-1}.pronunciation-reading-choices small{margin-left:0}}

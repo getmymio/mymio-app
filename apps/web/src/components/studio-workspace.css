@@ -1,0 +1,18 @@
+.studio-room-heading{display:flex;align-items:center;gap:clamp(24px,4vw,56px);flex-wrap:wrap;margin:0 0 16px;border-bottom:1px solid var(--border)}
+.studio-room-heading h1{margin:0;padding:4px 0 8px;font-size:clamp(26px,3vw,37px);font-weight:650;letter-spacing:-.045em;line-height:1.13}
+.studio-room-tabs{display:flex;align-self:stretch;gap:6px;flex-wrap:wrap}
+.studio-room-tabs button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 13px;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;font-weight:600}
+.studio-room-tabs button:hover{color:var(--text);background:var(--panel)}
+.studio-room-tabs button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.studio-room-panel[hidden]{display:none!important}
+.studio-room-panel{min-width:0}
+.studio-room-panel .page-heading h2{font-size:23px;font-weight:650}
+.studio-handoff{padding:14px;margin:12px 0;background:var(--panel-raised);border:1px solid var(--border);border-radius:8px}
+.studio-handoff p{white-space:pre-wrap;max-height:8em;overflow:auto;margin:8px 0;color:var(--muted)}
+.studio-handoff footer,.studio-brief-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.studio-brief{margin:12px 0;border:1px solid var(--border);border-radius:8px;background:var(--panel)}
+.studio-brief summary{cursor:pointer;font-weight:650;padding:12px 14px}
+.studio-brief form{margin:0 14px 14px;display:grid;gap:12px}
+.studio-brief label{display:grid;gap:5px}.studio-brief textarea{width:100%;min-height:57px;resize:vertical}
+.studio-brief select{width:max-content}.studio-brief .studio-brief-results{padding:0 14px 14px}
+.studio-brief .studio-brief-results ol{padding-left:22px;margin:8px 0}.studio-brief .studio-brief-results li{margin:5px 0}
