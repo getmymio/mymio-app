@@ -16,6 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import reply_facts
+from .payment_providers import PAYMENT_PROVIDERS
 from .storage import new_id, safe_id
 
 router = APIRouter(prefix='/api/streamer/intelligence', tags=['Stream context and viewer memory'])
@@ -23,7 +24,7 @@ MAX_VIEWERS = 500
 MAX_HISTORY_SCAN = 400  # The queue retains up to 200 terminal alerts and 200 pending.
 MAX_HISTORY_AGE = timedelta(hours=8)
 MESSAGE_LIMIT = 180
-PROVIDERS = ('streamelements', 'streamlabs', 'local')
+PROVIDERS = (*PAYMENT_PROVIDERS, 'local')
 Language = Literal['en', 'pl', 'sv', 'fr', 'it', 'es', 'de']
 
 
@@ -70,7 +71,7 @@ class MemorySave(MemorySettings):
 
 
 class ViewerCreate(Strict):
-    provider: Literal['streamelements', 'streamlabs', 'local'] = 'streamelements'
+    provider: Literal['streamelements', 'streamlabs', 'kofi', 'buymeacoffee', 'fourthwall', 'local'] = 'streamelements'
     match: Literal['name', 'account'] = 'name'
     identity: str = Field(min_length=1, max_length=160)
     display_name: str = Field(min_length=1, max_length=80)
@@ -123,8 +124,8 @@ def memory_settings(store):
     return MemorySettings.model_validate(store.data.get('viewer_memory_settings', {}))
 
 
-def identity(provider, name, account=None):
-    if provider not in PROVIDERS or not isinstance(name, str) or not name.strip():
+def identity(provider, name, account=None, *, accepted_providers=PROVIDERS):
+    if provider not in accepted_providers or not isinstance(name, str) or not name.strip():
         return None
     match = 'account' if isinstance(account, str) and 0 < len(account.strip()) <= 160 else 'name'
     value = account.strip() if match == 'account' else re.sub(r'\s+', ' ', unicodedata.normalize('NFKC', name)).strip().casefold()

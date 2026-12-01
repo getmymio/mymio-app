@@ -21,8 +21,9 @@ def test_dashboard_reads_counts_without_loading_history_or_discovering_models(tm
             raise AssertionError('The dashboard does not display classifier setup')
         monkeypatch.setattr(live_queue, 'classifier_status', fail_if_called)
         summary = client.get('/api/live/queue?view=summary').json()
-        assert set(summary) == {'settings', 'active', 'counts', 'scene', 'message', 'voice_failure_count'}
+        assert set(summary) == {'settings', 'active', 'counts', 'scene', 'message', 'voice_failure_count', 'generation'}
         assert summary['voice_failure_count'] == 1
+        assert summary['generation'] == {'active': False, 'ready_count': 0, 'waiting_count': 0}
         assert summary['active'] == {'delivery_phase': 'displaying', 'audio_status': 'failed',
                                      'preparation_started_at': '2026-11-21T00:00:00+00:00'}
         assert summary['counts']['delivered'] == summary['counts']['delivering'] == 1

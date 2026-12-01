@@ -5,6 +5,7 @@ import Link from '@/components/app-link';
 import { ArrowRight, ArrowUpRight, Check, CircleCheck, Clock3, Coins, Edit3, Link2, LoaderCircle, Mic2, Pause, Play, Plus, Radio, RefreshCw, ShieldCheck, Sparkles, Target, Trash2, X } from 'lucide-react';
 import { api, type Donation, type StreamGoal, type StreamerDashboard as DashboardSnapshot } from '@/lib/api';
 import {pollWhileVisible} from '@/lib/visible-polling';
+import {readDonationWebhooks,readyDonationWebhooks} from '@/lib/donation-webhook-status';
 import { useStreamer,type TestAlertDraft } from '@/lib/streamer-context';
 import { useHeart } from './workspace';
 import { OverlayPreview } from './live';
@@ -28,6 +29,7 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
   const online = Boolean(health);
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [connections, setConnections] = useState<ProviderConnection[] | null>(null);
+  const [webhookCount,setWebhookCount]=useState(0);
   const [queue, setQueue] = useState<QueueSummary|null>(null), [queueError, setQueueError] = useState('');
   const [loading, setLoading] = useState(false), [error, setError] = useState(''), [providerError, setProviderError] = useState('');
   const [includeTests, setIncludeTests] = useState(false), [expandedHistory, setExpandedHistory] = useState(false);
@@ -87,6 +89,7 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
         api<DashboardSnapshot>(`/api/streamer/dashboard?include_test=${includeTests}&view=summary`, { signal:controller.signal }),
         api<ProviderConnection[]>('/api/integrations', { signal:controller.signal }),
         api<QueueSummary>('/api/live/queue?view=summary', { signal:controller.signal }),
+        readDonationWebhooks(controller.signal),
       ]);
       if (!mounted.current || signal?.aborted || version !== requestVersion.current||controller.signal.aborted&&!expired) return;
       if (result[0].status === 'fulfilled') { setSnapshot(result[0].value); setError(''); }
@@ -95,6 +98,7 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
       else setProviderError(expired?'Provider status did not respond in time. Your last loaded connections are kept.':message(result[1].reason));
       if (result[2].status === 'fulfilled') { setQueue(result[2].value); setQueueError(''); }
       else setQueueError(expired?'The queue did not respond in time. Open the review queue to retry.':'The queue could not be refreshed. Open the review queue to retry.');
+      if(result[3].status==='fulfilled')setWebhookCount(readyDonationWebhooks(result[3].value));
     }finally{
       clearTimeout(timeout);signal?.removeEventListener('abort',abort);
       if(request.current===controller){request.current=null;if(mounted.current)setLoading(false);}
@@ -111,7 +115,7 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
   }, [historyRevision, refresh]);
 
   const todayCount = snapshot?.today_totals.reduce((total, item) => total + item.count, 0);
-  const providerCount = online && connections && !providerError ? connections.filter(item => item.status === 'connected').length : null;
+  const providerCount = online && connections && !providerError ? connections.filter(item => item.status === 'connected').length+webhookCount : null;
   const recovering = connections?.some(item => item.dispatch_status && item.dispatch_status !== 'ready');
   const defaultVoice = profiles.find(item => item.id === voiceReadiness?.default_profile_id);
   const speaking = Boolean(voiceReadiness?.profile_ids.length);
@@ -203,7 +207,7 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
     <div className="sd-stat-grid">
       <section className="sd-stat"><div><span>{viewIncludesTests ? 'Alerts today' : 'Contributions today'}</span><Coins size={17}/></div><strong>{todayCount ?? '—'}</strong><small>Recorded today · {snapshot?.today_timezone ?? 'UTC'}{viewIncludesTests ? ' · includes tests' : ''}</small></section>
       <section className="sd-stat"><div><span>Active goals</span><Target size={17}/></div><strong>{snapshot ? goals.filter(goal => goal.active).length : '—'}</strong><small>Future matching contributions count</small></section>
-      <section className="sd-stat"><div><span>Connected providers</span><Link2 size={17}/></div><strong>{providerCount ?? '—'}<em>/ 2</em></strong><small>{providerError ? 'Status unavailable · open Connections' : recovering ? 'Alert delivery is recovering' : providerCount ? 'Your community is connected' : 'Connect an account to receive tips'}</small></section>
+      <section className="sd-stat"><div><span>Connected providers</span><Link2 size={17}/></div><strong>{providerCount ?? '—'}</strong><small>{providerError ? 'Status unavailable · open Connections' : recovering ? 'Alert delivery is recovering' : providerCount ? 'Your community is connected' : 'Connect an account to receive tips'}</small></section>
     </div>
     <div className="sd-layout">
       <section className="panel sd-recent"><div className="panel-header"><h2><Clock3 size={17}/>Latest donations</h2><span className="sd-history-caption">{viewIncludesTests ? 'Real tips + tests' : 'Real contributions'}</span></div><div className="panel-content">
@@ -238,7 +242,7 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
       </div></section>
 
 
-      <section className="panel sd-readiness"><div className="panel-header"><h2><Radio size={17}/>Connection and voice status</h2><span className={`sd-connection-badge ${online && connected ? 'is-online' : ''}`}><span className={`status-dot ${online && connected ? 'online' : ''}`}/>{online && connected ? 'Feed connected' : 'Feed offline'}</span></div><div className="panel-content"><div className="sd-readiness-row"><span className="sd-readiness-icon"><Radio size={16}/></span><div><strong>Live alert feed</strong><small>{online ? connected ? 'Receiving events from Heart' : 'Waiting for the alert connection' : 'Start Mymio Heart to connect'}</small></div></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Mic2 size={16}/></span><div><strong>{voiceLabel}</strong><small>{voiceHelp}</small></div><button className="icon-button" aria-label="Choose Streamer voice rules" onClick={() => onNavigate('voices')}><ArrowRight size={15}/></button></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Link2 size={16}/></span><div><strong>{providerError ? 'Provider status unavailable' : providerCount ? `${providerCount} provider${providerCount === 1 ? '' : 's'} connected` : 'Connect your community'}</strong><small>{recovering ? 'Alert delivery needs attention' : 'StreamElements or Streamlabs'}</small></div><button className="icon-button" aria-label="Open provider connections" onClick={() => onNavigate('connections')}><ArrowRight size={15}/></button></div><div className="sd-quick-actions"><button onClick={() => onNavigate('overlay')}><Sparkles size={15}/><span>Design your overlay</span><ArrowUpRight size={14}/></button><button onClick={() => onNavigate('moderation')}><ShieldCheck size={15}/><span>Review moderation</span><ArrowUpRight size={14}/></button></div></div></section>
+      <section className="panel sd-readiness"><div className="panel-header"><h2><Radio size={17}/>Connection and voice status</h2><span className={`sd-connection-badge ${online && connected ? 'is-online' : ''}`}><span className={`status-dot ${online && connected ? 'online' : ''}`}/>{online && connected ? 'Feed connected' : 'Feed offline'}</span></div><div className="panel-content"><div className="sd-readiness-row"><span className="sd-readiness-icon"><Radio size={16}/></span><div><strong>Live alert feed</strong><small>{online ? connected ? 'Receiving events from Heart' : 'Waiting for the alert connection' : 'Start Mymio Heart to connect'}</small></div></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Mic2 size={16}/></span><div><strong>{voiceLabel}</strong><small>{voiceHelp}</small></div><button className="icon-button" aria-label="Choose Streamer voice rules" onClick={() => onNavigate('voices')}><ArrowRight size={15}/></button></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Link2 size={16}/></span><div><strong>{providerError ? 'Provider status unavailable' : providerCount ? `${providerCount} provider${providerCount === 1 ? '' : 's'} connected` : 'Connect your community'}</strong><small>{recovering ? 'Alert delivery needs attention' : 'Donation connections'}</small></div><button className="icon-button" aria-label="Open provider connections" onClick={() => onNavigate('connections')}><ArrowRight size={15}/></button></div><div className="sd-quick-actions"><button onClick={() => onNavigate('overlay')}><Sparkles size={15}/><span>Design your overlay</span><ArrowUpRight size={14}/></button><button onClick={() => onNavigate('moderation')}><ShieldCheck size={15}/><span>Review moderation</span><ArrowUpRight size={14}/></button></div></div></section>
       <div className="sd-alert-monitor"><OverlayPreview/></div>
       <details ref={sandbox} className="panel sd-sandbox" data-guide-destination="obs-test"><summary><span className="sd-sandbox-icon"><Sparkles size={19}/></span><span><strong>Send a test alert</strong><small>Runs through your live queue and OBS</small></span><Plus size={16}/></summary><form className="panel-content" onSubmit={event => void sendTest(event)}>
         <p className="sd-data-note">These tests enter your live queue and can appear in OBS. For a private donation test, use the <Link href="/sandbox/?tab=donation">Speech sandbox</Link>.</p>

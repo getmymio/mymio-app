@@ -41,4 +41,33 @@ Assert-Lifecycle ($bootstrapCalls.Count -eq 3 -and $bootstrapCalls[2].Repair) 'R
 
 $smoke = New-MymioLaunchState
 Assert-Lifecycle ((Get-MymioConnectionAction $smoke $false -AllowAutoStart $false) -eq 'Waiting') 'GUI smoke checks must not bootstrap missing engines.'
-Write-Output 'PowerShell lifecycle checks passed: cold start, duplicate prevention, attached quit, explicit restart, repair handoff, and passive smoke mode.'
+
+$otherRoot = 'D:\Sandbox\Mymio Portable'
+$script:knownRoots = @($root, $otherRoot)
+function Test-MymioInstallRoot([string]$Candidate) { return $Candidate -in $script:knownRoots }
+function New-ProcessFixture([int]$Id, [int]$Parent, [string]$Name, [string]$Command, [DateTime]$Birth = [DateTime]::UtcNow) {
+    return [pscustomobject]@{ ProcessId = $Id; ParentProcessId = $Parent; Name = $Name; CommandLine = $Command; CreationDate = $Birth }
+}
+
+$snapshot = @(
+    (New-ProcessFixture 91001 0 'powershell.exe' "powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File `"$root\Start Mymio.ps1`""),
+    (New-ProcessFixture 91002 0 'pythonw.exe' "pythonw.exe `"$otherRoot\bootstrap\tray.py`""),
+    (New-ProcessFixture 91003 91002 'pythonw.exe' 'pythonw.exe -m uvicorn mymio_heart.app:app --host 127.0.0.1 --port 8765'),
+    (New-ProcessFixture 91004 91003 'ffmpeg.exe' 'ffmpeg.exe -nostdin'),
+    (New-ProcessFixture 91005 91002 'msedge.exe' 'msedge.exe http://127.0.0.1:8765/live/'),
+    (New-ProcessFixture 91006 91002 'obs64.exe' 'obs64.exe'),
+    (New-ProcessFixture 91007 0 'python.exe' 'C:\Other\.venv\Scripts\python.exe -m uvicorn other.app:app'),
+    (New-ProcessFixture 91008 0 'powershell.exe' 'powershell.exe -File "D:\Other\Start Mymio.ps1"'),
+    (New-ProcessFixture 91009 0 'powershell.exe' "powershell.exe -Command echo -File `"$root\Start Mymio.ps1`""),
+    (New-ProcessFixture $PID 0 'powershell.exe' "powershell.exe -File `"$root\Start Mymio.ps1`""),
+    (New-ProcessFixture 91010 91002 'python.exe' 'python.exe unrelated.py' ([DateTime]::UtcNow.AddMinutes(-1))),
+    (New-ProcessFixture 91011 0 'node.exe' "node.exe `"$otherRoot\node_modules\.bin\..\next\dist\bin\next`" dev"),
+    (New-ProcessFixture 91012 0 'python.exe' 'python.exe -m mymio_heart.normalization_worker')
+)
+$owned = @(Get-MymioInstances -Processes $snapshot)
+Assert-Lifecycle ((($owned.ProcessId | Sort-Object) -join ',') -eq '91001,91002,91003,91004,91011,91012') 'Process discovery should match both Mymio roots and real workers only.'
+$orphan = $snapshot | Where-Object ProcessId -eq 91004
+Assert-Lifecycle ((@(Get-MymioInstances -Processes @($orphan) -PreviouslyOwned $owned)).Count -eq 1) 'A verified child must remain targeted after its parent exits.'
+$orphan.CreationDate = $orphan.CreationDate.AddMinutes(1)
+Assert-Lifecycle ((@(Get-MymioInstances -Processes @($orphan) -PreviouslyOwned $owned)).Count -eq 0) 'A reused child PID must not inherit ownership.'
+Write-Output 'PowerShell lifecycle checks passed, including explicit restart, cross-install process discovery and process identity checks.'

@@ -1,4 +1,4 @@
-"""Optional, outbound provider subscriptions. Credentials stay in memory only.
+"""Optional provider subscriptions and durable dispatch of webhook donations.
 
 StreamElements uses the current Astro protocol; Streamlabs uses Socket.IO/EIO4.
 Only validated tip fields enter the existing local moderation/voice pipeline.
@@ -19,13 +19,15 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 
 from .launchpad_activity import ACTIVITY_TOPIC, CHAT_TOPIC, LaunchpadFeed
+from .payment_providers import PAYMENT_PROVIDERS, SOCKET_PROVIDERS, WEBHOOK_PROVIDERS
 from .schemas import DonationRequest
 from .storage import Store
 
 Provider = Literal["streamelements", "streamlabs"]
-PROVIDERS = ("streamelements", "streamlabs")
+PROVIDERS = SOCKET_PROVIDERS
 MAX_SEEN = 1024
 MAX_PENDING = 100
+_WEBHOOK_INBOX = "integration_webhook_inbox"
 _TIP_TOPIC = 'channel.tips'
 _LAUNCHPAD_TOPICS = {ACTIVITY_TOPIC: 'activity_status', CHAT_TOPIC: 'chat_status'}
 
@@ -156,12 +158,13 @@ class IntegrationManager:
         self.deliver = deliver
         self.recover = recover
         self.states = {provider: ProviderState(provider) for provider in PROVIDERS}
+        self.webhook_states = {provider: ProviderState(provider) for provider in WEBHOOK_PROVIDERS}
         self.launchpad_feed = LaunchpadFeed(store)
         self.chat_handler = None
         persisted = store.data.get("integration_seen", {})
-        self.seen = {provider: OrderedDict((identifier, None) for identifier in persisted.get(provider, [])[-MAX_SEEN:]) for provider in PROVIDERS}
+        self.seen = {provider: OrderedDict((identifier, None) for identifier in persisted.get(provider, [])[-MAX_SEEN:]) for provider in PAYMENT_PROVIDERS}
         self.pending: asyncio.Queue = asyncio.Queue(maxsize=MAX_PENDING)
-        self.inflight = {provider: set() for provider in PROVIDERS}
+        self.inflight = {provider: set() for provider in PAYMENT_PROVIDERS}
         self.worker: asyncio.Task | None = None
         self.closing = False
         self.dispatch_status = "ready"
@@ -170,6 +173,7 @@ class IntegrationManager:
         self.locks = {provider: asyncio.Lock() for provider in PROVIDERS}
         self.recovery = None
         self._restore_reserved_tip()
+        self._restore_webhook_inbox()
 
     def _restore_reserved_tip(self):
         # The single dispatcher can have one durably reserved tip. Populate it
@@ -177,9 +181,48 @@ class IntegrationManager:
         reserved = self.store.data.get('integration_pending')
         if self.recover is not None and isinstance(reserved, dict):
             provider, identifier, tip = (reserved.get(key) for key in ('provider', 'identifier', 'tip'))
-            if provider in PROVIDERS and isinstance(identifier, str) and identifier in self.seen[provider] and isinstance(tip, dict):
+            if provider in PAYMENT_PROVIDERS and isinstance(identifier, str) and identifier in self.seen[provider] and isinstance(tip, dict):
                 self.recovery = (provider, identifier, tip)
                 self.inflight[provider].add(identifier)
+
+    def _restore_webhook_inbox(self):
+        self._inbox_waits_for_space = False
+        for row in self.store.data.get(_WEBHOOK_INBOX, ()):
+            provider, identifier, tip = row['provider'], row['identifier'], row['tip']
+            if identifier in self.seen[provider] or identifier in self.inflight[provider]:
+                continue
+            try:
+                self.pending.put_nowait((provider, identifier, tip))
+            except asyncio.QueueFull:
+                self._inbox_waits_for_space = True
+                break
+            self.inflight[provider].add(identifier)
+
+    async def accept_webhook(self, provider: str, identifier: str, tip: dict) -> str:
+        """Acknowledge a validated webhook only after saving its normalized tip."""
+        from .stream_intelligence import commit
+
+        if self.closing:
+            raise HTTPException(503, "Mymio is closing. Please retry this delivery.")
+        state = self.webhook_states[provider]
+        with self.store.lock:
+            if identifier in self.seen[provider] or identifier in self.inflight[provider]:
+                state.duplicates += 1
+                return "duplicate"
+            inbox = self.store.data.get(_WEBHOOK_INBOX, [])
+            if len(inbox) >= MAX_PENDING or self.pending.full():
+                raise HTTPException(503, "Mymio's donation inbox is full. Please retry this delivery.")
+            normalized = DonationRequest.model_validate(tip).model_dump()
+            row = {'provider': provider, 'identifier': identifier, 'tip': normalized}
+            try:
+                commit(self.store, **{_WEBHOOK_INBOX: [*inbox, row]})
+            except OSError:
+                raise HTTPException(503, "Mymio could not save this donation. Please retry this delivery.") from None
+            self.pending.put_nowait((provider, identifier, normalized))
+            self.inflight[provider].add(identifier)
+            state.last_event_at = utc_now()
+        self.start()
+        return "accepted"
 
     def public_status(self, provider: str) -> dict:
         # Connection/authentication and local delivery health are independent.
@@ -218,6 +261,7 @@ class IntegrationManager:
         self.dispatch_status = "degraded"
         self.dispatch_message = "Donation processing was interrupted. Mymio will restart it automatically when alerts are waiting."
         self._restore_reserved_tip()
+        self._restore_webhook_inbox()
         if self.recovery is not None or not self.pending.empty():
             self.start()
 
@@ -308,23 +352,22 @@ class IntegrationManager:
     async def _pause_retry(self, seconds: float):
         await asyncio.sleep(seconds)
 
-    async def _persist_dispatch(self, changes):
+    async def _persist_dispatch(self, changes, *, receipt=None):
+        from .stream_intelligence import commit
+
         delay = 0.25
         while True:
             try:
                 with self.store.lock:
-                    data = self.store.data
-                    previous = {key: data[key] for key in changes if key in data}
-                    data.update(changes)
-                    try:
-                        self.store.save()
-                    except BaseException:
-                        # An unrelated metadata save must not publish a failed
-                        # reservation or lose the record needed on restart.
-                        for key in changes:
-                            data.pop(key, None)
-                        data.update(previous)
-                        raise
+                    updates = changes
+                    if receipt is not None:
+                        # Read the inbox on each retry. New webhooks may have
+                        # arrived while a reservation waited for storage.
+                        rows = self.store.data.get(_WEBHOOK_INBOX, [])
+                        updates = {**changes, _WEBHOOK_INBOX: [
+                            row for row in rows if (row['provider'], row['identifier']) != receipt
+                        ]}
+                    commit(self.store, **updates)
                 return
             except OSError:
                 self.dispatch_status = "retrying"
@@ -345,7 +388,9 @@ class IntegrationManager:
                 self.recovery = None
             else:
                 provider, identifier, tip = await self.pending.get()
-            state = self.states[provider]
+                if self._inbox_waits_for_space:
+                    self._restore_webhook_inbox()
+            state = self.states.get(provider) or self.webhook_states[provider]
             try:
                 if not recovering:
                     if identifier in self.seen[provider]:
@@ -361,7 +406,10 @@ class IntegrationManager:
                         # in the same write. Provider credentials never enter it.
                         changes['integration_pending'] = {'provider': provider, 'identifier': identifier, 'tip': tip}
                     try:
-                        await self._persist_dispatch(changes)
+                        if provider in WEBHOOK_PROVIDERS:
+                            await self._persist_dispatch(changes, receipt=(provider, identifier))
+                        else:
+                            await self._persist_dispatch(changes)
                     except Exception:
                         state.dropped += 1
                         self.dispatch_status = "degraded"

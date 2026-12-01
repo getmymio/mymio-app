@@ -7,3 +7,8 @@ export function when(value:string){
   const date=new Date(value);
   return Number.isNaN(date.getTime())?'Time unavailable':date.toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 }
+
+export const donationProviderNames:Record<string,string>={
+  streamelements:'StreamElements',streamlabs:'Streamlabs',kofi:'Ko-fi',
+  buymeacoffee:'Buy Me a Coffee',fourthwall:'Fourthwall',
+};

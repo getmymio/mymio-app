@@ -1,0 +1,110 @@
+import asyncio
+import base64
+import hmac
+import json
+from urllib.parse import urlencode
+
+import httpx
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+
+from mymio_heart.app import create_app
+from mymio_heart.integrations import IntegrationManager, normalized_tip
+from mymio_heart.storage import Store
+
+
+@pytest.mark.parametrize('provider', ['kofi', 'buymeacoffee', 'fourthwall'])
+def test_webhook_receiver_delivers_once_to_live_moderation(tmp_path, provider):
+    secret = 'local-webhook-fixture'
+    owner = {'X-Mymio-Launchpad': '1'}
+    with TestClient(create_app(tmp_path), client=('127.0.0.1', 7000)) as client:
+        client.app.state.donation_webhooks.port = 0
+        client.put('/api/live/queue/settings', json={'review_mode': 'manual', 'paused': True}).raise_for_status()
+        client.post('/api/streamer/goals', json={'name': 'Goal', 'currency': 'EUR', 'target_amount': 50}).raise_for_status()
+        path = f'/api/donation-webhooks/{provider}'
+        reply = client.put(path, headers=owner, json={'secret': secret}).raise_for_status().json()
+        endpoint = f"http://127.0.0.1:{reply['port']}/webhooks/{provider}"
+
+        def send(identifier, test):
+            headers = {'Content-Type': 'application/json'}
+            if provider == 'kofi':
+                event = {'verification_token': secret, 'type': 'Donation', 'from_name': 'Nova',
+                         'message_id': identifier, 'amount': '6.25', 'currency': 'EUR',
+                         'is_public': False, 'message': 'Private message'}
+                body = urlencode({'data': json.dumps(event)}).encode()
+                headers = {'Content-Type': 'application/x-www-form-urlencoded'}
+            elif provider == 'buymeacoffee':
+                event = {'type': 'donation.created', 'live_mode': not test,
+                         'data': {'id': identifier, 'supporter_name': 'Nova', 'amount': 6.25,
+                                  'currency': 'EUR', 'note_hidden': True, 'support_note': 'Private message'}}
+                body = json.dumps(event).encode()
+                headers['x-signature-sha256'] = hmac.digest(secret.encode(), body, 'sha256').hex()
+            else:
+                event = {'id': identifier, 'type': 'DONATION', 'testMode': test,
+                         'data': {'username': 'Nova', 'amounts': {'total': {'value': 6.25, 'currency': 'EUR'}}}}
+                body = json.dumps(event).encode()
+                headers['x-fourthwall-hmac-sha256'] = base64.b64encode(hmac.digest(secret.encode(), body, 'sha256')).decode()
+            assert httpx.post(endpoint, headers=headers, content=body, trust_env=False).status_code == 200
+
+        send('test-event', True)
+        assert client.get('/api/donations').json() == []
+        assert client.get('/api/streamer/goals').json()[0]['current_amount'] == 0
+        states = client.get('/api/donation-webhooks', headers=owner).json()['providers']
+        assert next(row for row in states if row['id'] == provider)['last_test_at']
+        if provider == 'kofi':
+            client.put(f'{path}/mode', headers=owner, json={'test_mode': False}).raise_for_status()
+        send('payment-1', False)
+        send('payment-1', False)
+        manager = client.app.state.integrations
+        client.portal.call(lambda: asyncio.wait_for(manager.pending.join(), 2))
+        entry, = client.get('/api/live/queue').json()['items']
+        assert (entry['source'], entry['status'], entry['currency'], entry['is_test']) == (provider, 'held', 'EUR', False)
+        assert 'Private message' not in entry['text']
+        assert client.get('/api/streamer/goals').json()[0]['current_amount'] == 6.25
+
+
+def test_acknowledged_tip_recovers_from_disk_into_live_review(tmp_path):
+    tip = normalized_tip('Nova', '6.25', 'Thanks for the stream!', 'PLN')
+
+    async def receive_before_shutdown():
+        manager = IntegrationManager(Store(tmp_path), None)
+        manager.start = lambda: None
+        assert await manager.accept_webhook('kofi', 'receipt-1', tip) == 'accepted'
+        assert await manager.accept_webhook('kofi', 'receipt-1', tip) == 'duplicate'
+        # Simulate stopping before the dispatcher removed the inbox item.
+        await manager.close()
+
+    asyncio.run(receive_before_shutdown())
+    with TestClient(create_app(tmp_path)) as client:
+        manager = client.app.state.integrations
+        client.portal.call(lambda: asyncio.wait_for(manager.pending.join(), 2))
+        donation, = client.get('/api/donations').json()
+        assert (donation['source'], donation['provider_event_id']) == ('kofi', 'receipt-1')
+        assert (donation['amount'], donation['currency'], donation['is_test']) == (6.25, 'PLN', False)
+        assert client.portal.call(manager.accept_webhook, 'kofi', 'receipt-1', tip) == 'duplicate'
+        assert manager.store.data['integration_webhook_inbox'] == []
+
+
+def test_failed_inbox_write_allows_provider_retry(tmp_path, monkeypatch):
+    async def run():
+        manager = IntegrationManager(Store(tmp_path), None)
+        save = manager.store.save
+        manager.start = lambda: None
+        tip = normalized_tip('Nova', '5', 'Thank you!', 'EUR')
+
+        def unavailable():
+            raise OSError('Storage unavailable')
+
+        monkeypatch.setattr(manager.store, 'save', unavailable)
+        with pytest.raises(HTTPException) as failure:
+            await manager.accept_webhook('fourthwall', 'retry-id', tip)
+        assert failure.value.status_code == 503
+        assert manager.pending.empty()
+        assert 'integration_webhook_inbox' not in manager.store.data
+
+        monkeypatch.setattr(manager.store, 'save', save)
+        assert await manager.accept_webhook('fourthwall', 'retry-id', tip) == 'accepted'
+        await manager.close()
+
+    asyncio.run(run())

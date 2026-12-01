@@ -71,7 +71,7 @@ export async function mockHeart(page: Page, options: {interfaceMode?:'simple'|'a
   await page.route(`${HEART}/**`, async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
-    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS' };
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, X-Mymio-Launchpad', 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS' };
     const json = (body: unknown, status = 200) => route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(body) });
     if (request.method() === 'OPTIONS') { await route.fulfill({ status: 204, headers }); return; }
     if (path.startsWith('/api/audio/') || path.endsWith('/audio')) {
@@ -117,6 +117,7 @@ export async function mockHeart(page: Page, options: {interfaceMode?:'simple'|'a
         '/api/streamer/intelligence/context':{settings:{enabled:false,game:'',topic:'',notes:'',include_recent:true,recent_limit:4},revision:0,recent_messages:[]},
         '/api/streamer/intelligence/viewers':{settings:{enabled:false,auto_remember:true},revision:0,viewers:[],limit:500,forgotten_count:0},
         '/api/integrations': ['streamelements', 'streamlabs'].map(provider => ({ provider, status: 'disconnected', message: 'Not connected. Enter your provider token to receive donations.', token_configured: false, credentials_persisted: false, dependencies_available: true, connected_at: null, last_event_at: null, accepted: 0, blocked: 0, duplicates: 0, dropped: 0, invalid: 0 })),
+        '/api/donation-webhooks': {port:8772,listener:'stopped',message:'Webhook receiver is off.',providers:['kofi','buymeacoffee','fourthwall'].map(id=>({id,enabled:false,status:'disabled',test_mode:false,last_event_at:null,last_test_at:null,public_url:null}))},
       };
       await json(values[path] ?? { detail: `Unexpected test request: ${path}` }, path in values ? 200 : 404);
       return;

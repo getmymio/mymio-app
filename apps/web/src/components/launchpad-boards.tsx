@@ -51,11 +51,11 @@ export function LaunchpadBoardManager({board,count,available,online,compact,comm
       setBusy(false);
     }
   }
-  return <LaunchpadDialog title={title} compact={compact} onClose={()=>{if(!sending.current)onClose();}}>
+  return <LaunchpadDialog title={title} compact={compact} closeDisabled={busy} onClose={()=>{if(!sending.current)onClose();}}>
     {!available?<p>Restart Mymio to create and manage named boards.</p>:mode==='list'?<div className="lp-compact-actions">
-      <button type="button" className="lp-button" disabled={!online||count>=boardLimit} onClick={()=>choose('create')}><Plus size={18}/>New board</button>
-      <button type="button" className="lp-button" disabled={!online} onClick={()=>choose('rename')}><Pencil size={18}/>Rename {board.name}</button>
-      {count>1&&<button type="button" className="lp-button lp-danger" disabled={!online} onClick={()=>choose('delete')}><Trash2 size={18}/>Delete {board.name}</button>}
+      <button type="button" className="lp-button" disabled={busy||!online||count>=boardLimit} onClick={()=>choose('create')}><Plus size={18}/>New board</button>
+      <button type="button" className="lp-button" disabled={busy||!online} onClick={()=>choose('rename')}><Pencil size={18}/>Rename {board.name}</button>
+      {count>1&&<button type="button" className="lp-button lp-danger" disabled={busy||!online} onClick={()=>choose('delete')}><Trash2 size={18}/>Delete {board.name}</button>}
       {count>=boardLimit&&<p>You have reached the {boardLimit}-board limit.</p>}
     </div>:<form className="lp-editor" onSubmit={event=>{event.preventDefault();void save();}}>
       {mode==='delete'?<div>

@@ -6,15 +6,36 @@ Mymio is a local toolkit for streaming, speech, and video editing.
 - **Studio** turns recordings and OBS replays into clips. It also adds captions and voiceovers.
 - **Heart** shares voice profiles, model management, and background jobs between the workspaces.
 
-## Run Mymio
+## Download and install Mymio
 
-Download a source archive from [GitHub Releases](https://github.com/getmymio/mymio-app/releases) and extract it.
+[Download Mymio v0.2.0 (ZIP)](https://github.com/getmymio/mymio-app/archive/refs/tags/v0.2.0.zip). On the [Mymio release page](https://github.com/getmymio/mymio-app/releases/tag/v0.2.0), the same file is listed under **Assets → Source code (zip)**.
 
-1. Open `setup.bat` on Windows or `setup.command` on macOS. The Windows bootstrapper targets x64. The macOS speech packages target Apple Silicon.
-2. Choose whether to install OmniVoice. Setup downloads the dependencies and models for the features you select. You can open the workspace without installing a speech model.
-3. Open **My Voices** to record or import a reference. Save the recording with its exact transcript, then try the voice in **Speech sandbox**. Use recordings you have permission to use.
+### Windows (64-bit x64)
 
-Once Heart is running, open Live at `http://127.0.0.1:8765/live/` or Studio at `http://127.0.0.1:8765/studio/`. On Windows, right-click `Start Mymio.ps1` and choose **Run with PowerShell** to reopen the launcher or find **Setup / repair**.
+1. In **Downloads**, right-click the ZIP and choose **Extract All**. Pick a folder you can keep, such as a folder in **Documents**.
+2. Open the extracted folder and double-click `setup.bat`. If setup closes without opening, right-click the ZIP from the official release, choose **Properties**, and select **Unblock** if shown. Then extract it to a new folder and try again. [Windows script guidance](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies#remotesigned)
+3. Select **Install and open Mymio**. Once setup finishes, Mymio opens in your browser. Use **Create desktop shortcut** in the Windows launcher for quick access later.
+
+### macOS (Apple Silicon for speech)
+
+1. Double-click the ZIP in **Downloads**. Open the extracted folder and double-click `setup.command`.
+2. If setup opens the Python 3.11 installer, finish that installer and open `setup.command` again.
+3. Select **Install and open Mymio**. You can reopen Mymio later with `setup.command`.
+
+### First run
+
+Keep **Install OmniVoice and its multilingual voice model** selected if you want speech or voice cloning. The first speech setup downloads several gigabytes. Start with the default processing settings. Open **My Voices** to record or import audio you have permission to use. Save it with its exact transcript and listen in **Speech sandbox** before using it live.
+
+When Mymio is running, open [Live](http://127.0.0.1:8765/live/) or [Studio](http://127.0.0.1:8765/studio/) in your browser.
+
+## Optional OBS audio filters
+
+Larynx v0.1.0 is a separate preview for 64-bit Windows, tested with OBS Studio 33. [Larynx release page](https://github.com/getmymio/Larynx/releases/tag/v0.1.0)
+
+1. Close OBS. In the release's **Assets**, choose [Larynx-0.1.0-windows-x64.rar](https://github.com/getmymio/Larynx/releases/download/v0.1.0/Larynx-0.1.0-windows-x64.rar). Extract it with File Explorer if **Extract All** is available, or use [7-Zip](https://www.7-zip.org/).
+2. Paste `%PROGRAMDATA%\obs-studio\plugins` into the File Explorer address bar. Create the `plugins` folder inside `%PROGRAMDATA%\obs-studio` if needed.
+3. Copy all three folders inside the extracted `plugins` folder into that location. Leave each filter file inside its own folder.
+4. Reopen OBS. In **Audio Mixer**, right-click your mic, choose **Filters**, then select **+** to add Larynx. Record a short test and listen before streaming. [Larynx installation guide](https://github.com/getmymio/Larynx/blob/v0.1.0/release-files/INSTALL.txt)
 
 ## Local data
 

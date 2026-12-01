@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mymio-heart"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local speech engine shared by Mymio Studio and Mymio Live"
 requires-python = ">=3.11"
 dependencies = [
@@ -26,7 +26,7 @@ where = ["."]
 include = ["mymio_heart*"]
 
 [tool.setuptools.package-data]
-mymio_heart = ["*.json", "*.proto"]
+mymio_heart = ["*.json", "*.proto", "assets/*.wav"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

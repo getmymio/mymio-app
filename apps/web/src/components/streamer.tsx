@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalLink, LayoutDashboard, Link2, LoaderCircle, Mic2, Palette, Radio, Save, ShieldCheck,MessageSquare,ListChecks,Sparkles,Settings2,Layers,Wrench } from 'lucide-react';
-import { application, appUrl } from '@/lib/application';
+import { Camera, LayoutDashboard, Link2, LoaderCircle, Mic2, Palette, Radio, Save, ShieldCheck,MessageSquare,ListChecks,Sparkles,Settings2,Layers,Wrench } from 'lucide-react';
+import { application } from '@/lib/application';
 import { StreamerProvider, useStreamer } from '@/lib/streamer-context';
 import { useHeart } from './workspace';
 import { OverlayEditor, VoiceRouting } from './live';
@@ -23,14 +23,16 @@ import {ChatOverlaySetup} from './chat-overlay-setup';
 import {ActivityWidgetTools,CountdownTools} from './stream-widget-tools';
 import {StreamCounters} from './stream-counters';
 import {StreamAutomationPanel} from './stream-automation';
+import {StreamerFacecast} from './streamer-facecast';
 import './streamer-declutter.css';
 
-export type StreamerTab = 'dashboard' | 'tools' | 'overlay' | 'voices' | 'analysis' | 'moderation' | 'connections'|'queue'|'chat';
+export type StreamerTab = 'dashboard' | 'tools' | 'facecast' | 'overlay' | 'voices' | 'analysis' | 'moderation' | 'connections'|'queue'|'chat';
 const tabs = [
   { id: 'dashboard', name: 'Dashboard', group:'operate', icon: LayoutDashboard, summary: 'Follow donations and goals, check readiness and test a live alert.' },
   {id:'queue',name:'Review queue',group:'operate',icon:ListChecks,summary:'Review held alerts and control speech generation and playback.'},
   {id:'tools',name:'Stream tools',group:'operate',icon:Wrench,summary:'Set up automations, counters, and widgets for your stream.'},
-  { id: 'connections', name: 'Connections', group:'setup', icon: Link2, summary: 'Connect StreamElements or Streamlabs to receive donation alerts.' },
+  {id:'facecast',name:'Facecast',group:'operate',icon:Camera,summary:'Open your avatar camera, set up viewer interactions, and connect Facecast to OBS.'},
+  { id: 'connections', name: 'Connections', group:'setup', icon: Link2, summary: 'Connect your donation providers and OBS.' },
   { id: 'voices', name: 'Voice Rules', group:'setup', icon: Mic2, summary: 'Choose a saved voice for alerts and optionally map different voices to donation rules.' },
   {id:'chat',name:'Chat persona',group:'setup',icon:MessageSquare,summary:'Shape your persona and choose how it reads, comments on or answers donations.'},
   { id: 'analysis', name: 'Donation analysis', group:'setup', icon: Sparkles, summary: 'Repair compressed text, restore language characters and choose how emotes are spoken.' },
@@ -38,7 +40,8 @@ const tabs = [
   { id: 'overlay', name: 'Overlay & OBS', group:'setup', icon: Palette, summary: 'Set up alert and chat overlays for OBS.' },
 ] as const;
 const groups=[{id:'operate',label:'Live operations'},{id:'setup',label:'Stream setup'}] as const;
-const validTab = (value: string | null): value is StreamerTab => tabs.some(tab => tab.id === value);
+const availableTabs = tabs.filter(tab=>tab.id!=='facecast'||application==='live');
+const validTab = (value: string | null): value is StreamerTab => availableTabs.some(tab => tab.id === value);
 
 function StreamerContent({ initialTab,queuePanelOpen }: { initialTab: StreamerTab;queuePanelOpen:boolean }) {
   const {advanced}=useInterfaceMode();
@@ -90,7 +93,7 @@ function StreamerContent({ initialTab,queuePanelOpen }: { initialTab: StreamerTa
     // state back would bypass the search-parameter notification.
     window.history[replace ? 'replaceState' : 'pushState'](null, '', `${url.pathname}${url.search}${url.hash}`);
   };
-  const visibleTabs=tabs.filter(item=>advanced||item.id!=='analysis'||item.id===tab);
+  const visibleTabs=availableTabs.filter(item=>advanced||item.id!=='analysis'||item.id===tab);
   const current = tabs.find(item => item.id === tab)!;
   const showSharedSave=dirty||saving;
   const inOverlay=tab==='overlay';
@@ -133,15 +136,8 @@ function StreamerContent({ initialTab,queuePanelOpen }: { initialTab: StreamerTa
       {tab === 'dashboard' && <StreamerDashboard onNavigate={next => navigate(next, true)}/>}
       {tab === 'overlay' && <OverlayEditor relatedSources={<section id="streamer-other-obs-sources" tabIndex={-1} className="streamer-related-sources" aria-label="Other OBS sources">
         <ChatOverlaySetup/><button type="button" className="button" onClick={()=>navigate('tools',true)}>Countdowns, counters and event list</button>
-        {application === 'live' && <>
-          <a className="button" href={appUrl('live','/facecast/index.html')} target="_blank" rel="noopener noreferrer">
-            Mymio Facecast avatar camera<ExternalLink size={14} aria-hidden="true"/><span className="sr-only"> (opens in a new tab)</span>
-          </a>
-          <a className="button" href={appUrl('live','/facecast/index.html?tab=interactions')} target="_blank" rel="noopener noreferrer">
-            Facecast viewer interactions<ExternalLink size={14} aria-hidden="true"/><span className="sr-only"> (opens in a new tab)</span>
-          </a>
-        </>}
       </section>}/>}
+      {tab==='facecast'&&<StreamerFacecast/>}
       {tab === 'tools' && <div className="stream-tools-stack">
         <nav className="stream-tool-links" aria-label="Stream tools"><a href="#stream-tool-counters">Counters</a><a href="#stream-tool-countdown">Countdown timer</a><a href="#stream-tool-events">Event list overlay</a><a href="#stream-tool-automations">Automation rules</a></nav>
         <div id="stream-tool-counters" tabIndex={-1}><StreamCounters/></div>

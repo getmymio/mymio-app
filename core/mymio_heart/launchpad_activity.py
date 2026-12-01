@@ -9,6 +9,7 @@ import math
 import re
 
 from .live_supporter import is_test_donation
+from .payment_providers import PAYMENT_PROVIDERS
 from .stream_intelligence import alert_identity, identity_keys
 
 
@@ -270,7 +271,7 @@ def _donations(history):
         identifier = item.get('id')
         if not isinstance(identifier, str):
             continue
-        provider = item.get('source') if item.get('source') in ('streamelements', 'streamlabs') else 'local'
+        provider = item.get('source') if item.get('source') in PAYMENT_PROVIDERS else 'local'
         amount, currency = _money(item.get('amount'), item.get('currency', 'USD'))
         keys = identity_keys(alert_identity(item))
         row = {'id': f'tip-{identifier}', 'kind': 'tip', 'provider': provider, 'platform': provider,

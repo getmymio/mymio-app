@@ -5,6 +5,7 @@ import {Mic,MicOff,RefreshCw} from 'lucide-react';
 import {api} from '@/lib/api';
 import {armVoiceCommand,disarmVoiceCommand,useStudioVoiceCommand,voiceCommandPath,type VoiceCommandAvailability,type VoiceCommandMode} from '@/lib/studio-voice-command';
 import {StudioSpeechSetup} from './studio-speech-setup';
+import {StudioRecordingCueSettings} from './studio-recording-cue-settings';
 
 export function StudioVoiceCommand({connected,buffer}: {connected:boolean;buffer:boolean|null}){
   const listener=useStudioVoiceCommand();
@@ -45,6 +46,7 @@ export function StudioVoiceCommand({connected,buffer}: {connected:boolean;buffer
         <option value="replay">Save the last moments</option><option value="record">Start recording from now</option>
       </select></label>
       <p>{selected==='replay'?'The command saves the footage already in the Replay Buffer to Studio. Listening stays on for the next play.':'The command starts recording in OBS and disarms the microphone. Stop in OBS, then look for the file under Finished OBS recordings.'}</p>
+      {selected==='record'&&<StudioRecordingCueSettings armed={armed||availability?.armed===true}/>}
       {armed?<div className="studio-voice-active">
         <div><strong>{listener.stage==='listening'?'Listening':listener.stage==='saving'?'Saving replay':'Arming microphone…'}</strong>
           <small>{listener.microphone}</small></div>

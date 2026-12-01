@@ -81,7 +81,9 @@ test('does not create the gallery or open PNG storage before their first use', a
   expect(await pngOpens()).toBe(0);
   await page.getByRole('tab',{name:'Avatar',exact:true}).click();
   const gallery = page.getByRole('group',{name:'Built-in avatars'});
-  await expect(gallery.getByRole('button')).toHaveCount(57);
+  await expect(gallery.getByRole('button')).toHaveCount(67);
+  await page.getByLabel('Show avatars').selectOption('christmas-after-dark');
+  await expect(gallery.getByRole('button',{name:'Belsnickel Inspector',exact:true})).toBeVisible();
   await page.getByLabel('Show avatars').selectOption('people');
   await expect(gallery.getByRole('button')).toHaveCount(4);
   await expect(gallery.getByRole('button',{name:'Mara'})).toBeVisible();
@@ -384,6 +386,86 @@ test('shows individually painted animal presets in their own gallery filter', as
   await expect(gallery.getByRole('button',{name:'Rio · Parrot',exact:true})).toBeVisible();
   await expect(gallery.getByRole('button',{name:'Mara',exact:true})).toHaveCount(0);
   expect(await galleryPaintings(gallery)).toEqual({count:25,hasBlank:false});
+});
+
+test('fantasy adventurers have distinct art and editable equipment that survives a design export', async ({page,browser}) => {
+  const errors:string[]=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto(facecast);
+  await page.getByRole('tab',{name:'Avatar',exact:true}).click();
+  const filter=page.getByLabel('Show avatars');
+  await expect(filter.locator('option[value="fantasy"]')).toHaveText('Fantasy adventurers');
+  await filter.selectOption('fantasy');
+  const gallery=page.getByRole('group',{name:'Built-in avatars'});
+  const fantasy=[
+    ['tauren-guardian','Tauren Guardian · Tauren'],['tauren-totemkeeper','Tauren Totemkeeper · Tauren'],
+    ['tauren-moonwarden','Tauren Moonwarden · Tauren'],['ironback-orc','Ironback Orc · Orc'],
+    ['reed-troll','Reed Troll · Troll'],['copper-gnome','Copper Gnome · Gnome'],
+    ['ashbound-undead','Ashbound Undead · Undead'],
+  ];
+  await expect(gallery.getByRole('button')).toHaveCount(fantasy.length);
+  for(const [id,label] of fantasy)
+    await expect(gallery.getByRole('button',{name:label,exact:true})).toHaveAttribute('data-avatar',id);
+  expect(await galleryPaintings(gallery)).toEqual({count:fantasy.length,hasBlank:false});
+
+  await filter.selectOption('magic');
+  await expect(gallery.getByRole('button',{name:/Tauren Guardian/})).toHaveCount(0);
+  await filter.selectOption('fantasy');
+  await gallery.getByRole('button',{name:'Tauren Guardian · Tauren',exact:true}).click();
+  await page.getByRole('button',{name:'Customize selected',exact:true}).click();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog.getByRole('combobox',{name:'Starting look',exact:true})).toHaveValue('tauren-guardian');
+  await dialog.getByLabel('Avatar name').fill('Ridgewater adventurer');
+  const equipment=()=>dialog.getByRole('tab',{name:'Class armour & weapons',exact:true}).click();
+  const frame=()=>dialog.locator('#creator-canvas').evaluate(element=>(element as HTMLCanvasElement).toDataURL());
+  await equipment();
+  const armour=dialog.getByRole('combobox',{name:'Class armour',exact:true});
+  const weapon=dialog.getByRole('combobox',{name:'Weapon',exact:true});
+  const side=dialog.getByRole('combobox',{name:'Weapon side',exact:true});
+  const changes=[
+    [armour,await armour.inputValue()==='shaman'?'death-knight':'shaman'],
+    [weapon,await weapon.inputValue()==='totem-mace'?'greatsword':'totem-mace'],
+    [side,await side.inputValue()==='left'?'right':'left'],
+  ] as const;
+  for(const [field,value] of changes){
+    const before=await frame();
+    await field.selectOption(value);
+    expect(await frame()).not.toBe(before);
+  }
+  const customized=await frame();
+  await dialog.getByRole('button',{name:'Save and use',exact:true}).click();
+  await page.reload();
+  await page.getByRole('tab',{name:'Avatar',exact:true}).click();
+  const saved=page.getByRole('group',{name:'My avatars'}).getByRole('button',{name:'Ridgewater adventurer',exact:true});
+  await expect(saved).toHaveAttribute('aria-pressed','true');
+  await page.getByRole('button',{name:'Edit selected avatar',exact:true}).click();
+  await equipment();
+  expect(await frame()).toBe(customized);
+  const download=page.waitForEvent('download');
+  await dialog.getByRole('button',{name:'Download design',exact:true}).click();
+  const bundle=await readFile(await (await download).path());
+  expect(JSON.parse(bundle.toString())).toMatchObject({
+    format:'mymio.facecast-avatar',version:2,design:{base:'tauren-guardian',name:'Ridgewater adventurer',
+      parts:{classArmor:changes[0][1],weapon:changes[1][1],weaponSide:changes[2][1]}},
+  });
+
+  const fresh=await browser.newContext({reducedMotion:'reduce'});
+  try{
+    const opened=await fresh.newPage();
+    await opened.goto(facecast);
+    await opened.getByRole('tab',{name:'Avatar',exact:true}).click();
+    await opened.locator('#avatar-file').setInputFiles({name:'ridgewater.facecast.json',mimeType:'application/json',buffer:bundle});
+    await expect(opened.getByRole('button',{name:'Ridgewater adventurer',exact:true})).toHaveAttribute('aria-pressed','true');
+    await opened.getByRole('button',{name:'Edit selected avatar',exact:true}).click();
+    const imported=opened.getByRole('dialog');
+    await imported.getByRole('tab',{name:'Class armour & weapons',exact:true}).click();
+    await expect(imported.getByRole('combobox',{name:'Class armour',exact:true})).toHaveValue(changes[0][1]);
+    await expect(imported.getByRole('combobox',{name:'Weapon',exact:true})).toHaveValue(changes[1][1]);
+    await expect(imported.getByRole('combobox',{name:'Weapon side',exact:true})).toHaveValue(changes[2][1]);
+    expect(await imported.locator('#creator-canvas').evaluate(element=>(element as HTMLCanvasElement).toDataURL())).toBe(customized);
+  }finally{await fresh.close();}
+  expect(errors).toEqual([]);
 });
 
 test('matches the persona catalog and opens the PlocekPrime outfit in the avatar creator', async ({page}) => {
@@ -822,6 +904,71 @@ test('an interaction preview can hit or be dodged while keeping live health inta
   expect(await page.evaluate(() => window.eval('avatarInteractionHealth()'))).toBe(100);
 });
 
+test('Facecast paints six distinct toy shots and keeps splash gun preview wetness private', async ({page}) => {
+  const shots=['splashgun','foamdart','paintsplat','slimeball','paperplane','sockball'];
+  const errors:string[]=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.goto(`${facecast}?tab=interactions`);
+  const effects=page.getByRole('combobox',{name:'Preview effect',exact:true});
+  const options=await effects.locator('option').evaluateAll(nodes=>nodes.map(node=>(node as HTMLOptionElement).value));
+  expect(options).toEqual(expect.arrayContaining(shots));
+
+  const frames=await page.evaluate(items=>window.eval(`(() => {
+    const surface=document.createElement('canvas');
+    surface.width=1280;
+    surface.height=720;
+    const brush=surface.getContext('2d',{willReadFrequently:true});
+    const output=[];
+    for(const effect of ${JSON.stringify(items)}) {
+      const started=performance.now();
+      queueAvatarInteraction({id:'art-preview-'+effect,effect,source:'test'},started);
+      const active=avatarInteractionActive;
+      active.direction=1;
+      brush.clearRect(0,0,1280,720);
+      avatarEffectProp(brush,effect,640,262,1);
+      const prop=brush.getImageData(530,152,220,220).data;
+      let visible=0, signature=2166136261;
+      for(let index=0;index<prop.length;index+=4){
+        if(!prop[index+3])continue;
+        visible++;
+        signature=Math.imul(signature ^ index,16777619);
+        for(let channel=0;channel<4;channel++)signature=Math.imul(signature ^ prop[index+channel],16777619);
+      }
+      brush.clearRect(0,0,1280,720);
+      paintAvatarEffectThrow(brush,active,active.impactAt-avatarInteractionTimings.flight*.45,false);
+      // Sample the throw itself below the text and warning line.
+      const pixels=brush.getImageData(0,150,1280,260).data;
+      const flightVisible=pixels.some((value,index)=>index%4===3 && value>0);
+      output.push({effect,visible,signature,flightVisible});
+      clearAvatarInteractions();
+    }
+    return output;
+  })()`),shots) as Array<{effect:string;visible:number;signature:number;flightVisible:boolean}>;
+  expect(frames.map(({effect})=>effect)).toEqual(shots);
+  expect(frames.every(({visible,flightVisible})=>visible>100 && flightVisible)).toBe(true);
+  expect(new Set(frames.map(({signature})=>signature)).size).toBe(shots.length);
+
+  await effects.selectOption('splashgun');
+  await page.getByRole('button',{name:'Play preview',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.eval(`({effect:avatarInteractionActive?.effect,
+    hit:avatarInteractionActive?.hit,previewWet:Boolean(avatarInteractionLooks.preview.wet),
+    liveWet:Boolean(avatarInteractionLooks.live.wet),liveHealth:avatarInteractionHealth()})`))).toEqual({
+    effect:'splashgun',hit:true,previewWet:true,liveWet:false,liveHealth:100,
+  });
+  const impactPaint=await page.evaluate(()=>window.eval(`(() => {
+    const surface=document.createElement('canvas');
+    surface.width=1280;
+    surface.height=720;
+    const brush=surface.getContext('2d');
+    const active=avatarInteractionActive;
+    paintAvatarEffectThrow(brush,active,active.impactAt+120,false);
+    return brush.getImageData(520,170,240,200).data.some((value,index)=>index%4===3 && value>0);
+  })()`));
+  expect(impactPaint).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('landed props outlast hits and resets while damage appears on the avatar', async ({page}) => {
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto(facecast);
@@ -971,7 +1118,8 @@ test('the grouped preview menu offers a playable, harmless beach ball catch', as
   await page.goto(`${facecast}?tab=interactions`);
   const effects=page.getByRole('combobox',{name:'Preview effect',exact:true});
   expect(await effects.locator('optgroup').evaluateAll(groups=>groups.map(group=>group.getAttribute('label'))))
-    .toEqual(['Throws and catch','Accessories','Outfits','Care and pets','Reactions']);
+    .toEqual(['Throws and catch','Toy shots','Christmas','Christmas After Dark','Accessories','Outfits','Care and pets','Reactions']);
+  await expect(effects.locator('optgroup[label="Christmas"] option')).toHaveText(['Snowball','Candy cane','Open a gift']);
   for (const effect of ['beachball','crown','partyhat','mustache','towel','pettreat','applause','rainbow','fireworks'])
     await expect(effects.locator(`option[value="${effect}"]`)).toHaveCount(1);
   await effects.selectOption('beachball');
@@ -1136,7 +1284,7 @@ test('saved donation and Twitch mappings receive viewer effects on a transparent
   });
   await page.goto(localFacecast);
   await page.getByRole('tab',{name:'Interactions',exact:true}).click();
-  await page.getByText('Viewer inputs',{exact:true}).click();
+  await expect(page.locator('#interaction-live-options')).toHaveAttribute('open','');
   await page.getByLabel('Enable viewer interactions',{exact:true}).check();
   await page.getByLabel('Donation tags',{exact:true}).check();
   await page.getByLabel('Minimum donation amount',{exact:true}).fill('5');

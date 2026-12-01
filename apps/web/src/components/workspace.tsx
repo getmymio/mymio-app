@@ -126,7 +126,7 @@ function WorkspaceContent({view}:{view:View}) {
           <Link className={`nav-item ${view === 'settings' ? 'active' : ''}`} href="/settings/" aria-label="Settings" title="Settings" aria-current={view === 'settings' ? 'page' : undefined}><Settings2 size={18}/><span>Settings</span></Link>
           {application==='live'&&<WorkspaceObservabilityLink view={view}/>}
           <button className="nav-item" aria-label="Help and getting started" title="Help and getting started" disabled={!navReady} onClick={() => setHelp(true)}><CircleHelp size={18}/><span>Help & getting started</span><ArrowUpRight size={14}/></button>
-          <div className="sidebar-footer"><span className="user-avatar">M</span><div><strong>My personal space</strong><small>Mymio - v0.1</small></div><button className="icon-button" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} disabled={!navReady} onClick={() => setCollapsed(current => !current)}><PanelLeftClose size={16}/></button></div>
+          <div className="sidebar-footer"><span className="user-avatar">M</span><div><strong>My personal space</strong><small>Mymio - v0.2.0</small></div><button className="icon-button" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} disabled={!navReady} onClick={() => setCollapsed(current => !current)}><PanelLeftClose size={16}/></button></div>
         </div>
       </aside>
       <MobileWorkspaceNavigation view={view} ready={navReady} onHelp={()=>setHelp(true)}/>

@@ -9,6 +9,7 @@ import {OBSControls} from './obs-scenes';
 import {useInterfaceMode} from './interface-mode';
 import {SetupRepairLink} from './setup-continuation';
 import Link from './app-link';
+import {DonationWebhookConnections} from './donation-webhook-connections';
 
 type Provider = 'streamelements' | 'streamlabs';
 export type ProviderConnection = { provider: Provider; status: string; message: string; token_configured: boolean; credentials_persisted: boolean; dependencies_available: boolean; connected_at: string|null; last_event_at: string|null; accepted: number; blocked: number; duplicates: number; dropped: number; invalid: number; dispatch_status?: 'ready'|'retrying'|'degraded'; dispatch_message?: string|null; dispatch_retries?: number };
@@ -26,6 +27,7 @@ export function Connections({ embedded = false, active = true }: { embedded?: bo
   const [selectedProvider,setSelectedProvider]=useState<Provider>('streamelements');
   const providerChosen=useRef(false);
   const [statusChecked,setStatusChecked]=useState(false);
+  const [webhookCount,setWebhookCount]=useState(0);
   useEffect(()=>{
     if(!active)return;
     const followLink=()=>{
@@ -102,7 +104,7 @@ export function Connections({ embedded = false, active = true }: { embedded?: bo
     const stop=pollWhileVisible(()=>void refresh(controller.signal),3000);
     return () => { controller.abort(); stop(); };
   }, [refresh,online,active]);
-  const connectedCount = online ? connections.filter(item => item.status === 'connected').length : 0;
+  const connectedCount = online ? connections.filter(item => item.status === 'connected').length + webhookCount : 0;
   const recovering = online && connections.some(item => item.dispatch_status && item.dispatch_status !== 'ready');
   const update = (connection:Connection) => setConnections(current=>[...current.filter(item=>item.provider!==connection.provider),connection]);
   async function changeConnection(provider:Provider,action:ConnectionAction){
@@ -158,5 +160,5 @@ export function Connections({ embedded = false, active = true }: { embedded?: bo
         {issues[provider]&&<div className="notice" role="alert">{issues[provider].message} {awaitingStatus&&<button type="button" className="text-button" disabled={!online||loading} onClick={()=>void refresh()}>Check connection status</button>}</div>}
         {connection&&<dl data-advanced className="settings-list spaced"><div><dt>Alerts accepted</dt><dd>{connection.accepted}</dd></div><div><dt>Blocked by your filters</dt><dd>{connection.blocked}</dd></div><div><dt>Duplicates ignored</dt><dd>{connection.duplicates}</dd></div><div><dt>Last event</dt><dd>{connection.last_event_at?new Date(connection.last_event_at).toLocaleTimeString():'Waiting for an event'}</dd></div></dl>}
       </div></section>;
-    })}</div><OBSControls active={active}/><details className="connection-token-details"><summary>How Mymio keeps connection details</summary><p>Your token stays in Heart’s memory until you disconnect or close Mymio. It is never returned by the status API or saved in your project. Unsubmitted connection details stay only in this page’s memory when you switch Streamer sections; leaving or refreshing the page clears them. Existing messages pass through the same word filters and voice rules as sandbox alerts.</p></details></div>;
+    })}</div><DonationWebhookConnections online={online} active={active} onReadyCount={setWebhookCount}/><OBSControls active={active}/><details className="connection-token-details"><summary>How Mymio keeps connection details</summary><p>Your token stays in Heart’s memory until you disconnect or close Mymio. It is never returned by the status API or saved in your project. Unsubmitted connection details stay only in this page’s memory when you switch Streamer sections; leaving or refreshing the page clears them. Existing messages pass through the same word filters and voice rules as sandbox alerts.</p></details></div>;
 }

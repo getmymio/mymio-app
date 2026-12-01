@@ -6,10 +6,11 @@ import sys
 from array import array
 from collections import deque
 from contextlib import suppress
+from pathlib import Path
 
 import anyio
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
-from starlette.responses import JSONResponse
+from starlette.responses import FileResponse, JSONResponse
 
 from .launchpad_network import desktop, desktop_request
 from .observability import observe
@@ -91,6 +92,12 @@ async def readiness(request: Request):
     info = await asyncio.to_thread(detector_status, state.store)
     return JSONResponse({**info, 'armed': getattr(state, 'studio_voice_owner', None) is not None, 'phrase': PHRASE},
                         headers={'Cache-Control':'no-store'})
+
+
+@router.get('/api/studio/obs/voice-command/cue')
+async def confirmation_cue():
+    path = Path(__file__).with_name('assets') / 'record-video.wav'
+    return FileResponse(path, media_type='audio/wav', headers={'Cache-Control': 'public, max-age=3600'})
 
 
 async def check_obs(state, mode):

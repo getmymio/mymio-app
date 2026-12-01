@@ -21,7 +21,7 @@ export function streamerVisit({view,root,url,advanced}:TourContext):string|null{
   if(!['live','streamer','connections'].includes(view))return null;
   const tab=root.querySelector('#streamer-sections [role="tab"][aria-selected="true"]')?.id.replace('streamer-tab-','');
   if(!tab)return null;
-  if(tab==='tools')return 'streamer-tools';
+  if(tab==='tools'||tab==='facecast')return 'streamer-'+tab;
   if(tab==='chat'&&url.searchParams.get('setup')==='repair')return 'streamer-text-repair-setup';
   if(tab==='dashboard')return dashboardGuideChoice(root);
   if(tab==='queue'){
@@ -51,6 +51,7 @@ export function streamerGuideId({view,root,url,advanced}:TourContext):string|nul
   if(destination)return destination;
   switch(tab){
     case 'overlay':return 'streamer-overlay';
+    case 'facecast':return 'streamer-facecast';
     case 'tools':return 'streamer-tools';
     case 'voices':return advanced?'streamer-amount-rules':'streamer-voice-rules';
     case 'chat':return url.searchParams.get('setup')==='repair'?'streamer-text-repair-setup':'streamer-persona';

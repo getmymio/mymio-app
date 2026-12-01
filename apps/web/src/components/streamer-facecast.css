@@ -1,0 +1,9 @@
+.streamer-facecast{display:grid;gap:16px}
+.streamer-facecast-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.streamer-facecast .panel{margin:0;min-width:0}
+.streamer-facecast .panel-header h3{display:flex;align-items:center;gap:8px;margin:0}
+.streamer-facecast .panel-content{display:grid;justify-items:start;align-content:start;gap:13px}
+.streamer-facecast .panel-content p{margin:0;max-width:75ch}
+.streamer-facecast .panel-content small{color:var(--muted)}
+.streamer-facecast .panel-content details > p{margin-top:8px}
+@media(max-width:650px){.streamer-facecast-actions{grid-template-columns:1fr}}

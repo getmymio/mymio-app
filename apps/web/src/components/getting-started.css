@@ -4,3 +4,10 @@
 .help-destinations dl > div {display:grid;grid-template-columns:minmax(110px,.75fr) minmax(0,1.4fr);gap:12px;padding:6px 0}
 .help-destinations dt,.help-destinations dd {margin:0;font-size:.8125rem;line-height:1.5}
 .help-destinations dd {color:#bfbdc4}
+.help-downloads section {margin:6px 0 20px}
+.help-downloads section + section {border-top:1px solid #353942;padding-top:16px}
+.help-downloads h3 {font-size:1rem;margin-bottom:4px}
+.help-downloads ol {list-style:decimal;padding-left:1.35em}
+.help-downloads code {overflow-wrap:anywhere}
+.help-download-links {display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:10px 0}
+.help-download-links a:not(.button) {font-size:.875rem;color:#f0b29c;text-decoration:underline;text-underline-offset:3px}

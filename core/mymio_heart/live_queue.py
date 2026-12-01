@@ -303,6 +303,7 @@ def classifier_status(store):
 class LiveQueue:
     def __init__(self, store, events, speak):
         self.on_delivered = None
+        self.facecast_game = None
         self.store, self.events, self.speak = store, events, speak
         self.review_wake, self.delivery_wake = asyncio.Event(), asyncio.Event()
         self.ahead_wake, self.retention_wake = asyncio.Event(), asyncio.Event()
@@ -1072,6 +1073,8 @@ class LiveQueue:
 
     async def _delivery_worker(self):
         from .avatar_interactions import QUEUE_KIND, public_interaction
+        from .facecast_game import SCOREABLE_EFFECTS
+        from .observability import observe
 
         while not self.closing:
             self.delivery_wake.clear()
@@ -1219,13 +1222,20 @@ class LiveQueue:
                 if not interaction_only:
                     await self.events.publish_delivery(public, outcome)
                 if interaction:
+                    if self.facecast_game is not None and interaction['effect'] in SCOREABLE_EFFECTS:
+                        try:
+                            score = await asyncio.to_thread(self.facecast_game.register, interaction, item)
+                            if score is not None:
+                                interaction['score'] = score
+                        except (OSError, sqlite3.Error):
+                            observe(self.store, category='stream', event='facecast_game_unavailable', level='warning',
+                                    message='The Facecast effect can play, but its score could not be saved.')
                     await self.events.publish({'type': 'avatar_interaction', 'interaction': interaction})
                 if result:
                     unpublished = None
                     try:
                         await asyncio.to_thread(register_render, self.store, item['id'], result, item.get('user', ''))
                     except (OSError, sqlite3.Error):
-                        from .observability import observe
                         observe(self.store, category='stream', event='live_audio_library_unavailable', level='warning',
                                 message='The alert can play, but its recording could not be added to the audio library.')
                 if not await self._wait_for_display(item['id'], display):
@@ -1238,7 +1248,6 @@ class LiveQueue:
                     try:
                         self.on_delivered(completed)
                     except Exception:
-                        from .observability import observe
                         observe(self.store, category='stream', level='warning', event='alert_followup_failed',
                                 message='The alert delivered. A connected Stream tools action could not start.')
             except asyncio.CancelledError:

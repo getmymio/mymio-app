@@ -1,6 +1,7 @@
 import {expect,test} from '@playwright/test';
 import {streamerGuideId} from '../src/lib/tours/streamer-identity';
 import {streamerStories,resolveStreamerStory} from '../src/lib/tours/streamer-stories';
+import {screenIdentity} from '../src/lib/tours/screen-identity';
 import type {TourContext} from '../src/lib/tours/types';
 
 function screen(path:string,advanced=false,visible:Record<string,unknown>={}):TourContext{
@@ -24,6 +25,7 @@ test('each operating state opens a timed story for that exact task',()=>{
     [screen('/?tab=analysis',true),'analysis'],[screen('/?tab=analysis#donation-emote-options',true),'emotes'],
     [screen('/?tab=moderation'),'moderation'],[screen('/?tab=moderation#streamer-character-rules',true),'symbols'],
     [screen('/?tab=overlay'),'overlay'],[screen('/?tab=overlay#overlay-browser-source-url',true),'obs-source'],
+    [screen('/?tab=facecast'),'facecast'],
     [screen('/?tab=connections#connect-streamelements'),'connect-elements'],[screen('/?tab=connections#connect-streamlabs'),'connect-labs'],
   ];
   for(const [ctx,key] of states){
@@ -33,6 +35,15 @@ test('each operating state opens a timed story for that exact task',()=>{
   }
   expect(resolveStreamerStory('menu-streamer',false)?.steps[0].storyboard).toBeDefined();
   expect(resolveStreamerStory('not-a-streamer-destination',true)).toBeNull();
+});
+
+test('the mounted Facecast tab resolves its own automatic guide',()=>{
+  const path='/live/streamer/?tab=facecast';
+  expect(screenIdentity(screen(path))).toBeNull();
+  expect(screenIdentity(screen(path,false,{
+    '#streamer-sections[aria-busy="false"]':{},
+    '#streamer-sections [role="tab"][aria-selected="true"]':{id:'streamer-tab-facecast'},
+  }))).toBe('streamer-facecast');
 });
 
 test('directions, illustrations and outcomes advance together throughout every Streamer story',()=>{

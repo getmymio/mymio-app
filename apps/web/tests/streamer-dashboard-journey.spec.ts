@@ -141,7 +141,7 @@ test('keeps all Streamer sections visible on tablet and does not flood history d
     const navigation=page.getByRole('tablist',{name:'Streamer sections',exact:true});
     await expect(navigation.getByRole('tab',{name:'Dashboard',exact:true})).toBeEnabled();
     await navigation.scrollIntoViewIfNeeded();
-    await expect(navigation.getByRole('tab')).toHaveText(['Dashboard','Review queue','Stream tools','Connections','Voice Rules','Chat persona','Donation analysis','Moderation','Overlay & OBS']);
+    await expect(navigation.getByRole('tab')).toHaveText(['Dashboard','Review queue','Stream tools',...(livePrefix?['Facecast']:[]),'Connections','Voice Rules','Chat persona','Donation analysis','Moderation','Overlay & OBS']);
     for(const tab of await navigation.getByRole('tab').all())await expect(tab).toBeInViewport({ratio:1});
     expect(await navigation.evaluate(element=>element.scrollWidth<=element.clientWidth+1)).toBe(true);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);

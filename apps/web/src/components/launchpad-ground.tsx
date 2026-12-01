@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {Activity,ArrowDown,ArrowUp,GripVertical,LayoutDashboard,MessageCircle,Radio,Settings2} from 'lucide-react';
+import {donationProviderNames} from '@/lib/streamer-format';
 import {LaunchpadDialog} from './launchpad-device';
 import {padError,type PadActivity,type PadCommand,type PadState} from './launchpad-types';
 import './launchpad-ground.css';
@@ -14,8 +15,8 @@ const initial:Panel[]=[
   {id:'overview',wide:true,visible:true},{id:'preview',wide:true,visible:false},{id:'extra',wide:false,visible:false},
 ];
 const preference='mymio:launchpad:ground-layout:v1';
-const label=(value:string)=>value==='x'?'X':value==='youtube'?'YouTube':value==='streamlabs'?'Streamlabs':value==='streamelements'?'StreamElements':
-  value.split(/[_ -]/).map(word=>word.charAt(0).toUpperCase()+word.slice(1)).join(' ');
+const label=(value:string)=>donationProviderNames[value]??(value==='x'?'X':value==='youtube'?'YouTube':
+  value.split(/[_ -]/).map(word=>word.charAt(0).toUpperCase()+word.slice(1)).join(' '));
 function stamp(value:string){
   const date=new Date(value);
   return Number.isNaN(date.getTime())?'':date.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});

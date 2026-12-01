@@ -83,7 +83,7 @@ function workspaceIdentity({view,url,root,advanced}:TourContext):string|null{
         return 'streamer:connections';
       }
       if(tab==='voices'&&advanced)return 'streamer:voices:advanced';
-      return tab&&['dashboard','overlay','voices','analysis','moderation','queue','chat'].includes(tab)?'streamer:'+tab:null;
+      return tab&&['dashboard','overlay','facecast','voices','analysis','moderation','queue','chat'].includes(tab)?'streamer:'+tab:null;
     }
     case 'studio': {
       const room=root.querySelector('.studio-room-tabs')?.getAttribute('data-room');

@@ -2,6 +2,7 @@
 
 import {useSyncExternalStore} from 'react';
 import {api,websocket} from './api';
+import {playRecordingCue,readRecordingCue,stopRecordingCue} from './studio-recording-cue';
 import {validStudioId,type VideoSource} from './studio-video';
 
 export const voiceCommandPath='/api/studio/obs/voice-command';
@@ -9,7 +10,7 @@ export type VoiceCommandAvailability={ready:boolean;armed:boolean;model_id:strin
 type Stage='off'|'checking'|'microphone'|'loading'|'listening'|'saving';
 export type VoiceCommandMode='replay'|'record';
 type State={stage:Stage;mode:VoiceCommandMode;microphone:string;message:string;problem:string;recent:VideoSource[]};
-const initial:State={stage:'off',mode:'replay',microphone:'',message:'',problem:'',recent:[]};
+const initial:State={stage:'off',mode:'record',microphone:'',message:'',problem:'',recent:[]};
 let state=initial;
 const subscribers=new Set<()=>void>();
 function publish(change:Partial<State>){
@@ -85,6 +86,7 @@ function detail(error:unknown){
 
 export async function armVoiceCommand(deviceId:string,mode:VoiceCommandMode){
   if(current)return;
+  stopRecordingCue();
   const session:Session={request:new AbortController(),ready:false};
   current=session;
   publish({stage:'checking',mode,problem:'',message:'Checking voice capture…'});
@@ -142,7 +144,15 @@ export async function armVoiceCommand(deviceId:string,mode:VoiceCommandMode){
         session.source!.connect(node).connect(context.destination);
         publish({stage:'listening',message:'Listening for “record video”.',problem:''});
       }else if(session.ready&&mode==='record'&&result?.type==='recording'){
-        release(session,'',result.started?'OBS is recording. Stop recording in OBS when you finish.':'OBS was already recording. Stop recording in OBS when you finish.');
+        const started=result.started===true;
+        const cue=readRecordingCue();
+        const playback=started&&cue.sound!=='off'&&cue.volume>0?session.context:undefined;
+        if(playback){
+          playback.onstatechange=null;
+          session.context=undefined;
+        }
+        release(session,'',started?'OBS is recording. Stop recording in OBS when you finish.':'OBS was already recording. Stop recording in OBS when you finish.');
+        if(playback)void playRecordingCue(playback,cue);
       }else if(session.ready&&result?.type==='saving'){
         publish({stage:'saving',message:'Command heard. Saving the OBS replay…',problem:''});
       }else if(session.ready&&result?.type==='saved'){

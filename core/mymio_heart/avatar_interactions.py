@@ -4,7 +4,7 @@ import re
 import unicodedata
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .launchpad_network import desktop
@@ -17,28 +17,41 @@ router = APIRouter(prefix='/api/avatar-interactions', tags=['Facecast viewer int
 SETTINGS_KEY = 'avatar_interaction_settings'
 REWARD_LEDGER = 'avatar_interaction_reward_ledger'
 QUEUE_KIND = 'avatar_interaction'
+ProjectileEffect = Literal[
+    'tomato', 'chair', 'wheelchair', 'bottle', 'snowball', 'banana',
+    'splashgun', 'foamdart', 'paintsplat', 'slimeball', 'paperplane', 'sockball', 'candy-cane',
+    'eggnog', 'snowball-barrage', 'coal',
+]
 Effect = Literal[
-    'tomato', 'chair', 'wheelchair', 'bottle', 'note', 'confetti', 'heart',
-    'snowball', 'banana', 'bubble', 'spotlight', 'boop', 'shield',
+    ProjectileEffect, 'note', 'confetti', 'heart', 'bubble', 'spotlight', 'boop', 'shield',
     'glasses', 'headphones', 'water',
     'beachball', 'crown', 'partyhat', 'mustache', 'towel',
-    'pettreat', 'applause', 'rainbow', 'fireworks',
+    'pettreat', 'applause', 'rainbow', 'fireworks', 'gift', 'belsnickel-verdict',
     'trucker', 'maid', 'rockstar', 'business', 'nerd', 'dinosaur',
 ]
 RewardID = Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{1,80}$')]
+PROJECTILE_NAMES: dict[ProjectileEffect, str] = {
+    'tomato': 'Tomato', 'chair': 'Chair', 'wheelchair': 'Wheelchair', 'bottle': 'Bottle',
+    'snowball': 'Snowball', 'banana': 'Banana', 'splashgun': 'Splash Gun', 'foamdart': 'Foam Dart',
+    'paintsplat': 'Paint Splat', 'slimeball': 'Slime Ball', 'paperplane': 'Paper Plane', 'sockball': 'Sock Ball',
+    'candy-cane': 'Candy cane', 'eggnog': 'Eggnog splash',
+    'snowball-barrage': 'Snowball barrage', 'coal': 'Lump of coal',
+}
 OUTFIT_NAMES = {
     'trucker': 'Trucker outfit', 'maid': 'Maid outfit', 'rockstar': 'Rockstar outfit',
     'business': 'Business suit', 'nerd': 'Nerd outfit', 'dinosaur': 'Dinosaur onesie',
 }
 EFFECT_NAMES = {
-    'tomato': 'Tomato', 'chair': 'Chair', 'wheelchair': 'Wheelchair', 'bottle': 'Bottle',
-    'note': 'Note', 'confetti': 'Confetti', 'heart': 'Heart', 'snowball': 'Snowball', 'banana': 'Banana',
+    **PROJECTILE_NAMES,
+    'note': 'Note', 'confetti': 'Confetti', 'heart': 'Heart',
     'bubble': 'Bubble', 'spotlight': 'Spotlight', 'boop': 'Boop', 'shield': 'Shield',
     'glasses': 'Glasses', 'headphones': 'Headphones', 'water': 'Drink water',
     'beachball': 'Catch a beach ball', 'crown': 'Crown', 'partyhat': 'Party hat', 'mustache': 'Fake mustache',
     'towel': 'Towel off', 'pettreat': 'Pet treat', 'applause': 'Applause', 'rainbow': 'Rainbow', 'fireworks': 'Fireworks',
+    'gift': 'Open a gift', 'belsnickel-verdict': 'Impish or admirable?',
     **OUTFIT_NAMES,
 }
+EFFECTS_HEADER = 'X-Mymio-Facecast-Effects'
 _TAG = re.compile(r'^\s*\[(' + '|'.join(EFFECT_NAMES) + r')\]\s*', re.ASCII | re.IGNORECASE)
 NOTE_LIMIT = 120
 POINTS_LETTER_LIMIT = 5
@@ -58,6 +71,12 @@ class InteractionPreview(BaseModel):
     model_config = ConfigDict(extra='forbid')
     effect: Effect
     text: str = Field(default='', max_length=NOTE_LIMIT)
+
+
+class FacecastInteractionPreferences(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    waterHands: Literal['automatic', 'tracked']
+    outfitTracking: bool
 
 
 def settings(store):
@@ -188,6 +207,9 @@ def offer_reward(queue, event):
                               'manual': 'Approve this Facecast note before it appears.', 'off': OFF_REVIEW_REASON}[mode],
             '_avatar_interaction': {'effect': effect, 'source': 'channel_points', 'reward_id': reward_id,
                                     'filtered': protected_by_filter}}
+    viewer_id = event.get('user_id')
+    if isinstance(viewer_id, str) and re.fullmatch(r'[A-Za-z0-9_:-]{1,128}', viewer_id):
+        item['_facecast_viewer_id'] = viewer_id
     with store.lock:
         old_ledger = store.data.get(REWARD_LEDGER, {})
         if ledger_key in old_ledger or not queue.capacity(item):
@@ -213,13 +235,14 @@ def _local_request(request, *, changing=False):
 
 
 @router.get('/settings')
-async def read_settings(request: Request):
+async def read_settings(request: Request, response: Response):
     _local_request(request)
+    response.headers[EFFECTS_HEADER] = ','.join(EFFECT_NAMES)
     return settings(request.app.state.store)
 
 
 @router.put('/settings')
-async def save_settings(payload: InteractionSettings, request: Request):
+async def save_settings(payload: InteractionSettings, request: Request, response: Response):
     _local_request(request, changing=True)
     store = request.app.state.store
     with store.lock:
@@ -233,17 +256,31 @@ async def save_settings(payload: InteractionSettings, request: Request):
             else:
                 store.data[SETTINGS_KEY] = previous
             raise HTTPException(503, 'Facecast settings could not be saved. Check local workspace storage.') from error
+    await request.app.state.events.publish({'type': 'avatar_interaction_settings', 'enabled': payload.enabled})
     await request.app.state.chatbot_live.refresh_listeners()
     request.app.state.live_queue.wake()
+    response.headers[EFFECTS_HEADER] = ','.join(EFFECT_NAMES)
     return payload
 
 
-@router.post('/test')
-async def private_test(payload: InteractionPreview, request: Request):
-    _local_request(request, changing=True)
+def _test_interaction(payload):
     text = ''
     if payload.effect == 'note':
         text = note_text(payload.text or 'Hello, stream!')
         if text is None:
             raise HTTPException(422, 'Enter a note with up to 120 visible characters.')
     return {'id': new_id(), 'effect': payload.effect, 'text': text, 'source': 'test'}
+
+
+@router.post('/test')
+async def private_test(payload: InteractionPreview, request: Request):
+    _local_request(request, changing=True)
+    return _test_interaction(payload)
+
+
+@router.post('/obs-preview')
+async def obs_preview(payload: InteractionPreview, request: Request):
+    _local_request(request, changing=True)
+    interaction = _test_interaction(payload)
+    await request.app.state.events.publish({'type': 'avatar_interaction_preview', 'interaction': interaction})
+    return interaction

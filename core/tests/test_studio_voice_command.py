@@ -1,6 +1,8 @@
 import asyncio
 from array import array
+from io import BytesIO
 from threading import Event
+import wave
 
 import pytest
 from fastapi.testclient import TestClient
@@ -45,6 +47,16 @@ def test_desktop_origin_and_first_run_messages(tmp_path):
         with client.websocket_connect(WS,headers=HEADERS) as socket:
             assert socket.receive_json()['fatal']
         assert client.get(STATUS).json()['armed'] is False
+
+
+def test_built_in_recording_cue_is_a_short_pcm_wav(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        response = client.get(STATUS + '/cue').raise_for_status()
+        assert response.headers['content-type'] == 'audio/wav'
+        with wave.open(BytesIO(response.content), 'rb') as cue:
+            assert cue.getnchannels() == 1
+            assert cue.getsampwidth() == 2
+            assert 0.25 < cue.getnframes() / cue.getframerate() < 3
 
 
 def test_disarm_during_recognition_and_invalid_frames_release_the_mic(tmp_path,monkeypatch):

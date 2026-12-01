@@ -1,0 +1,12 @@
+.donation-webhook-providers{display:grid;gap:8px;margin-top:14px}
+.donation-webhook-provider{display:grid;grid-template-columns:minmax(110px,1fr) auto minmax(172px,auto);align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--border)}
+.donation-webhook-provider>.button{justify-content:center}
+.donation-webhook-form{display:grid;gap:14px}
+.donation-webhook-form fieldset{min-width:0;margin:0;padding:0;border:0}
+.donation-webhook-form ol{margin:0 0 16px;padding-left:24px;display:grid;gap:14px}
+.donation-webhook-form li{padding-left:6px}
+.donation-webhook-form li p{margin-top:7px}
+.donation-webhook-form label{display:grid;gap:6px}
+.donation-webhook-form code{user-select:all}
+.donation-webhook-receipts{display:grid;gap:10px;padding-top:14px;border-top:1px solid var(--border)}
+@media(max-width:650px){.donation-webhook-provider{grid-template-columns:minmax(0,1fr) auto}.donation-webhook-provider>.button{grid-column:1/-1;justify-self:start}}

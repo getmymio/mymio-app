@@ -2,9 +2,11 @@
 from datetime import datetime, timezone
 from itertools import chain
 
+from .payment_providers import PAYMENT_PROVIDERS
+
 
 def is_test_donation(item: dict) -> bool:
-    legacy_test = item.get("source") not in ("streamelements", "streamlabs")
+    legacy_test = item.get("source") not in PAYMENT_PROVIDERS
     return item.get("is_test", legacy_test)
 
 

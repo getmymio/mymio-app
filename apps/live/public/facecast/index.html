@@ -50,11 +50,13 @@
     .state { display: flex; align-items: center; gap: 8px; font-weight: 600 }
     .state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #758393; flex: none }
     .state[data-active="true"]::before { background: var(--green) }
-    .tablist { display: flex; gap: 2px; padding: 0 11px; border-bottom: 1px solid var(--line) }
-    .tablist button { flex: 1; min-height: 48px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); white-space: nowrap; font-weight: 620 }
+    .tablist { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 0 11px; border-bottom: 1px solid var(--line) }
+    .tablist button { min-height: 38px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-weight: 620 }
     .tablist button[aria-selected="true"] { color: var(--accent); border-color: var(--accent) }
     .tablist button:hover { color: var(--text) }
-    .tablist #tab-interactions { font-size: 13px }
+    .tablist #tab-interactions, .tablist #tab-christmas { font-size: 13px }
+    .christmas-section + .christmas-section { border-top: 1px solid var(--line); padding-top: 14px }
+    .christmas-section h2 { font-size: 15px }
     .tools { padding: 16px; display: grid; gap: 14px }
     .field { display: grid; gap: 6px; min-width: 0 }
     .split { display: flex; align-items: center; justify-content: space-between; gap: 8px }
@@ -147,6 +149,9 @@
     .is-output .capture-dock:hover, .is-output .capture-dock:focus-within { opacity: 1 }
     .capture-dock .button { box-shadow: 0 2px 10px #0006 }
     .capture-dock .status { align-self: center; background: var(--bg); border-radius: 7px; padding: 8px 10px }
+    @media(min-width: 901px) and (min-height: 700px) {
+      body:not(.is-output) .workspace:has(#christmas:not([hidden])) .preview { position: sticky; top: 16px }
+    }
     @media(max-width: 900px) {
       main, .top-inner { padding-inline: 18px }
       .workspace { grid-template-columns: 1fr }
@@ -181,13 +186,28 @@
           <button role="tab" id="tab-avatar" aria-controls="avatar" aria-selected="false" tabindex="-1" type="button">Avatar</button>
           <button role="tab" id="tab-companion" aria-controls="companion" aria-selected="false" tabindex="-1" type="button">Companion</button>
           <button role="tab" id="tab-interactions" aria-controls="interactions" aria-selected="false" tabindex="-1" type="button">Interactions</button>
+          <button role="tab" id="tab-christmas" aria-controls="christmas" aria-selected="false" tabindex="-1" type="button" aria-label="Christmas pack">Christmas</button>
           <button role="tab" id="tab-output" aria-controls="output" aria-selected="false" tabindex="-1" type="button">Output</button>
         </div>
         <div class="tools" id="tracking" role="tabpanel" aria-labelledby="tab-tracking">
           <label class="field"><span>Tracking input</span><select id="mode"><option value="face">Face tracking</option><option value="mic">Microphone only</option></select></label>
+          <div class="tuning" id="camera-source-settings">
+            <label class="field"><span>Camera source</span><select id="camera-source"><option value="">Default camera</option></select></label>
+            <div class="actions"><button type="button" class="button mini" id="refresh-cameras">Refresh cameras</button></div>
+            <p class="tip" id="camera-source-status" role="status" hidden></p>
+            <details><summary>Use a camera already open in OBS</summary><div class="tuning">
+              <ol class="tip">
+                <li>In OBS, open the gear beside <strong>Start Virtual Camera</strong>.</li>
+                <li>Set <strong>Output Type</strong> to <strong>Source</strong> and choose your physical webcam source. If it is missing, add a <strong>Video Capture Device</strong> source first.</li>
+                <li>Start <strong>Virtual Camera</strong>, refresh the list here, and choose <strong>OBS Virtual Camera</strong>.</li>
+              </ol>
+              <p class="tip">Send the physical webcam source only. Program, Preview, or a scene containing Facecast can create a video loop.</p>
+            </div></details>
+          </div>
           <label class="check" id="extra-mic"><input type="checkbox" id="useMic"> Use the microphone for mouth movement</label>
           <div class="actions"><button class="button primary" type="button" id="start">Start camera</button><button class="button" type="button" id="stop" disabled>Stop</button></div>
           <p id="status" class="status" role="status">Camera tracking follows head turns, blinks and facial expressions.</p>
+          <p class="tip" id="motion-link-status" role="status" hidden></p>
           <details id="camera-framing"><summary>Camera preview</summary><div class="tuning">
             <video id="camera" autoplay muted playsinline aria-label="Camera preview" hidden></video>
             <p id="camera-framing-tip" class="tip">Start your camera to check your framing.</p>
@@ -214,7 +234,7 @@
         <div class="tools" id="avatar" role="tabpanel" aria-labelledby="tab-avatar" hidden>
           <div class="avatar-library">
             <div class="split"><h2>Built-in avatars</h2><button type="button" class="button mini primary" id="new-avatar">Create avatar</button></div>
-            <label class="field"><span>Show avatars</span><select id="avatar-filter"><option value="all">All styles</option><option value="people">People</option><option value="personas">Personas</option><option value="animals">Animals</option><option value="imagined">Imagined characters</option><option value="magic">Magical creatures</option></select></label>
+            <label class="field"><span>Show avatars</span><select id="avatar-filter"><option value="all">All styles</option><option value="christmas-after-dark">Christmas After Dark</option><option value="fantasy">Fantasy adventurers</option><option value="people">People</option><option value="personas">Personas</option><option value="animals">Animals</option><option value="imagined">Imagined characters</option><option value="magic">Magical creatures</option></select></label>
             <div class="avatar-cards" id="sample-avatars" role="group" aria-label="Built-in avatars"></div>
             <section id="saved-avatar-section" hidden>
               <h2>My avatars</h2>
@@ -250,6 +270,7 @@
           <details class="avatar-pet-controls"><summary>Pet companion</summary><div class="tuning">
             <label class="field"><span>Pet animal</span><select id="avatar-pet-animal">
               <option value="avatar">Use avatar’s pet</option><option value="none">None</option><option value="possum">Possum</option><option value="rat">Rat</option><option value="cat">Cat</option><option value="dog">Dog</option>
+              <optgroup label="Christmas companions"><option value="shelf-elf">Shelf elf</option><option value="reindeer">Reindeer</option><option value="snowman">Snowman</option><option value="coal-sprite">Coal sprite</option></optgroup>
             </select></label>
             <label class="field" id="avatar-pet-position-row"><span>Pet position</span><select id="avatar-pet-position">
               <option value="avatar">Use avatar’s position</option><option value="left">Left of avatar</option><option value="right">Right of avatar</option>
@@ -281,7 +302,8 @@
           <section class="interaction-preview-fields" aria-label="Interaction preview">
             <label class="field"><span>Preview effect</span><select id="interaction-demo-effect" aria-label="Preview effect"></select></label>
             <label class="field" id="interaction-demo-note-row" hidden><span>Note for the preview</span><input id="interaction-demo-note" type="text" maxlength="120" placeholder="Great stream!"></label>
-            <div class="actions"><button class="button mini primary" type="button" id="interaction-demo">Play preview</button><button class="button mini" type="button" id="interaction-duck">Duck</button><button class="button mini" type="button" id="interaction-reset-health">Reset health</button></div>
+            <div class="actions"><button class="button mini primary" type="button" id="interaction-demo">Play preview</button><button class="button mini" type="button" id="interaction-obs-preview">Preview in OBS</button><button class="button mini" type="button" id="interaction-duck">Duck</button><button class="button mini" type="button" id="interaction-reset-health">Reset health</button></div>
+            <p class="tip">Play preview stays here. Preview in OBS shows the effect on the source, including on air. Duck with your head, or enable Track hands to catch a ball or lift a bottle.</p>
             <p class="tip" id="interaction-effect-hint"></p>
             <p class="tip" id="interaction-preview-status" role="status" hidden></p>
             <button class="button mini" type="button" id="interaction-remove-accessories" hidden>Remove accessories</button>
@@ -297,33 +319,108 @@
             <label class="field"><span>How to hold the bottle</span><select id="waterHands"><option value="automatic">Automatic avatar hand</option><option value="tracked">Require a tracked hand</option></select></label>
             <p class="tip" id="interaction-water-hint">The avatar lifts the bottle. Duck during the pour to test a spill.</p>
           </div></details>
-          <details id="interaction-live-options"><summary>Viewer inputs</summary>
-            <form id="interaction-settings" class="tuning" novalidate>
+          <details id="interaction-live-options" open><summary>Viewer inputs</summary>
+            <p class="tip" id="interaction-setup-status" role="status">Checking whether Mymio Live can receive viewer interactions…</p>
+            <p class="tip" id="interaction-runtime-status" role="status" hidden></p>
+            <div class="actions" id="interaction-retry-row" hidden><button type="button" class="button mini" id="interaction-retry">Retry connection</button></div>
+            <form id="interaction-settings" class="tuning" novalidate hidden>
+              <p class="tip">Choose donation tags, Twitch channel points, or both. Save your choices here and use the same Facecast output in OBS.</p>
               <label class="check"><input type="checkbox" id="interaction-live-enabled"> Enable viewer interactions</label>
               <label class="check"><input type="checkbox" id="interaction-use-donations"> Donation tags</label>
               <div class="tuning" id="interaction-donation-options" hidden>
                 <label class="field"><span>Minimum donation amount</span><input type="number" min="0" max="1000000" step="0.01" id="interaction-minimum"></label>
-                <p class="tip">Start a donation message with a tag. Add up to 120 characters after [note].</p>
+                <p class="tip">Connect a donation provider in Streamer → Connections. Start the donation message with a tag such as [tomato]. Add up to 120 characters after [note].</p>
                 <details><summary>Show donation tags</summary><div class="tuning" id="interaction-tags"></div></details>
               </div>
               <details id="interaction-twitch-options"><summary>Twitch channel points</summary><div class="tuning">
-                <p class="tip">Map an existing Twitch reward to an effect. Notes use up to five letters from the redemption text.</p>
+                <p class="tip">Connect your broadcaster account with permission to read channel point redemptions. Create a reward in Twitch, then load it here and choose the effect it plays. Notes use up to five letters from the redemption text. <a href="/live/streamer/?tab=chat" target="_blank" rel="noopener">Connect Twitch</a></p>
                 <datalist id="interaction-twitch-rewards"></datalist>
                 <div id="interaction-reward-rows" class="interaction-routes"></div>
                 <div class="actions"><button class="button mini" type="button" id="interaction-add-reward">Add reward mapping</button><button class="button mini" type="button" id="interaction-load-rewards">Load Twitch rewards</button></div>
+                <p class="tip" id="interaction-rewards-status" role="status" hidden></p>
               </div></details>
               <label class="field"><span>Viewer outfit duration (seconds)</span><input type="number" min="10" max="600" step="1" value="60" id="interaction-outfit-seconds"></label>
               <label class="field"><span>Seconds between viewer effects</span><input type="number" min="0" max="60" step="1" id="interaction-cooldown"></label>
               <p class="tip">Notes use your Streamer filters and review settings. When neither is configured, notes wait for your approval.</p>
               <div class="actions"><button class="button mini primary" type="submit" id="interaction-save">Save viewer inputs</button></div>
+              <p class="tip" id="interaction-live-status" role="status" hidden></p>
+              <p class="tip" id="interaction-source-status" role="status" hidden></p>
             </form>
           </details>
-          <p class="tip" id="interaction-live-status" role="status" hidden></p>
+          <details id="interaction-game" hidden><summary>Facecast game</summary><div class="tuning">
+            <p class="tip">Credit the viewer when a live throw hits. Choose Frags or Level and copy a separate scoreboard source for OBS.</p>
+            <p><a href="/live/streamer/?tab=facecast#facecast-scoreboard-tools" target="_blank" rel="noopener">Set up scoreboard</a></p>
+          </div></details>
           <details><summary>Use over your real camera in OBS</summary><div class="tuning">
             <label class="field"><span>Transparent effects Browser Source URL</span><input id="interaction-obs-url" type="text" readonly spellcheck="false"></label>
             <div class="actions"><button class="button mini" type="button" id="copy-interaction-url">Copy effects URL</button><a class="button mini" id="open-interaction-output" target="_blank" rel="noopener">Open effects view</a></div>
-            <p class="tip">Place the Browser Source above your camera in OBS. Resize it so the center lines up with you.</p>
+            <p class="tip">Place the Browser Source above your camera in OBS. Resize it so the center lines up with you. Leave Facecast tracking on to react to the effects with head and hand movement.</p>
           </div></details>
+        </div>
+        <div class="tools" id="christmas" role="tabpanel" aria-labelledby="tab-christmas" hidden>
+          <p class="tip" id="christmas-runtime-status" role="status" hidden></p>
+          <section class="tuning christmas-section" aria-labelledby="christmas-snow-title">
+            <h2 id="christmas-snow-title">Snowfall</h2>
+            <label class="field"><span>Snow on your avatar</span><select id="snow"><option value="off">Off</option><option value="flurries">Light flurries</option><option value="snowfall">Steady snowfall</option><option value="blizzard">Blizzard</option></select></label>
+            <label class="field"><span>Wind</span><select id="snowWind"><option value="calm">Calm</option><option value="breeze">Breeze</option><option value="gusts">Gusts</option></select></label>
+            <p class="tip">To include snow in your avatar source, choose a snowfall style and select <strong>Use in OBS</strong> on the Output tab.</p>
+            <details>
+              <summary>Snow over your camera or scene</summary>
+              <div class="tuning">
+                <label class="field"><span>Snow-only Browser Source URL</span><input id="snow-obs-url" type="text" readonly spellcheck="false"></label>
+                <div class="actions"><button class="button mini" type="button" id="copy-snow-url">Copy snow URL</button><a class="button mini" id="open-snow-output" target="_blank" rel="noopener">Open snow view</a></div>
+                <p class="tip">Place this transparent Browser Source above your scene and match its dimensions to your OBS canvas. It uses light flurries when avatar snow is off. Copy a new link after changing snowfall or wind.</p>
+                <p class="tip" id="snow-copy-status" role="status" hidden></p>
+              </div>
+            </details>
+          </section>
+          <section class="tuning christmas-section" aria-labelledby="christmas-avatar-title">
+            <h2 id="christmas-avatar-title">Dress your avatar</h2>
+            <div class="actions">
+              <button class="button mini" type="button" id="christmas-elf">Elf hat &amp; shelf elf</button>
+              <button class="button mini" type="button" id="christmas-reindeer">Antlers &amp; reindeer</button>
+              <button class="button mini" type="button" id="christmas-santa">Santa hat &amp; snowman</button>
+            </div>
+            <p class="tip" id="christmas-avatar-help">Start from your selected avatar, then save the outfit as a new design. Change the hat and companion in the creator.</p>
+            <p class="tip" id="christmas-look-status" role="status" hidden></p>
+          </section>
+          <section class="tuning christmas-section" aria-labelledby="christmas-preview-title">
+            <h2 id="christmas-preview-title">Viewer interactions</h2>
+            <div class="actions">
+              <button class="button mini" type="button" id="christmas-preview-snowball">Throw snowball</button>
+              <button class="button mini" type="button" id="christmas-preview-candy-cane">Toss candy cane</button>
+              <button class="button mini" type="button" id="christmas-preview-gift">Open present</button>
+            </div>
+            <p class="tip">These previews play here. Use donation tags [snowball], [candy-cane], or [gift], or connect a Twitch reward to let viewers play.</p>
+            <p class="tip" id="christmas-preview-status" role="status" hidden></p>
+          </section>
+          <details class="christmas-section" id="christmas-after-dark">
+            <summary>Christmas After Dark</summary>
+            <div class="tuning">
+              <section class="tuning" aria-labelledby="afterdark-looks-title">
+                <h2 id="afterdark-looks-title">After Dark avatars</h2>
+                <div class="actions">
+                  <button class="button mini" type="button" id="afterdark-tipsy-santa">Tipsy Santa</button>
+                  <button class="button mini" type="button" id="afterdark-holiday-grouch">Holiday Grouch</button>
+                  <button class="button mini" type="button" id="afterdark-belsnickel-inspector">Belsnickel Inspector</button>
+                </div>
+                <p class="tip">Choose a look, customize it in the creator, then save it to use on stream.</p>
+                <p class="tip" id="afterdark-look-status" role="status" hidden></p>
+              </section>
+              <section class="tuning" aria-labelledby="afterdark-effects-title">
+                <h2 id="afterdark-effects-title">Preview a prank</h2>
+                <div class="actions">
+                  <button class="button mini" type="button" id="afterdark-preview-eggnog">Splash eggnog</button>
+                  <button class="button mini" type="button" id="afterdark-preview-snowball-barrage">Snowball barrage</button>
+                  <button class="button mini" type="button" id="afterdark-preview-coal">Throw coal</button>
+                  <button class="button mini" type="button" id="afterdark-preview-belsnickel-verdict">Impish or admirable?</button>
+                </div>
+                <p class="tip">These previews play here. Viewers can use donation tags [eggnog], [snowball-barrage], [coal], or [belsnickel-verdict]. You can also map a Twitch reward.</p>
+                <p class="tip" id="afterdark-preview-status" role="status" hidden></p>
+              </section>
+            </div>
+          </details>
+          <div class="actions"><button class="button mini" type="button" id="christmas-viewer-setup">Set up viewer inputs</button></div>
         </div>
         <div class="tools" id="output" role="tabpanel" aria-labelledby="tab-output" hidden>
           <label class="field"><span>Background</span><select id="background"><option value="transparent">Transparent</option><option value="green">Chroma Key Green</option><option value="solid">Solid color</option></select></label>
@@ -331,9 +428,19 @@
           <label class="check"><input id="mirrorPreview" type="checkbox"> Mirror preview</label>
           <label class="check"><input id="mirror" type="checkbox"> Mirror avatar output</label>
           <label class="field"><span>Frame rate target</span><select id="fps"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></label>
-          <label class="field"><span>OBS Browser Source URL</span><input id="obs-url" type="text" readonly spellcheck="false"></label>
-          <div class="actions"><button type="button" class="button" id="copy-url">Copy URL</button></div>
-          <p id="output-status" class="tip" role="status">In OBS Interact, move to the lower-right corner to start tracking or set up your avatar in that browser. For Window Capture, start tracking here, choose Chroma Key Green, and open Capture view.</p>
+          <div class="actions"><button type="button" class="button primary" id="publish-output">Use in OBS</button></div>
+          <p class="tip" id="publish-output-hint">Save this avatar for the existing Facecast URL in OBS.</p>
+          <div class="tuning" id="obs-avatar-link">
+            <label class="field"><span>OBS Browser Source URL</span><input id="obs-url" type="text" readonly spellcheck="false"></label>
+            <div class="actions"><button type="button" class="button" id="copy-url">Copy avatar URL</button></div>
+            <p class="tip" id="obs-avatar-label"></p>
+            <p class="tip">Paste into the Browser Source URL field. Start the camera in Facecast’s <strong>Tracking</strong> tab and keep this browser tab open. OBS follows its motion automatically. Click <strong>Use in OBS</strong> again when you want to change the avatar or appearance.</p>
+          </div>
+          <p id="output-status" class="tip" role="status" hidden></p>
+          <details id="obs-window-capture"><summary>Capture this browser window in OBS</summary><div class="tuning">
+            <p class="tip">If the camera works here but cannot start inside OBS, start tracking in this tab, select Chroma Key Green above, and open the capture view. In OBS, add a Window Capture for this window and a Chroma Key effect filter.</p>
+            <div class="actions"><button class="button mini" type="button" id="window-capture">Open capture view for OBS</button></div>
+          </div></details>
         </div>
       </section>
     </div>
@@ -391,6 +498,7 @@
   </dialog>
   <div class="capture-dock" id="capture-dock" aria-label="Capture controls">
     <span class="status" id="capture-status" role="status" hidden></span>
+    <span class="status" id="capture-motion-status" role="status" hidden></span>
     <button type="button" class="button primary" id="capture-start">Start camera</button>
     <button type="button" class="button" id="capture-stop" disabled>Stop</button>
     <button type="button" class="button" id="capture-duck">Duck</button>
@@ -398,18 +506,28 @@
     <button type="button" class="button" id="capture-outfit-action" hidden>Outfit action</button>
     <button type="button" class="button" id="capture-exit">Open controls</button>
   </div>
+  <script src="./snow.js"></script>
   <script>
     'use strict';
 
     const $ = id => document.getElementById(id);
     const canvas = $('facecast-canvas');
     let context = canvas.getContext('2d', {alpha: true});
+    let snowBackdrop = null;
     const camera = $('camera');
+    const cameraSourceKey='mymio.facecast.camera-source.v1';
+    let cameraSourceId='';
+    let cameraListRequest=0;
+    try { cameraSourceId=localStorage.getItem(cameraSourceKey) || ''; } catch {}
     const defaults = {mode:'face', useMic:false, threshold:4, blink:52, smooth:130, idle:6, art:'default',
       headMotion:true, expressions:true, trackHands:false, trackTongue:false, headX:50, headY:57,
-      size:88, background:'transparent', color:'#17232f', mirror:false, mirrorPreview:true, fps:30, waterHands:'automatic', outfitTracking:false};
+      size:88, background:'transparent', color:'#17232f', mirror:false, mirrorPreview:true, fps:30, waterHands:'automatic', outfitTracking:false,
+      snow:'off', snowWind:'breeze'};
     const cacheKey = 'mymio.facecast.settings.v1';
-    const choices = {mode:['face','mic'], background:['transparent','green','solid'], fps:[30,60], waterHands:['automatic','tracked']};
+    const snowEffect=window.MymioFacecastSnow;
+    const paintSnow=snowEffect?.create();
+    const choices = {mode:['face','mic'], background:['transparent','green','solid'], fps:[30,60], waterHands:['automatic','tracked'],
+      snow:snowEffect?.densities || ['off'], snowWind:snowEffect?.winds || ['breeze']};
     const bounds = {threshold:[1,20], blink:[20,85], smooth:[40,350], idle:[0,14], size:[45,135],headX:[0,100],headY:[0,100]};
     const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
     const lowMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -418,6 +536,7 @@
     const layerNames = {base:'Base', head:'Head', eyesOpen:'Eyes open', eyesClosed:'Eyes closed', mouthOpen:'Mouth open', mouthClosed:'Mouth closed',
       mouthSmile:'Smile', mouthRound:'Rounded mouth', mouthTongue:'Tongue out'};
     const layers = new Map();
+    let layerRevision = 0;
     const layerRequests = new Map();
     const layerControls = new Map();
     const avatarKey = 'mymio.facecast.avatars.v1';
@@ -544,49 +663,97 @@
       'bad-hair-foxy':personaPreset('Bad Hair Foxy',{body:'female',head:'heart',hair:'messy',eye:'almond',brow:'arched',cheek:'freckles',lip:'smile',clothes:'track-jacket',feature:'fox-clips',feature2:'headset'},
         ['#e1ad91','#7f4d65','#f0c993','#5c393c','#a08151','#b36568']),
     };
+    const taurenParts={body:'broad',head:'bovine',face:'bovine',ear:'bovine',nose:'bovine',lip:'bovine',muzzle:'bovine',
+      coat:'short-fur',eye:'almond',brow:'thick',tail:'bovine',paws:'hooves',neckWidth:38};
+    const fantasyAvatarPresets={
+      'tauren-guardian':animalPreset('Tauren Guardian','Tauren',{...taurenParts,feature:'bovine-wide-horns',feature2:'scar',
+        hair:'fur-ruff',beard:'chin-tuft',clothes:'tunic',classArmor:'warrior',weapon:'war-axe'},
+        ['#a46c49','#4d5360','#e8b373','#4c3028','#efb765','#74462f']),
+      'tauren-totemkeeper':animalPreset('Tauren Totemkeeper','Tauren',{...taurenParts,feature:'bovine-horns',feature2:'crystal',
+        hair:'braids',beard:'braided',clothes:'tunic',classArmor:'shaman',weapon:'totem-staff',weaponSide:'left'},
+        ['#76503e','#285957','#7addcc','#382d2a','#a2f2d7','#b78654']),
+      'tauren-moonwarden':animalPreset('Tauren Moonwarden','Tauren',{...taurenParts,body:'female',feature:'bovine-curled-horns',feature2:'moon',
+        eye:'horizontal',hair:'mane',beard:'mane',clothes:'robes',classArmor:'druid',weapon:'moon-staff'},
+        ['#b28e75','#445941','#d9e5a1','#5b4d53','#d6ed91','#786252']),
+      'ironback-orc':animalPreset('Ironback Orc','Orc',{body:'broad',head:'orc',face:'orc',ear:'pointed',brow:'sharp',eye:'sharp',
+        nose:'broad',lip:'orc-tusks',hair:'shaved-sides',beard:'boxed',feature:'scar',neckWidth:22,clothes:'jacket',
+        classArmor:'warrior',weapon:'greatsword'},['#7c935c','#483a44','#f3a26c','#303b35','#e4c964','#586647']),
+      'reed-troll':animalPreset('Reed Troll','Troll',{body:'androgynous',head:'troll',face:'troll',ear:'long',brow:'tufted',eye:'slit',
+        nose:'aquiline',lip:'troll-tusks',hair:'mohawk',cheek:'stripes',neckLength:18,clothes:'tunic',classArmor:'hunter',
+        weapon:'longbow',weaponSide:'left'},['#57989d','#444850','#e8b272','#a94463','#e7db81','#47757d']),
+      'copper-gnome':animalPreset('Copper Gnome','Gnome',{body:'petite',head:'round',face:'gnome',ear:'round',brow:'arched',eye:'round',
+        nose:'button',lip:'smile',hair:'curls',cheek:'freckles',feature:'round-glasses',clothes:'robes',classArmor:'mage',weapon:'spellbook'},
+        ['#e8b89b','#6e4987','#eacb97','#ac6041','#77b9d3','#c07565']),
+      'ashbound-undead':animalPreset('Ashbound Undead','Undead',{body:'androgynous',head:'skull',face:'skull',ear:'none',brow:'none',eye:'sharp',
+        nose:'skull',lip:'skull',hair:'bald',cheek:'hollow',clothes:'armor',classArmor:'death-knight',weapon:'bone-scythe'},
+        ['#c2c1ad','#394455','#92d9e7','#48525f','#aaffee','#5d656b']),
+    };
+    const afterDarkAvatarPresets={
+      'tipsy-santa':personaPreset('Tipsy Santa',{
+        body:'broad',head:'round',brow:'thick',eye:'bleary',nose:'button',noseY:-12,cheek:'blush',hair:'curls',
+        beard:'full',lip:'smile',feature:'crooked-santa-hat',clothes:'fur-trimmed-coat',pet:'coal-sprite',
+      },['#d69782','#982f43','#ddb277','#e4e0d3','#9da4a4','#b45661']),
+      'holiday-grouch':personaPreset('Holiday Grouch',{
+        body:'petite',head:'long',face:'fae',brow:'sharp',eye:'sharp',nose:'aquiline',cheek:'hollow',ear:'pointed',
+        hair:'tendrils',beard:'goatee',lip:'pout',feature:'tinsel-hat',clothes:'tunic',pet:'coal-sprite',petSide:'left',
+      },['#9aa669','#66495d','#d9a66d','#343742','#edbd72','#637849']),
+      'belsnickel-inspector':personaPreset('Belsnickel Inspector',{
+        body:'male',head:'angular',eye:'sharp',brow:'straight',browY:-8,nose:'aquiline',lip:'pout',
+        hair:'receding',beard:'stubble',feature:'square-glasses',feature2:'fur-cap',clothes:'patchwork-coat',
+        pet:'coal-sprite',petSide:'left',
+      },['#d5a887','#69523c','#975747','#604b39','#7c826a','#aa705a']),
+    };
     const avatarBases = {presenter:'Nova',mara:'Mara',sol:'Sol',fox:'Copper',robot:'Pixel',ghost:'Wisp',vela:'Vela',ripple:'Ripple',
       ashwing:'Ashwing',briar:'Briar',thimble:'Thimble',selkie:'Selkie',hollow:'Hollow',
+      ...Object.fromEntries(Object.entries(afterDarkAvatarPresets).map(([id,preset])=>[id,preset.name])),
+      ...Object.fromEntries(Object.entries(fantasyAvatarPresets).map(([id,preset])=>[id,preset.name])),
       ...Object.fromEntries(Object.entries(personaAvatarPresets).map(([id,preset])=>[id,preset.name])),
       ...Object.fromEntries(Object.entries(animalAvatarPresets).map(([id,preset])=>[id,preset.name]))};
     const humanAvatars = new Set(['default','presenter','mara','sol']);
     const magicalAvatars=new Set(['ashwing','briar','thimble','selkie','hollow']);
+    const fantasyAvatars=new Set(Object.keys(fantasyAvatarPresets));
     const animalAvatars=new Set(['fox',...Object.keys(animalAvatarPresets)]);
     const personaAvatars=new Set(Object.keys(personaAvatarPresets));
-    const modularPresetIds=new Set([...magicalAvatars,...Object.keys(animalAvatarPresets),...personaAvatars]);
+    const afterDarkAvatars=new Set(Object.keys(afterDarkAvatarPresets));
+    const modularPresetIds=new Set([...magicalAvatars,...fantasyAvatars,...Object.keys(animalAvatarPresets),...personaAvatars,...afterDarkAvatars]);
     const legacyDefaults={eyes:'default',mouth:'default',accessory:'default'};
     const legacyOptions={eyes:['default','wide','soft','pixel'],mouth:['default','smile','small','pixel'],accessory:['default','none','headset','star']};
     const legacyColors=['primary','secondary','accent'];
-    const specialPartStyles=['none glasses round-glasses square-glasses bucket-hat cap beanie headset patch fox-clips scar horns antlers halo third-eye visor moon crystal','wide-horns dorsal-fin gill-slits'];
+    const christmasHeadwear=new Set(['elf-hat','santa-hat','reindeer-antlers','crooked-santa-hat','tinsel-hat','fur-cap']);
+    const specialPartStyles=['none glasses round-glasses square-glasses bucket-hat cap beanie elf-hat santa-hat reindeer-antlers crooked-santa-hat tinsel-hat fur-cap headset patch fox-clips scar horns antlers halo third-eye visor moon crystal bovine-horns bovine-wide-horns bovine-curled-horns','wide-horns dorsal-fin gill-slits'];
     const partFields={
       body:['Body type','male female androgynous broad petite spectral'],
-      head:['Head shape','oval round square angular heart long draconic peanut','feline canine ursine rodent hare avian amphibian aquatic'],
-      face:['Face type','human elven fae infernal undead robotic spirit','reptilian feline canine mustelid ursine rodent avian amphibian aquatic'],
+      head:['Head shape','oval round square angular heart long draconic peanut orc troll skull','feline canine ursine rodent hare avian amphibian aquatic bovine'],
+      face:['Face type','human elven fae infernal undead robotic spirit orc troll gnome skull','reptilian feline canine mustelid ursine rodent avian amphibian aquatic bovine'],
       brow:['Eyebrow type','straight soft arched thick sharp wispy jeweled tufted none'],browY:['Eyebrow position'],
-      eye:['Eye type','almond round sleepy sharp star cyclops pixel','slit nocturnal horizontal compound'],eyeY:['Eye position'],
-      nose:['Nose type','straight button aquiline broad snub none','muzzle beak canine feline rodent snout nostrils'],noseY:['Nose position'],
-      lip:['Mouth type','natural smile full bow pout fangs pixel','muzzle beak hooked-beak pointed-beak buckteeth tusks'],mouthY:['Mouth position'],
+      eye:['Eye type','almond round sleepy bleary sharp star cyclops pixel','slit nocturnal horizontal compound'],eyeY:['Eye position'],
+      nose:['Nose type','straight button aquiline broad snub none skull','muzzle beak canine feline rodent snout nostrils bovine'],noseY:['Nose position'],
+      lip:['Mouth type','natural smile full bow pout fangs pixel orc-tusks troll-tusks skull','muzzle beak hooked-beak pointed-beak buckteeth tusks bovine'],mouthY:['Mouth position'],
       cheek:['Cheeks','plain freckles blush hollow stripes scales runes dimple'],
       cheekShape:['Cheek shape','balanced soft high sculpted angular'],
       hair:['Hair type','short swept bob curls braids long mohawk tendrils messy shaved-sides receding bald','mane crest quills fur-ruff feather-tufts wool'],
       beard:['Beard type','none stubble full boxed goatee moustache braided','whiskers mane feather-ruff chin-tuft'],
-      ear:['Ear type','round human small pointed long mechanical none','cat bat fin rabbit floppy bear fox axolotl owl otter'],earY:['Ear position'],
+      ear:['Ear type','round human small pointed long mechanical none','cat bat fin rabbit floppy bear fox axolotl owl otter bovine'],earY:['Ear position'],
       feature:['Special feature',...specialPartStyles],
       feature2:['Second special feature',...specialPartStyles],
       neckWidth:['Neck width'],neckLength:['Neck length'],
-      clothes:['Clothes','tee suit hoodie jacket track-jacket robes armor tunic collar coat'],
-      muzzle:['Muzzle shape','none rounded canine feline bear rodent broad elongated'],
+      clothes:['Clothes','tee suit hoodie jacket track-jacket robes armor tunic collar coat fur-trimmed-coat patchwork-coat'],
+      classArmor:['Class armour','none warrior shaman druid paladin rogue mage hunter warlock priest death-knight'],
+      weapon:['Weapon','none greatsword war-axe totem-staff runic-staff moon-staff warhammer twin-daggers longbow spellbook bone-scythe totem-mace'],
+      weaponSide:['Weapon side','left right'],
+      muzzle:['Muzzle shape','none rounded canine feline bear rodent broad elongated bovine'],
       coat:['Coat texture','smooth short-fur shaggy plush feathers scales shell'],
       markings:['Coat markings','none tabby tiger panda raccoon red-panda tuxedo speckles rings brindle harlequin countershade otter deer'],
-      tail:['Tail','none canine cat plume ringed bare bob fin tentacles'],
+      tail:['Tail','none canine cat plume ringed bare bob fin tentacles bovine'],
       wings:['Wings','none bird bat fins flippers'],
       paws:['Paws','none feline canine rabbit hooves webbed claws'],
-      pet:['Pet companion','none possum rat cat dog'],petSide:['Position','left right'],
+      pet:['Pet companion','none possum rat cat dog shelf-elf reindeer snowman coal-sprite'],petSide:['Position','left right'],
     };
     const partOptions=Object.fromEntries(Object.entries(partFields).flatMap(([key,[,styles,animalStyles]])=>
       styles?[[key,[styles,animalStyles].filter(Boolean).join(' ').split(' ')]]:[]));
     const avatarPartDefaults={body:'androgynous',head:'oval',face:'human',brow:'soft',browY:0,eye:'almond',eyeY:0,
       nose:'straight',noseY:0,lip:'natural',mouthY:0,cheek:'plain',cheekShape:'balanced',hair:'swept',beard:'none',ear:'human',earY:0,
-      feature:'none',feature2:'none',neckWidth:0,neckLength:0,clothes:'hoodie',muzzle:'none',coat:'smooth',markings:'none',
+      feature:'none',feature2:'none',neckWidth:0,neckLength:0,clothes:'hoodie',classArmor:'none',weapon:'none',weaponSide:'right',muzzle:'none',coat:'smooth',markings:'none',
       tail:'none',wings:'none',paws:'none',pet:'none',petSide:'right'};
     const creatorColors={primary:'Skin / coat color',secondary:'Outfit',accent:'Accent',hair:'Hair color',eyes:'Eye color',detail:'Face details / markings'};
     const baseColorDefaults={hair:'#392e37',eyes:'#7eacc3',detail:'#a85f70'};
@@ -597,6 +764,7 @@
       ['hair','Hair & ears',['hair','beard','ear','earY','feature','feature2','hairColor']],
       ['animal','Animal traits',['muzzle','coat','markings','tail','wings','paws']],
       ['style','Outfit & colors',['clothes','primary','secondary','accent']],
+      ['gear','Class armour & weapons',['classArmor','weapon','weaponSide']],
       ['pet','Pet',['pet','petSide']],
     ];
     const creatorPresets={
@@ -635,6 +803,8 @@
     const colorParts=Object.keys(creatorColors);
     const avatarLimit = 24;
     let avatars = readAvatars();
+    let linkedDesign = null;
+    let outputLinkActive = false;
     const settings = {...defaults};
     try {
       const saved = JSON.parse(localStorage.getItem(cacheKey) || '{}');
@@ -649,6 +819,7 @@
     } catch {}
 
     let current = null;
+    const motionLink={socket:null,retry:null,background:null,expires:null,remote:null,nextFrame:0};
     let visionAssets;
     let layerDatabase;
     let layersRestored = false;
@@ -696,6 +867,7 @@
     function activateTab(id, focus = false) {
       if (id==='avatar') prepareGallery();
       else clearThumbnailPreview();
+      if (id==='tracking') void refreshCameraSources();
       for (const tab of tabs) {
         const active = tab.getAttribute('aria-controls') === id;
         tab.setAttribute('aria-selected', String(active));
@@ -709,7 +881,7 @@
     tabs.forEach((tab, index) => {
       tab.addEventListener('click', () => activateTab(tab.getAttribute('aria-controls')));
       tab.addEventListener('keydown', event => {
-        const direction = {ArrowLeft:-1, ArrowRight:1}[event.key];
+        const direction = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-3, ArrowDown:3}[event.key];
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
           direction ? (index + direction + tabs.length) % tabs.length : null;
         if (next === null) return;
@@ -722,9 +894,21 @@
       if (settings.background === 'green') return '#00FF00';
       return settings.background === 'solid' ? settings.color : '';
     }
+    function updateSnowSource() {
+      const url=new URL('./snow.html',location.href);
+      url.searchParams.set('density',settings.snow==='off'?'flurries':settings.snow);
+      url.searchParams.set('wind',settings.snowWind);
+      const field=$('snow-obs-url');
+      if (field.value!==url.href) {
+        field.value=url.href;
+        $('snow-copy-status').hidden=true;
+      }
+      $('open-snow-output').href=url.href;
+    }
     function syncControls() {
       const starting = Boolean(current && !current.ready);
       const running = Boolean(current?.ready);
+      const following = Boolean(remoteMotion());
       const microphone = settings.mode === 'mic' || settings.useMic;
       for (const [id, value] of Object.entries(settings)) {
         if (id === 'art') continue;
@@ -732,10 +916,15 @@
         if (field.type === 'checkbox') field.checked = value;
         else field.value = String(value);
       }
-      $('mode').disabled = $('useMic').disabled = Boolean(current);
-      const startLabel = starting ? 'Starting…' : running ? 'Tracking started' : settings.mode === 'face' ? 'Start camera' : 'Start microphone';
+      $('mode').disabled = $('useMic').disabled = Boolean(current) || following;
+      $('camera-source-settings').hidden=settings.mode!=='face';
+      $('camera-source').disabled=Boolean(current) || following;
+      $('waterHands').value=waterHandMode();
+      $('outfitTracking').checked=requiresOutfitTracking();
+      $('waterHands').disabled=$('outfitTracking').disabled=Boolean(remoteMotion()?.interaction);
+      const startLabel = following ? 'Following Facecast' : starting ? 'Starting…' : running ? 'Tracking started' : settings.mode === 'face' ? 'Start camera' : 'Start microphone';
       $('start').textContent = $('capture-start').textContent = startLabel;
-      $('start').disabled = $('capture-start').disabled = Boolean(current);
+      $('start').disabled = $('capture-start').disabled = Boolean(current) || following;
       $('stop').disabled = $('capture-stop').disabled = !current;
       $('extra-mic').hidden = settings.mode !== 'face';
       $('meter-group').hidden = !microphone;
@@ -751,9 +940,12 @@
       $('stage').style.background = interactionOutputOnly?'':background();
       canvas.dataset.flipPreview=String(settings.mirror!==settings.mirrorPreview);
       camera.dataset.mirror=String(settings.mirrorPreview);
-      $('interaction-water-hint').textContent=settings.waterHands==='tracked'
+      $('interaction-water-hint').textContent=waterHandMode()==='tracked'
         ? 'Start the camera and turn on Track hands. Pinch the bottle on screen and lift it toward your mouth.'
         : 'The avatar lifts the bottle. Duck during the pour to test a spill.';
+      syncOutputLink();
+      updateSnowSource();
+      refreshMotionOutputStatus();
       syncHeadPivot();
     }
     function syncTrackingPreview() {
@@ -766,6 +958,8 @@
       if (!current?.tracker) $('center-status').hidden=true;
     }
     function saveSettings() {
+      // A Browser Source link is a snapshot, independent of this browser's saved setup.
+      if (outputLinkActive) return;
       try { localStorage.setItem(cacheKey, JSON.stringify(settings)); } catch {}
     }
     for (const key of Object.keys(settings)) {
@@ -780,7 +974,7 @@
         if (key === 'mode' && !current) announce(settings.mode === 'face' ?
           'Camera tracking follows head turns, blinks and facial expressions.' : 'The microphone animates the mouth when you speak.');
         syncControls();
-        if (['size','background','color','mirror','headMotion','expressions','trackTongue','headX','headY'].includes(key)) draw();
+        if (['size','background','color','mirror','headMotion','expressions','trackTongue','headX','headY','snow','snowWind'].includes(key)) draw();
         if (key === 'trackHands') syncHandTracking();
         if (key === 'outfitTracking') {
           facecastWardrobeAction=null;
@@ -792,6 +986,20 @@
       });
       $(key).addEventListener('change', saveSettings);
     }
+    $('snow-obs-url').addEventListener('focus',event=>event.currentTarget.select());
+    $('copy-snow-url').addEventListener('click',async()=>{
+      const field=$('snow-obs-url');
+      const status=$('snow-copy-status');
+      try {
+        await navigator.clipboard.writeText(field.value);
+        status.textContent='Snow URL copied. Paste it into an OBS Browser Source.';
+      } catch {
+        field.focus();
+        field.select();
+        status.textContent='Snow URL selected. Press Ctrl+C or use your browser’s Copy command.';
+      }
+      status.hidden=false;
+    });
     $('center-head').addEventListener('click',()=>{
       const centered=recenterFace();
       syncTrackingPreview();
@@ -813,21 +1021,204 @@
     outputUrl.search = '';
     outputUrl.hash = '';
     outputUrl.searchParams.set('view','output');
-    $('obs-url').value = outputUrl.href;
+    let publishedKey = null;
+    let publishingOutput = false;
+    let usingPublishedLayers = false;
+    let publishedLoad = null;
+    let publishedReload = false;
+    let loadedOutputRevision = null;
+
+    function outputStatus(message) {
+      $('output-status').textContent=message;
+      $('output-status').hidden=!message;
+    }
+    function currentOutputSnapshot() {
+      const design=settings.art==='linked-design'?linkedDesign:avatars.find(avatar=>avatar.id===settings.art);
+      const snapshot={v:1,avatar:design?normalizeAvatar(design):settings.art,
+        background:settings.background,color:settings.color,size:settings.size,mirror:settings.mirror,
+        interaction:{waterHands:settings.waterHands,outfitTracking:settings.outfitTracking}};
+      if (settings.snow!=='off') snapshot.snow={density:settings.snow,wind:settings.snowWind};
+      if (snapshot.avatar==='custom') Object.assign(snapshot,{headX:settings.headX,headY:settings.headY});
+      return snapshot;
+    }
+    function outputSnapshotKey(snapshot) {
+      return JSON.stringify(snapshot)+(snapshot.avatar==='custom'?':'+layerRevision:'');
+    }
+    function syncOutputLink() {
+      const field=$('obs-url');
+      const snapshot=currentOutputSnapshot();
+      const usesLayers=snapshot.avatar==='custom';
+      const isPublished=outputSnapshotKey(snapshot)===publishedKey;
+      $('publish-output').disabled=publishingOutput || !companionEventUrl || (usesLayers && !layers.has('base'));
+      $('publish-output-hint').textContent=!companionEventUrl?'Open Facecast through Mymio Live to save an avatar for OBS.':
+        usesLayers && !layers.has('base')?'Add a Base PNG in Avatar to use these layers in OBS.':
+        'Saves the selected avatar and its appearance for the existing Facecast URL in OBS.';
+      $('obs-avatar-link').hidden=usesLayers && !isPublished;
+      const url=new URL(outputUrl.href);
+      if (!usesLayers && !isPublished) url.hash=new URLSearchParams({avatar:JSON.stringify(snapshot)}).toString();
+      const nextUrl=usesLayers && !isPublished?'':url.href;
+      if (field.value!==nextUrl) outputStatus('');
+      field.value=nextUrl;
+      $('obs-avatar-label').textContent=isPublished?'This URL follows the avatar saved for OBS.':
+        'This link uses '+(snapshot.avatar?.name || avatarBases[settings.art] || 'Milo')+'.';
+    }
+    function applyOutputSnapshot(snapshot, bitmaps = null) {
+      if (snapshot?.v!==1) return false;
+      const {avatar,background,color,size,mirror,headX,headY,interaction,snow}=snapshot;
+      if (typeof avatar==='string' && (avatar==='default' || Object.hasOwn(avatarBases,avatar) || (avatar==='custom' && bitmaps?.has('base')))) {
+        settings.art=avatar;
+      } else {
+        linkedDesign=normalizeAvatar(avatar);
+        if (!linkedDesign) return false;
+        settings.art='linked-design';
+      }
+      if (bitmaps || usingPublishedLayers) {
+        for (const layer of layers.values()) closeBitmap(layer);
+        layers.clear();
+        for (const [name,layer] of bitmaps || []) layers.set(name,layer);
+        usingPublishedLayers=Boolean(bitmaps);
+        layersRestored=false;
+        ++layerRevision;
+      }
+      outputLinkActive=true;
+      if (choices.background.includes(background)) settings.background=background;
+      if (typeof color==='string' && /^#[0-9a-f]{6}$/i.test(color)) settings.color=color;
+      if (Number.isFinite(size)) settings.size=clamp(Math.round(size),...bounds.size);
+      if (typeof mirror==='boolean') settings.mirror=mirror;
+      if (Number.isFinite(headX)) settings.headX=clamp(Math.round(headX),...bounds.headX);
+      if (Number.isFinite(headY)) settings.headY=clamp(Math.round(headY),...bounds.headY);
+      if (choices.waterHands.includes(interaction?.waterHands)) settings.waterHands=interaction.waterHands;
+      if (typeof interaction?.outfitTracking==='boolean') settings.outfitTracking=interaction.outfitTracking;
+      settings.snow=choices.snow.includes(snow?.density)?snow.density:defaults.snow;
+      settings.snowWind=choices.snowWind.includes(snow?.wind)?snow.wind:defaults.snowWind;
+      return true;
+    }
+    function applyOutputLink() {
+      const payload=new URLSearchParams(location.hash.slice(1)).get('avatar');
+      if (payload===null) return '';
+      const invalid='The avatar link could not be loaded. Copy a new link from the Facecast Output tab.';
+      try {
+        if (payload.length<=16000 && applyOutputSnapshot(JSON.parse(payload))) return '';
+      } catch {}
+      return invalid;
+    }
+    function outputPngLayers() {
+      const base=layers.get('base');
+      if (!base) throw new Error('Add a Base PNG first.');
+      const buffer=document.createElement('canvas');
+      buffer.width=base.bitmap.width;
+      buffer.height=base.bitmap.height;
+      const paint=buffer.getContext('2d');
+      const entries={};
+      let total=0;
+      for (const [name,layer] of layers) {
+        if (layer.width!==base.width || layer.height!==base.height) continue;
+        paint.clearRect(0,0,buffer.width,buffer.height);
+        paint.drawImage(layer.bitmap,0,0);
+        const data=buffer.toDataURL('image/png');
+        total+=data.length;
+        if (total>15*1024*1024) throw new Error('These PNG layers are too large to save for OBS. Use smaller PNGs or Window Capture.');
+        entries[name]=data;
+      }
+      return entries;
+    }
+    async function facecastOutputApi(output) {
+      const saving=output!==undefined;
+      const response=await fetch('/api/facecast/output',{cache:'no-store',signal:AbortSignal.timeout(20000),
+        ...(saving?{method:'PUT',headers:{'Content-Type':'application/json','X-Mymio-Launchpad':'1'},body:JSON.stringify({output})}:{})});
+      if (response.status===404) throw new Error('Quit Mymio from the Windows tray, then reopen Mymio Live to save an avatar for OBS.');
+      const result=await response.json().catch(()=>null);
+      if (!response.ok || !result) throw new Error(typeof result?.detail==='string'?result.detail:'Could not save or load the OBS avatar. Try again.');
+      return result;
+    }
+    async function publishOutput() {
+      if (publishingOutput) return;
+      const snapshot=currentOutputSnapshot();
+      const key=outputSnapshotKey(snapshot);
+      publishingOutput=true;
+      syncOutputLink();
+      outputStatus('Saving your avatar for OBS…');
+      try {
+        if (snapshot.avatar==='custom') snapshot.layers=outputPngLayers();
+        await facecastOutputApi(snapshot);
+        publishedKey=key;
+        syncOutputLink();
+        outputStatus('Avatar saved for OBS. Keep your existing Facecast URL or copy it above.');
+      } catch (error) {
+        outputStatus(error instanceof TypeError?'Could not reach Mymio Live. Start Mymio and try again.':error.message);
+      } finally {
+        publishingOutput=false;
+        syncOutputLink();
+      }
+    }
+    function plainObsOutput() {
+      return initialView==='output' && companionEventUrl && !new URLSearchParams(location.hash.slice(1)).has('avatar');
+    }
+    async function loadPublishedOutput() {
+      if (!plainObsOutput()) return;
+      if (publishedLoad) {
+        publishedReload=true;
+        return;
+      }
+      const bitmaps=new Map();
+      const load=facecastOutputApi();
+      publishedLoad=load;
+      try {
+        const {output,revision}=await load;
+        if (!plainObsOutput()) return;
+        if (!output) {
+          if (!outputLinkActive) outputStatus('Choose an avatar in Facecast and click Use in OBS to set it for this URL.');
+          return;
+        }
+        if (revision && revision===loadedOutputRevision) return;
+        if (output.avatar==='custom') {
+          for (const name of Object.keys(layerNames)) {
+            const data=output.layers?.[name];
+            if (!data) continue;
+            const file=await (await fetch(data)).blob();
+            bitmaps.set(name,await decodePng(file));
+          }
+        }
+        if (!plainObsOutput()) return;
+        if (!applyOutputSnapshot(output,output.avatar==='custom'?bitmaps:null)) throw new Error('The saved avatar could not be loaded. Open Facecast and choose Use in OBS again.');
+        bitmaps.clear();
+        loadedOutputRevision=revision || null;
+        activeDesign=facecastDesign(settings.art);
+        publishedKey=outputSnapshotKey(currentOutputSnapshot());
+        syncControls();
+        syncAvatarChoice();
+        listLayers();
+        outputStatus('');
+        draw();
+        scheduleAnimation();
+      } catch (error) {
+        if (plainObsOutput()) outputStatus(error.message || 'Could not load the OBS avatar. Refresh the source and try again.');
+      } finally {
+        for (const layer of bitmaps.values()) closeBitmap(layer);
+        publishedLoad=null;
+        if (publishedReload) {
+          publishedReload=false;
+          void loadPublishedOutput();
+        }
+      }
+    }
+    $('publish-output').addEventListener('click',()=>void publishOutput());
+    $('obs-url').addEventListener('focus',event=>event.currentTarget.select());
     $('copy-url').addEventListener('click', async () => {
       const field = $('obs-url');
       try {
         await navigator.clipboard.writeText(field.value);
-        $('output-status').textContent = 'URL copied. Paste it into the OBS Browser Source URL field.';
+        outputStatus('Avatar URL copied. Paste it into the OBS Browser Source URL field.');
       } catch {
         field.focus();
         field.select();
-        $('output-status').textContent = 'URL selected. Use your browser’s Copy command.';
+        outputStatus('Avatar URL selected. Press Ctrl+C or use your browser’s Copy command.');
       }
     });
     function captureView(enabled, from, effectsOnly=false) {
       inCapture = enabled;
       interactionOutputOnly=enabled && effectsOnly;
+      if (!enabled) releaseGameRenderer();
       if (enabled) captureOrigin = from;
       if (enabled) clearThumbnailPreview();
       document.body.classList.toggle('is-output', enabled);
@@ -837,12 +1228,14 @@
         from.blur();
       } else if (!enabled) {
         (captureOrigin || $('capture')).focus();
+        if (!$('tracking').hidden) void refreshCameraSources();
       }
       refreshFacecastEvents();
       needsPaint=true;
       scheduleAnimation();
     }
     $('capture').addEventListener('click', event => captureView(true, event.currentTarget));
+    $('window-capture').addEventListener('click', event => captureView(true, event.currentTarget));
     $('capture-exit').addEventListener('click', () => captureView(false));
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && inCapture) captureView(false); });
 
@@ -959,6 +1352,7 @@
         session.message = (session.micError ? session.micError + ' ' : '') + 'Face tracking is on. Turn your head or change your expression to animate your avatar.';
         announce(session.message, true, session.analyser ? 'Camera and mic on' : 'Camera on');
         syncHandTracking();
+        syncMotionBackground();
         scheduleAnimation();
       } catch (error) {
         if (current !== session || !session.video) return;
@@ -979,6 +1373,49 @@
       }
     }
     const stopTracks = stream => stream?.getTracks().forEach(track => track.stop());
+    function renderCameraSources(devices) {
+      const select=$('camera-source');
+      const cameras=new Map();
+      for (const device of devices) {
+        if (device.kind==='videoinput' && device.deviceId && device.deviceId!=='default') cameras.set(device.deviceId,device.label);
+      }
+      select.replaceChildren(new Option('Default camera',''));
+      for (const [id,label] of cameras) select.add(new Option(label || `Camera ${select.length}`,id));
+      if (cameraSourceId && !cameras.has(cameraSourceId)) select.add(new Option('Previously selected camera',cameraSourceId));
+      select.value=cameraSourceId;
+      describeCameraSource();
+    }
+    function describeCameraSource() {
+      const select=$('camera-source');
+      const label=select.selectedOptions[0]?.textContent || '';
+      const virtual=/OBS Virtual Camera/i.test(label);
+      interactionStatus('camera-source-status',virtual?'Start Virtual Camera in OBS with your physical webcam as its source.':
+        select.length<=1?'Camera names appear after you allow camera access. You can use the browser’s Camera settings to choose its default device.':'');
+    }
+    async function refreshCameraSources() {
+      const media=navigator.mediaDevices;
+      if (!media?.enumerateDevices) return;
+      const ticket=++cameraListRequest;
+      const refresh=$('refresh-cameras');
+      refresh.disabled=true;
+      try {
+        const devices=await media.enumerateDevices();
+        if (ticket===cameraListRequest) renderCameraSources(devices);
+      } catch {
+        if (ticket===cameraListRequest) interactionStatus('camera-source-status','Could not list cameras. Check your browser’s camera access and try again.');
+      } finally {
+        if (ticket===cameraListRequest) refresh.disabled=false;
+      }
+    }
+    $('camera-source').addEventListener('change',event=>{
+      cameraSourceId=event.currentTarget.value;
+      try { localStorage.setItem(cameraSourceKey,cameraSourceId); } catch {}
+      describeCameraSource();
+    });
+    $('refresh-cameras').addEventListener('click',()=>void refreshCameraSources());
+    navigator.mediaDevices?.addEventListener?.('devicechange',()=>{
+      if (!isMotionOutput() || !inCapture) void refreshCameraSources();
+    });
     function releaseCamera(session) {
       if (camera.srcObject === session.video) camera.srcObject = null;
       stopTracks(session.video);
@@ -992,6 +1429,8 @@
     }
     function mediaFailure(error, input) {
       if (error.name === 'NotAllowedError' || error.name === 'SecurityError') return 'Allow ' + input + ' access in this browser and try again.';
+      if (input==='camera' && cameraSourceId && ['NotFoundError','OverconstrainedError'].includes(error.name))
+        return 'That camera is unavailable. Refresh cameras and select a camera source before trying again.';
       if (error.name === 'NotFoundError') return 'No ' + input + ' was found. Connect one and try again.';
       if (error.name === 'NotReadableError') return 'The ' + input + ' is busy. Close the other app using it and try again.';
       return 'The ' + input + ' could not start. Check the device and try again.';
@@ -999,6 +1438,8 @@
     function stopTracking(message = 'Tracking stopped. Your avatar is still available in the preview.') {
       const session = current;
       current = null;
+      if (!isMotionOutput()) releaseGameRenderer();
+      if (!isMotionOutput()) disconnectMotionLink();
       if (session) {
         releaseCamera(session);
         session.micSource?.disconnect();
@@ -1035,7 +1476,7 @@
       });
     }
     async function startTracking() {
-      if (current) return;
+      if (current || remoteMotion()) return;
       if (!navigator.mediaDevices?.getUserMedia) {
         announce('Device access needs a supported browser on localhost, HTTPS, or a trusted local file.');
         return;
@@ -1060,10 +1501,13 @@
       if (current !== session) return;
       if (session.mode === 'face') {
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:30,max:30}}});
+          const video={width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:30,max:30},
+            ...(cameraSourceId?{deviceId:{exact:cameraSourceId}}:{})};
+          const stream = await navigator.mediaDevices.getUserMedia({video});
           if (current !== session) { stopTracks(stream); return; }
           session.video = stream;
           camera.srcObject = stream;
+          if (!isMotionOutput() || !inCapture) void refreshCameraSources();
           await camera.play();
           if (current !== session) return;
           stream.getVideoTracks()[0]?.addEventListener('ended', () => {
@@ -1084,6 +1528,7 @@
       session.ready = true;
       session.micError = micError;
       syncControls();
+      syncMotionBackground();
       scheduleAnimation();
       if (session.video) {
         announce((micError ? micError + ' ' : '') + 'Loading the local face model…', true, 'Loading face model');
@@ -1094,7 +1539,7 @@
     }
     for (const id of ['start','capture-start']) $(id).addEventListener('click', () => void startTracking());
     for (const id of ['stop','capture-stop']) $(id).addEventListener('click', () => stopTracking());
-    window.addEventListener('pagehide', () => { if (current) stopTracking(); });
+    window.addEventListener('pagehide', () => { if (current) stopTracking(); disconnectMotionLink(); });
 
     function headAngles(landmarks, matrix, width, height) {
       const left = landmarks[33], right = landmarks[263];
@@ -1972,6 +2417,7 @@
       plume:'M167 271Q237 254 242 184Q238 158 244 105Q253 46 315 32Q364 21 397 57Q420 78 410 121Q403 165 354 185Q371 139 338 143Q317 145 325 181Q345 258 278 293Q239 318 167 297Z',
       ringed:'M147 253Q226 235 268 188Q313 138 343 145Q392 151 379 202Q369 260 282 294Q206 321 147 287Z',
       bare:'M155 270Q265 280 310 251Q341 230 321 196Q308 175 331 159Q357 145 382 175Q397 199 393 225Q389 199 370 188Q348 175 349 202Q377 249 331 281Q269 325 155 290Z',
+      bovine:'M155 271Q272 284 321 259Q345 247 354 221Q351 206 367 181L376 196L391 177L391 196Q405 211 391 232L374 242Q366 274 337 286Q265 315 155 294Z',
       bob:'M147 253Q182 220 211 229Q246 212 263 235Q303 232 300 265Q308 291 275 304Q247 324 210 307Q174 313 147 282Z',
       fin:'M157 264Q255 221 303 244Q323 197 384 173Q376 230 345 254Q377 252 409 284Q356 309 306 273Q228 281 157 294Z',
       tentacles:'M126 260Q166 230 220 257Q273 280 299 256Q312 243 301 224Q335 232 334 256Q333 293 282 301Q239 308 205 289Q246 327 327 295Q350 286 367 251Q383 288 353 313Q332 336 281 333Q225 341 167 307L128 298Z',
@@ -1998,6 +2444,7 @@
       rodent:'M-52 5Q-36-30-5-27Q33-30 52 1L59 17Q66 36 56 46Q44 65 20 62L0 55Q-20 65-43 58Q-65 46-58 21Z',
       broad:'M-95 21Q-94-6-77-14Q-37-32 0-21Q47-31 77-11Q96-4 96 21Q94 52 65 59Q12 69-67 59Q-98 53-95 21Z',
       elongated:'M-47 9Q-47-27-24-41Q-2-51 24-44Q51-30 50 8L60 47Q51 69 12 76Q-37 80-58 55Z',
+      bovine:'M-90 35Q-88 14-71-9Q-44-38 0-29Q44-38 71-9Q88 14 90 35Q103 65 79 84Q50 103 0 94Q-50 103-79 84Q-103 65-90 35Z',
     };
 
     function animalTint(color, target, amount) {
@@ -2069,6 +2516,11 @@
               for (let n=0;n<4;n++) animalCurve(271+n*30,155+n*20,325+n*29,181+n*22,346+n*27,232+n*23,dark,24);
               break;
             case 'bare':animalCurve(310,191,340,159,370,176,'#e0a8b2',6);break;
+            case 'bovine':
+              paintAnimalPart('M349 234Q368 244 391 233L414 202L400 157L345 173Z',colors.hair);
+              animalCurve(175,278,279,295,349,258,light,5);
+              animalCurve(365,228,380,212,382,190,animalTint(colors.hair,animalLight,.32),4);
+              break;
             case 'bob':paintAnimalPart('M164 247Q239 277 295 252L322 327H159Z',light);break;
             case 'fin':
               for (const [x,y] of [[375,182],[380,218],[393,283]]) line([[304,257],[x,y]],dark,5);
@@ -2278,13 +2730,21 @@
       const shape=animalMuzzleShapes[parts.muzzle];
       if (!shape) return;
       const nose=(parts.noseY ?? 0)*.4, mouth=(parts.mouthY ?? 0)*.42;
-      const patch=animalTint(colors.primary,animalLight,.52);
+      const bovine=parts.muzzle==='bovine';
+      const patch=animalTint(colors.primary,animalLight,bovine ? .31 : .52);
       const shade=animalTint(colors.primary,animalInk,.32);
       context.save();
       context.translate((pose.turn ?? 0)*4,-(nose+mouth)*.5);
       context.scale(1,clamp(1+(nose-mouth)/75+(pose.jaw ?? 0)*.13,.64,2));
       paintAnimalPart(shape,patch,4);
-      if (['feline','rodent','rounded'].includes(parts.muzzle)) animalPair(()=>{
+      if (bovine) {
+        paintAnimalPart('M-85 58Q-64 86-17 84Q0 82 17 84Q64 86 85 58Q86 75 69 85Q37 101 0 91Q-37 101-69 85Q-86 75-85 58Z',shade);
+        animalPair(()=>{
+          animalCurve(49,65,65,68,76,57,animalTint(colors.primary,animalLight,.58),4);
+          oval(66,47,3.5,2.8,shade);
+          oval(76,39,3.1,2.5,shade);
+        });
+      } else if (['feline','rodent','rounded'].includes(parts.muzzle)) animalPair(()=>{
         for (const [x,y] of [[38,20],[51,25],[41,34]]) oval(x,y,3.5,3,shade);
       });
       else animalCurve(-26,1,0,-13,26,1,animalTint(colors.primary,animalLight,.83),5);
@@ -2316,8 +2776,26 @@
       amphibian:['M0-153C-30-155-51-186-98-176C-154-166-179-78-171-35C-205 17-160 73-110 96Q0 128 110 96C160 73 205 17 171-35C179-78 154-166 98-176C51-186 30-155 0-153Z',171],
       aquatic:['M0-192C-75-194-132-133-149-72C-170-18-188 38-119 69Q-77 86-53 114Q0 145 53 114Q77 86 119 69C188 38 170-18 149-72C132-133 75-194 0-192Z',156],
       peanut:['M0-196C-102-204-145-151-141-82C-137-54-112-30-116-7C-121 22-149 44-145 83C-138 126-76 143 0 143C76 143 138 126 145 83C149 44 121 22 116-7C112-30 137-54 141-82C145-151 102-204 0-196Z',135],
+      bovine:['M0-176Q-70-191-132-154Q-166-118-158-69L-141-17Q-162 27-140 76L-111 102Q-85 148 0 145Q85 148 111 102L140 76Q162 27 141-17L158-69Q166-118 132-154Q70-191 0-176Z',155],
+      orc:['M0-178Q-91-188-137-139L-151-89L-141-43L-153 27L-137 76Q-104 129-56 135H56Q104 129 137 76L153 27L141-43L151-89L137-139Q91-188 0-178Z',150],
+      troll:['M0-201Q-80-203-126-139L-142-88L-128-32L-146 31L-112 78L-72 91Q-55 134 0 150Q55 134 72 91L112 78L146 31L128-32L142-88L126-139Q80-203 0-201Z',137],
+      skull:['M0-188C-88-193-139-136-139-71L-145-22Q-145 12-116 36L-90 42L-75 83L-59 102L-35 104L-27 121H27L35 104L59 102L75 83L90 42L116 36Q145 12 145-22L139-71C139-136 88-193 0-188Z',138],
     };
     const modularHeadwear=new Set(['bucket-hat','cap','beanie']);
+    const modularBovineHornShapes={
+      'bovine-horns':[
+        'M-18 29Q-26 3-2-20Q31-34 46-58Q62-84 61-107Q89-83 80-47Q71-8 40 25Q17 50-18 29Z',
+        'M-4 12Q25-20 41-34Q65-57 68-91Q81-59 63-31Q43 2 18 15Z',
+      ],
+      'bovine-wide-horns':[
+        'M-16 34Q-18-3 2-32Q48-28 85-42Q108-52 123-80Q120-32 87-9Q42 31-16 34Z',
+        'M-8 12Q19-7 46-10Q87-19 113-55Q98-20 70-4Q36 18-8 12Z',
+      ],
+      'bovine-curled-horns':[
+        'M-14 38Q-14-9 21-28Q51-42 56-67Q63-99 42-101Q21-104 17-84Q18-74 29-73Q13-61 2-77Q-8-103 18-122Q54-144 85-118Q110-88 98-54Q87-20 54 9Q28 37-14 38Z',
+        'M4 20Q42-15 64-40Q82-64 77-88Q72-111 45-117Q66-125 86-102Q105-77 82-42Q60-9 32 11Z',
+      ],
+    };
     const modularHairBack = {
       short:'M-155-28Q-179-89-160-146Q-129-215-36-211Q30-233 107-194Q166-166 166-90L150-21Q121-118 0-147Q-111-129-155-28Z',
       swept:'M-152 8Q-191-65-166-141Q-134-223-38-216Q74-260 153-189Q182-150 171-89L142-22L83-112L-84-116Z',
@@ -2363,6 +2841,150 @@
       'pointed-beak':{span:27,upper:'M-30-12Q-19-56 0-56Q19-56 30-12L4 21Q0 26-4 21Z',lower:'M-28-11L28-11L6 34Q0 41-6 34Z'},
     };
 
+    const facecastClassArmor=Object.freeze({
+      warrior:{fit:'plate',trim:'#c1c6d0',badge:'M-21-17H21V1Q18 19 0 28Q-18 19-21 1Z'},
+      shaman:{fit:'robes',trim:'#a3dfd0',badge:'M-2-26L17-18L6-3H23L-11 26L-3 7H-20Z'},
+      druid:{fit:'robes',trim:'#a4ca80',badge:'M-20 11Q-26-17 23-24Q29 20-11 23L-18 29L-26 24L4-6Z'},
+      paladin:{fit:'plate',trim:'#ffdc91',badge:'M0-28L6-11L22-20L17-4L31 1L17 8L21 25L6 16L0 32L-6 16L-21 25L-17 8L-31 1L-17-4L-22-20L-6-11Z'},
+      rogue:{fit:'leather',trim:'#aaa3c7',badge:'M-25-12L-5-23L0-9L5-23L25-12L17 13L0 27L-17 13Z'},
+      mage:{fit:'robes',trim:'#adcbff',badge:'M0-32L22-4L13 20L0 30L-13 20L-22-4Z'},
+      hunter:{fit:'leather',trim:'#e5c087',badge:'M0-29L23 4L9 1V24L0 15L-9 24V1L-23 4Z'},
+      warlock:{fit:'robes',trim:'#e6afdb',badge:'M1-33Q21-21 13-6Q29-3 25 13Q21 32 0 29Q-25 29-24 11Q-23-2-7-13Q-7-21 1-33Z'},
+      priest:{fit:'robes',trim:'#fff1bd',badge:'M0-31Q13-13 23-4Q30 8 20 19Q9 29 0 12Q-9 29-20 19Q-30 8-23-4Q-13-13 0-31Z'},
+      'death-knight':{fit:'plate',trim:'#8ddef2',badge:'M-22-16L-8-24L0-14L8-24L22-16L16 2L23 15L0 29L-23 15L-16 2Z'},
+    });
+
+    function drawFacecastClassArmor(id,{cloth,accent,seam,light,mix,path,both,curve}) {
+      const armor=facecastClassArmor[id];
+      if (!armor) return;
+      const trim=mix(armor.trim,accent,.26);
+      const panel=mix(cloth,armor.trim,.23);
+      if (armor.fit==='plate') {
+        both(0,0,()=>{
+          path('M51 153L105 137L172 148L238 187L245 213L164 224L95 201Z',seam,7);
+          path('M87 151L144 143L218 171L233 190L169 196L113 182Z',panel,5);
+          path('M126 150L174 158L232 186L220 194L162 172L125 165Z',trim,3);
+          path('M135 195L168 201L239 195L224 213L173 221L137 214Z',trim,4);
+          oval(155,207,4,4,light);
+        });
+        path('M-92 157L0 187L92 157L115 222L66 294H-66L-115 222Z',panel,8);
+        path('M-92 233L0 254L92 233L80 257L0 274L-80 257ZM-59 272L0 282L59 272L48 291H-48Z',seam,4);
+        line([[-83,193],[0,219],[83,193]],trim,7);
+      } else if (armor.fit==='leather') {
+        both(0,0,()=>{
+          path('M69 139L145 148L222 188L185 224L128 218L96 185Z',panel,6);
+          path('M97 154L148 161L203 193L189 207L137 183L103 171Z',trim,4);
+          curve(130,193,158,202,175,211,light,3);
+        });
+        path('M-92 166L-59 145L73 275L39 280Z',trim,6);
+        path('M-175 272Q0 247 175 272V293H-175Z',seam,5);
+        fillRound(-26,263,52,23,7,trim);
+        fillRound(-17,268,34,12,4,cloth);
+      } else {
+        both(0,0,()=>{
+          path('M43 147L91 130L151 149L227 190L180 223L131 199L93 199Z',panel,6);
+          path('M90 136L158 156L211 186L191 198L144 179L91 168Z',trim,4);
+          curve(103,154,152,168,182,187,light,2.5);
+        });
+        path('M-77 145L0 178L77 145L51 192L31 295H-31L-51 192Z',seam,6);
+        path('M-66 148L-45 162L-18 294H-30L-53 196ZM66 148L45 162L18 294H30L53 196Z',trim,4);
+      }
+      context.save();
+      context.translate(0,223);
+      oval(0,0,34,35,seam);
+      oval(0,0,28,29,panel);
+      context.scale(.72,.72);
+      path(armor.badge,trim,4);
+      context.restore();
+    }
+
+    function drawFacecastWeapon(parts,pose,{accent,seam,light,path}) {
+      const weapon=parts.weapon;
+      if (!weapon || weapon==='none') return;
+      const side=parts.weaponSide==='left'?-1:1;
+      const hand=pose.hands?.find(item=>item.side===parts.weaponSide && item.tracked && item.opacity>.4);
+      const move=hand?clamp((hand.y-.66)*105,-35,22):0;
+      context.save();
+      context.translate(side*325,move);
+      context.scale(side,1);
+      context.rotate(.09);
+      switch (weapon) {
+        case 'greatsword':
+          path('M-28 80L-24-85L0-180L25-89L28 80L0 103Z','#b9d3e1',8);
+          path('M0-154L0 86L19 77L15-83Z','#edf7fa');
+          path('M-53 77L-30 72L0 83L30 72L53 77L39 104L0 101L-39 104Z',accent,7);
+          path('M-12 102H12V172H-12Z',seam,7);
+          oval(0,172,18,14,accent);
+          break;
+        case 'war-axe':
+          path('M-11-96H11V202H-11Z',seam,8);
+          path('M-6-99L29-151Q90-127 82-52L17-19L26-64Q8-57-5-57Z','#b4cbd5',8);
+          path('M27-139Q70-123 75-75L59-79Q54-108 23-115Z',light);
+          path('M-24-95H31V-53H-24Z',accent,7);
+          line([[-7,142],[7,133],[-7,124],[7,116]],light,4);
+          break;
+        case 'warhammer':
+          path('M-12-77H12V201H-12Z',seam,8);
+          path('M-64-123L-48-147H38L58-122V-62L38-44H-48L-64-64Z','#adbec5',8);
+          path('M-48-138H36V-53H-48Z',accent,6);
+          path('M-18-118H13L29-97L13-76H-18L-32-97Z',light,5);
+          break;
+        case 'twin-daggers':
+          for (const offset of [-1,1]) {
+            context.save(); context.translate(offset*29,24); context.rotate(offset*.30);
+            path('M-16 60L-13-24L0-85L17-25L13 60L0 80Z','#c2d9df',6);
+            path('M-28 57H28V76H-28ZM-8 79H8V127H-8Z',accent,5);
+            context.restore();
+          }
+          break;
+        case 'longbow':
+          path('M-28-141Q72-89 68 44Q72 153-28 212Q45 134 42 42Q45-53-28-141Z',accent,7);
+          line([[-24,-133],[-29,43],[-25,205]],light,4);
+          line([[-32,46],[55,44]],seam,6);
+          path('M63 44L42 32L42 57Z','#d8e3e5',3);
+          break;
+        case 'spellbook':
+          context.translate(-1,99);
+          path('M-71-69Q-30-76 0-57Q30-76 71-69V35Q30 28 0 48Q-30 28-71 35Z',accent,8);
+          path('M-62-62Q-26-70 0-48Q26-70 62-62V22Q29 18 0 36Q-29 18-62 22Z','#f6e7c4',5);
+          line([[0,-48],[0,35]],seam,4);
+          for (const y of [-38,-21,-4,11]) {
+            line([[-51,y],[-13,y+8]],seam,3);
+            line([[51,y],[13,y+8]],seam,3);
+          }
+          break;
+        case 'bone-scythe':
+          path('M-14-68L10-71L-6 205L-27 206Z',seam,8);
+          path('M-33-78Q-43-135-2-161Q55-170 88-111Q47-132 18-114Q3-103 5-75Z','#d0d5dd',8);
+          path('M2-157Q45-158 78-119Q44-135 21-126Z',light);
+          oval(-12,-92,26,27,accent);
+          oval(-13,-95,9,13,seam);
+          break;
+        case 'totem-staff':
+        case 'totem-mace':
+          path('M-12-102H12V206H-12Z',seam,8);
+          if (weapon==='totem-mace') context.scale(1.24,.91);
+          path('M-37-142L0-159L37-142V-60L0-42L-37-60Z',accent,7);
+          path('M-37-117L-10-129L-18-109ZM37-117L10-129L18-109Z',light,4);
+          path('M-29-92H29L16-67H-16Z',seam,4);
+          line([[-5,-81],[5,-81]],light,4);
+          break;
+        case 'runic-staff':
+        case 'moon-staff':
+          path('M-11-91H11V206H-11Z',seam,8);
+          path('M-12-84L-44-119L-34-156L0-175L34-156L44-119L12-84Z',accent,8);
+          if (weapon==='moon-staff') {
+            path('M13-153Q-25-145-24-120Q-23-99 2-100Q27-101 32-121Q12-109-4-125Q-13-142 13-153Z',light,4);
+          } else {
+            path('M0-164L22-128L0-96L-22-128Z','#afdfef',4);
+            line([[0,-157],[0,-106]],light,3);
+          }
+          oval(0,-78,16,11,accent);
+          break;
+      }
+      context.restore();
+    }
+
     function drawModularAvatar(parts, colors, pose, worn = null) {
       const ink='#202636', light='#fff3e8';
       const {primary:skin, secondary:cloth, accent, hair, eyes:iris, detail}=colors;
@@ -2376,7 +2998,7 @@
       const neck=59+(parts.neckWidth ?? 0)*.29;
       const headY=-(parts.neckLength ?? 0)*.4;
       const [outline,spread]=modularHeadShapes[parts.head] ?? modularHeadShapes.oval;
-      const eyeSpacing=parts.head==='amphibian'?84:parts.head==='feline' || parts.head==='draconic'?67:61;
+      const eyeSpacing=({amphibian:84,bovine:74,orc:67,troll:67,feline:67,draconic:67})[parts.head] ?? 61;
       const hasFeature=feature=>parts.feature===feature || parts.feature2===feature;
 
       function mix(from,to,t) {
@@ -2448,6 +3070,14 @@
       }
       function clothes() {
         const silhouette=modularBodyShapes[parts.body] ?? modularBodyShapes.androgynous;
+        if (Object.hasOwn(facecastClassArmor,parts.classArmor)) {
+          path(silhouette,cloth,8);
+          context.save();
+          context.clip(facecastSamplePaths.get(silhouette));
+          drawFacecastClassArmor(parts.classArmor,{cloth,accent,seam,light,mix,path,both,curve});
+          context.restore();
+          return;
+        }
         path(silhouette,parts.clothes==='coat'?skin:cloth,8);
         context.save();
         context.clip(facecastSamplePaths.get(silhouette));
@@ -2507,6 +3137,32 @@
             path('M-211 268Q0 249 211 268V295H-211Z',seam,4);
             fillRound(-24,262,48,25,5,accent);
             break;
+          case 'fur-trimmed-coat':
+            both(0,0,()=>curve(108,173,133,200,149,251,seam,5));
+            path('M-99 124Q-122 138-103 155Q-104 165-85 168Q-83 181-62 181Q-49 194-34 186Q-20 202-2 193Q15 201 29 189Q49 194 63 177Q81 179 88 163Q105 163 109 146L92 127Q-2 163-99 124Z','#fff1dc',4);
+            path('M-22 185Q-33 201-22 214Q-32 225-20 239Q-26 250-16 268L20 269Q27 255 18 239Q29 222 18 208Q26 196 17 187Z','#fff1dc',3);
+            path('M-255 259Q-4 278 255 255L255 292Q0 314-255 296Z',ink,4);
+            fillRound(-29,263,60,34,7,accent);
+            fillRound(-17,271,36,18,3,seam);
+            line([[-4,279],[23,279]],accent,4);
+            break;
+          case 'patchwork-coat': {
+            const fur=mix(cloth,'#ead8b8',.46);
+            path('M-74 130L-57 266H57L74 130Z','#dcbc79',4);
+            path('M-79 141L-47 186L0 165L47 186L79 141L56 132L0 152L-56 132Z','#e7d19b',4);
+            path('M-13 168L0 162L13 168L7 186L16 262L0 277L-16 262L-7 186Z',accent,3);
+            both(0,0,()=>path('M81 124L119 142L103 168L108 183L88 185L87 205L69 204L63 226L50 219L42 250L22 252L33 214L55 173Z',fur,4));
+            path('M-189 190L-132 165L-105 215L-158 245L-202 226Z',mix(seam,accent,.42),3);
+            path('M122 212L184 189L203 227L166 256L127 246Z',mix(cloth,light,.28),3);
+            for (const offset of [0,13,26]) {
+              line([[-177+offset,203],[-168+offset,210]],'#d2b78e',3);
+              line([[139+offset,228],[146+offset,236]],'#d2b78e',3);
+            }
+            path('M-254 268Q0 255 254 269V296Q0 306-254 296Z',seam,4);
+            fillRound(-19,267,38,22,4,'#c2a577');
+            fillRound(-10,273,20,10,2,seam);
+            break;
+          }
           case 'collar':
             path('M-120 134L-99 169L0 198L99 169L120 134L80 131L0 166L-80 131Z',ink);
             line([[-101,149],[0,180],[101,149]],accent,7);
@@ -2532,7 +3188,7 @@
         if (parts.ear==='none') return;
         const [offsetX,offsetY]={
           cat:[.72,-142],bat:[.72,-142],rabbit:[.62,-154],floppy:[.91,-99],bear:[.71,-145],
-          fox:[.75,-136],axolotl:[.9,-38],owl:[.72,-140],otter:[.90,-94],
+          fox:[.75,-136],axolotl:[.9,-38],owl:[.72,-140],otter:[.90,-94],bovine:[.89,-101],
         }[parts.ear] ?? [.91,-27];
         const x=spread*offsetX;
         const y=offsetY-(parts.earY ?? 0)*.42;
@@ -2612,6 +3268,11 @@
               oval(14,2,16,22,hairShade);
               curve(2,-12,12,-29,20,-14,faceLight,4);
               break;
+            case 'bovine':
+              path('M-29 2Q-2-32 42-22Q65-22 102-8Q96 25 64 42Q21 56-17 27Z',skin,7);
+              path('M-6 7Q31-16 80-3Q72 20 51 28Q21 34-6 7Z',mix(skin,detail,.56),3);
+              curve(8,5,41,17,71,1,faceLight,5);
+              break;
             default:
               path('M-21-28Q15-44 36-22Q52 4 26 38L-12 42Z',skin,7);
               curve(4,-15,38,-29,24,14,shade,6);
@@ -2681,6 +3342,47 @@
       }
       function faceType() {
         switch (parts.face) {
+          case 'bovine':
+            path('M-39-178Q-18-145-23-113Q-22-75 0-43Q24-75 23-113Q18-145 39-178Q0-153-39-178Z',faceLight);
+            both(117,-39,()=>{
+              path('M-21-19Q13-37 38-13Q35 34 11 64Q-8 57-22 39Q-6 3-21-19Z',shade);
+              curve(-8,34,8,46,21,30,mix(skin,light,.34),6);
+              line([[10,7],[25,2]],mix(skin,detail,.45),4);
+            });
+            break;
+          case 'orc':
+            both(75,-57,()=>{
+              path('M-36-17Q-19-44 23-42L55-19L35-10Q-1-15-36-17Z',shade);
+              path('M7 70L34 40L59 31L54 68L20 103L-3 103Z',faceLight);
+              line([[29,67],[47,51]],mix(skin,detail,.52),5);
+            });
+            path('M-56 82Q0 104 56 82L41 119H-41Z',shade);
+            break;
+          case 'troll':
+            both(100,-12,()=>{
+              path('M-48 6L23-22L44-9L23 16L-33 31Z',faceLight);
+              path('M-30 34L23 20L6 53L-18 67Z',shade);
+              line([[8,26],[28,17]],detail,7);
+            });
+            diamond(0,-117,12,mix(skin,accent,.65));
+            break;
+          case 'gnome':
+            both(105,20,()=>{
+              oval(1,1,37,25,mix(skin,detail,.26));
+              curve(-14,4,5,-9,22,4,faceLight,5);
+              for (const [x,y] of [[-18,13],[-7,18],[4,12]]) oval(x,y,2.6,2.4,detail);
+            });
+            curve(-32,-114,-3,-124,31,-114,faceLight,6);
+            break;
+          case 'skull':
+            both(61,-48,()=>{
+              path('M-43-11Q-50-52-15-56Q30-63 54-31Q66 1 40 29Q16 54-21 39Q-47 35-43-11Z',shade);
+              curve(-31,37,1,54,40,40,mix(skin,ink,.45),6);
+              path('M22 64L45 56L44 77L16 87Z',shade);
+            });
+            line([[-27,-136],[-39,-112],[-27,-97],[-34,-82]],mix(skin,ink,.53),4);
+            path('M-60 55Q0 76 60 55Q48 106 0 116Q-48 106-60 55Z',faceLight);
+            break;
           case 'elven':
             path('M-132-32Q-113 43-45 74L-55 89Q-121 67-137 18ZM132-32Q113 43 45 74L55 89Q121 67 137 18Z',shade);
             both(101,-14,()=>{diamond(16,27,12,accent); diamond(30,39,6,light);});
@@ -2879,6 +3581,7 @@
       }
       function eyes() {
         const cyclops=parts.eye==='cyclops';
+        const bleary=parts.eye==='bleary';
         const eyeY=-43-(parts.eyeY ?? 0)*.33;
         const count=cyclops ? 1 : 2;
         for (let index=0;index<count;index++) {
@@ -2888,7 +3591,7 @@
           const closure=clamp(cyclops ? (lid[0]+lid[1])*.5 : lid[index],0,1);
           const width=({cyclops:49,round:31,star:31,nocturnal:39,horizontal:36,compound:37}[parts.eye] ?? 33)*compression;
           const height=(1-closure)*({
-            round:28,sleepy:12,sharp:17,star:25,slit:20,cyclops:31,pixel:18,
+            round:28,sleepy:12,bleary:13-index*6,sharp:17,star:25,slit:20,cyclops:31,pixel:18,
             nocturnal:34,horizontal:23,compound:32,
           }[parts.eye] ?? 22);
           eyebrows(x,eyeY-(cyclops ? 48 : 41),index);
@@ -2899,6 +3602,10 @@
           context.save();
           context.translate(x,eyeY);
           if (parts.eye==='sharp') context.rotate(-side*.16);
+          if (bleary) {
+            context.rotate(side*.13);
+            curve(-width*.63,height+8,0,height+18,width*.73,height+6,shade,4);
+          }
           if (parts.eye==='pixel') {
             fillRound(-width-3,-height-3,width*2+6,height*2+6,3,ink);
             fillRound(-width,-height,width*2,height*2,2,light);
@@ -2972,6 +3679,19 @@
             both(16,6,()=>curve(-3,-5,2,-10,8,-5,ink,5));
             curve(-14,-9,0,-22,14,-9,faceLight,4);
             break;
+          case 'bovine':
+            path('M-58 4Q-54-14-27-15Q0-10 27-15Q54-14 58 4L54 24Q49 43 26 43Q11 46 0 40Q-11 46-26 43Q-49 43-54 24Z',mix(skin,detail,.65),5);
+            both(31,24,()=>{
+              context.rotate(.25);
+              oval(0,0,12,7,mix(detail,ink,.72));
+              curve(-11,7,-1,13,9,5,mix(detail,light,.40),3);
+            });
+            curve(-31,0,0,-10,31,0,mix(detail,light,.57),4);
+            break;
+          case 'skull':
+            path('M0-7Q5-8 9 2L18 19Q20 25 10 26L0 21L-10 26Q-20 25-18 19L-9 2Q-5-8 0-7Z',mix(skin,ink,.74),3);
+            curve(-12,22,0,31,12,22,faceLight,3);
+            break;
           case 'none':break;
           default:curve(-3,-21,-10,-1,-13,4,shade,5); curve(-13,4,0,17,13,8,detail,4);
         }
@@ -2979,9 +3699,10 @@
       }
       function mouth() {
         const style=parts.lip;
-        const y=55-(parts.mouthY ?? 0)*.42;
+        const y=(style==='bovine' ? 73 : style==='skull' ? 68 : 55)-(parts.mouthY ?? 0)*.42;
         const grin=Math.max(0,smile), frown=Math.max(0,-smile);
-        const baseWidth={natural:30,smile:40,full:36,bow:35,pout:27,fangs:39,muzzle:34,pixel:31,buckteeth:31,tusks:41}[style] ?? 30;
+        const baseWidth={natural:30,smile:40,full:36,bow:35,pout:27,fangs:39,muzzle:34,pixel:31,buckteeth:31,tusks:41,
+          bovine:48,'orc-tusks':42,'troll-tusks':36,skull:40}[style] ?? 30;
         const width=baseWidth*(1+.30*grin-.50*pucker);
         const height=4+jaw*32+pucker*17+(style==='full'?3:style==='pout'?5:0);
         const open=jaw>.055 || pucker>.19 || tongue>.10;
@@ -3002,6 +3723,19 @@
           path(beak.upper,accent,6);
           curve(-spread*.59,-29,0,-39,spread*.25,-29,mix(accent,light,.5),4);
           if (tongue>.16) oval(0,gape*.69+9,spread*.26,3+tongue*6,'#f18e9f');
+          context.restore();
+          return;
+        }
+        if (style==='skull') {
+          const gap=4+jaw*22;
+          fillRound(-width,-13,width*2,29+gap,10,shade);
+          fillRound(-width+4,-9,width*2-8,20+gap,8,ink);
+          for (const x of [-.65,-.32,0,.32,.65]) {
+            const toothWidth=Math.max(4,width*.26);
+            fillRound(width*x-toothWidth*.5,-11,toothWidth,11,3,light);
+            fillRound(width*x-toothWidth*.5,gap,toothWidth,8,2,faceLight);
+          }
+          if (tongue>.16) oval(0,gap*.65,width*.34,tongue*6,'#f18e9f');
           context.restore();
           return;
         }
@@ -3043,6 +3777,14 @@
           line([[0,0],[0,12]],ink,2);
         }
         if (style==='tusks') both(width*.74,3,()=>path('M-8 14Q-18-6-15-18Q-3-7 4-18Q12 3 8 15Q1 21-8 14Z',light,3));
+        if (style==='orc-tusks') both(width*.82,5+jaw*9,()=>{
+          path('M-11 17Q-13 3-8-11L-5-32Q5-27 12-13Q18 0 12 16Q2 23-11 17Z',light,3);
+          curve(-5,11,2,15,7,8,'#b49a84',2.7);
+        });
+        if (style==='troll-tusks') both(width*.92,5+jaw*8,()=>{
+          path('M-8 17Q-16 6-7-11Q-1-25 20-46Q10-23 16-15Q22-4 4 16Q-3 22-8 17Z',light,3);
+          curve(-3,10,6,11,11,1,'#bc9f85',2.7);
+        });
         context.restore();
       }
       function eyewear(square) {
@@ -3078,9 +3820,10 @@
       }
       function headFittings() {
         const hat=modularHeadwear.has(parts.feature)?parts.feature:parts.feature2;
+        const festiveHat=christmasHeadwear.has(parts.feature)?parts.feature:parts.feature2;
         const wearingHeadset=hasFeature('headset') && !worn?.headphones;
         const foxClips=hasFeature('fox-clips');
-        if (!modularHeadwear.has(hat) && !wearingHeadset && !foxClips) return;
+        if (!modularHeadwear.has(hat) && !christmasHeadwear.has(festiveHat) && !wearingHeadset && !foxClips) return;
         const cap=mix(cloth,ink,.30);
         const earX=spread+8;
         if (wearingHeadset) {
@@ -3095,7 +3838,7 @@
           context.lineWidth=6;
           context.stroke();
         }
-        if (modularHeadwear.has(hat)) {
+        if (modularHeadwear.has(hat) && !christmasHeadwear.has(festiveHat)) {
           context.save();
           context.scale(spread/143,1);
           if (hat==='bucket-hat') {
@@ -3139,9 +3882,25 @@
           fillRound(-92,51,31,17,7,ink);
           fillRound(-81,55,14,7,3,accent);
         }
+        if (christmasHeadwear.has(festiveHat)) {
+          paintFacecastChristmasHat(context,festiveHat,{earX,crown:parts.hair==='bald'?-191:-226});
+        }
       }
       function specialFeature(feature,behind=false) {
         switch (feature) {
+          case 'bovine-horns':
+          case 'bovine-wide-horns':
+          case 'bovine-curled-horns':
+            if (behind) both(spread*.83,-136,()=>{
+              const [shell,reflection]=modularBovineHornShapes[feature];
+              path(shell,'#d8b591',8);
+              path(reflection,'#fff0cf');
+              const bandY=feature==='bovine-wide-horns' ? -13 : -19;
+              curve(15,bandY,29,bandY+5,35,bandY+16,'#997765',3.5);
+              curve(7,bandY+11,24,bandY+15,30,bandY+26,mix(accent,ink,.31),5);
+              oval(23,bandY+19,4,4,accent);
+            });
+            break;
           case 'horns':
             if (behind) both(103,-152,()=>path('M-30 24Q-3-62 40-113Q29-62 59-32L53 23Q25 47-30 24Z',accent,8));
             break;
@@ -3183,8 +3942,9 @@
               const y=-44-(parts.eyeY ?? 0)*.33;
               if (parts.eye==='cyclops') arc(0,y,60,37,accent,7);
               else {
-                both(61,y,()=>arc(0,0,43,32,accent,7));
-                curve(-18,y-2,0,y-18,18,y-2,accent,6);
+                both(eyeSpacing,y,()=>arc(0,0,43,32,accent,7));
+                const bridge=eyeSpacing-43;
+                curve(-bridge,y-2,0,y-18,bridge,y-2,accent,6);
               }
             }
             break;
@@ -3242,6 +4002,7 @@
         fillRound(-neck,neckTop+4,2*neck,neckHeight-9,Math.min(32,neck),shade);
         fillRound(-neck+9,neckTop+6,neck*1.66,neckHeight-19,Math.min(26,neck),skin);
         drawAnimalFront(parts,colors);
+        drawFacecastWeapon(parts,pose,{accent,seam,light,path});
         context.translate(0,97+headY);
         applyFacecastHeadPose(context,pose);
         context.translate(0,-97);
@@ -3576,6 +4337,72 @@
       context.restore();
     }
 
+    function paintFacecastChristmasHat(brush,style,{earX,crown}) {
+      const width=clamp(earX/151,.74,1.23);
+      const ink='#35232b';
+      brush.save();
+      brush.translate(0,crown+66);
+      brush.scale(width,Math.min(width,1.08));
+      const draw=(shape,fill,stroke=ink,lineWidth=5)=>avatarEffectPath(brush,shape,fill,stroke,lineWidth);
+      if (style==='elf-hat') {
+        draw('M-136 9Q-130-48-87-73Q-37-102 3-99Q49-99 71-70Q97-44 149-57Q140-30 108-28Q76-24 53-42Q65-18 113 2L104 24L-119 23Z','#2e6b50');
+        draw('M-103-16Q-56-83-10-85Q17-90 23-79Q-60-53-68-12Z','#61a26a',null);
+        draw('M-139-2L-104 16L-70 5L-36 17L0 4L36 17L69 4L107 12L132-5L125 34Q0 53-130 35Z','#ae3b46');
+        draw('M-114 33Q-4 47 112 33',null,'#eb7971',4);
+        avatarEffectCircle(brush,149,-58,12,'#f3bc59',ink,3.5);
+        avatarEffectCircle(brush,146,-61,4,'#ffebaf');
+      } else if (style==='santa-hat') {
+        draw('M-135 10Q-132-61-79-92Q-27-123 31-103Q69-90 92-57Q118-31 137-37L145-13Q116 0 87-19L68-30L87 9Z','#b63b46');
+        draw('M-117-10Q-103-70-58-88Q-19-104 13-94Q-26-90-50-65Q-72-41-63-7Z','#dc6867',null);
+        draw('M54-62Q69-33 111-17L92-17L69-30L84 6L60 12Q38-5 42-33Z','#882f3c',null);
+        draw('M-134 6Q-113-2-101 4Q-83-3-62 4Q-42-4-18 2Q6-3 30 4Q56-2 76 7Q101 3 117 14Q136 28 117 43Q96 50 76 43Q54 48 37 42Q11 49-12 43Q-36 49-58 43Q-80 49-100 42Q-120 47-136 39Q-149 24-134 6Z','#f5f0df');
+        draw('M-123 32Q-38 42 34 35Q85 39 115 32',null,'#cfccc3',3);
+        avatarEffectCircle(brush,146,-23,20,'#f5f0df',ink,4.5);
+        draw('M135-26q5-8 13-7',null,'#fffdf8',3);
+      } else if (style==='crooked-santa-hat') {
+        brush.translate(-7,5);
+        brush.rotate(-.17);
+        draw('M-135 11Q-130-45-91-76Q-63-101-15-96Q28-93 58-60Q86-29 120-31Q119-14 142-4Q167 7 158 31L136 43Q132 32 108 28Q68 25 37 0L-81 24Z','#aa3547');
+        draw('M-115-6Q-105-63-52-80Q-29-89-8-79Q-65-65-76-9Z','#e06669',null);
+        draw('M23-74Q67-28 119-30Q115-11 141 2Q151 8 154 18Q134 6 115 8Q78 2 38-24Z','#7a2739',null);
+        draw('M-136 6Q-124-3-110 4Q-84-7-70 1Q-43-8-22-2Q-2-7 16 0Q40-7 58 2Q83 0 92 11Q115 8 126 25Q132 43 111 48Q92 53 74 46Q57 54 36 46Q15 50-2 44Q-25 54-48 46Q-67 53-91 45Q-120 53-137 39Q-149 23-136 6Z','#f1e4cb');
+        draw('M-124 30Q-65 41-17 34Q81 34 118 37',null,'#beb3a2',4);
+        draw('M138 27Q143 14 155 17Q173 14 176 31Q183 42 171 53Q155 63 143 53Q128 48 131 34Z','#fff3da');
+        draw('M139 34q5-6 15-6',null,'#fffdf6',3);
+      } else if (style==='tinsel-hat') {
+        brush.rotate(.11);
+        draw('M-98 24L-110-88Q-72-111 3-107Q76-105 113-82L101 19Z','#432f45');
+        draw('M-95-69Q-80-95-45-92L-32 9L-77 19Z','#65465e',null);
+        draw('M-101-8Q0 12 109-13L104 18Q0 36-99 19Z','#88754a');
+        draw('M-135 12Q-89 5-41 14Q45 22 116 8Q137 9 143 21Q130 44 66 52Q-51 62-134 43Q-153 32-135 12Z','#4f3852');
+        draw('M-115 28Q-31 47 76 31Q106 30 124 21',null,'#815a79',4);
+        draw('M-44-86Q-12-58 25-64Q67-72 97-39M-87-62Q-46-4 0-26Q26-38 56-28',null,'#dfb97a',4);
+        for (const [x,y,color] of [[-52,-30,'#c1c985'],[-12,-23,'#e88772'],[24,-64,'#f5c979'],[69,-56,'#e88772'],[95,-42,'#c1c985']])
+          avatarEffectCircle(brush,x,y,6,color,ink,2);
+        draw('M-113 4L-130-12L-119-36L-107-24L-90-39L-86-13Z','#b69863',ink,3);
+      } else if (style==='fur-cap') {
+        draw('M-139 15Q-147-25-115-63Q-86-90-30-87Q15-101 55-84Q94-78 118-43L139 18Z','#645044');
+        draw('M-112-45Q-58-82-19-73Q-63-43-63-13L-126-5Z','#8a7360',null);
+        draw('M7-82Q33-62 40-36Q58-49 84-55M-66-66Q-95-40-101-18',null,'#b29b7e',4);
+        draw('M-134 0L-112-13L-92-8L-78-16L-58-10L-41-18L-16-10L6-18L27-9L50-16L68-7L95-12L111-3L134 0Q146 19 143 50L150 83L136 78L127 94L115 80L106 84L104 44Q32 34-31 43L-102 46L-107 86L-119 80L-132 93L-143 79L-150 82L-145 43Q-149 14-134 0Z','#ab9174');
+        draw('M-129 16L-118 28L-107 18L-95 28M-69 9L-58 24L-44 15M-13 11L-2 25L9 12M45 9L56 23L69 13M95 15L107 29L119 18',null,'#d2ba99',4);
+      } else if (style==='reindeer-antlers') {
+        for (const side of [-1,1]) {
+          brush.save();
+          brush.scale(side,1);
+          const branch='M84 24Q93-8 113-40Q122-60 141-94M119-51Q105-63 102-87M134-79Q155-76 165-93';
+          draw(branch,null,ink,18);
+          draw(branch,null,'#9e6648',11);
+          draw('M113-37Q127-67 139-86',null,'#d29364',3);
+          brush.restore();
+        }
+        draw('M-132 29Q-62-6 0-6Q62-6 132 29L124 44Q61 12 0 12Q-61 12-124 44Z','#a9434c');
+        draw('M-2 5Q-36-26-43-14Q-47 8-18 15Q-36 20-29 30Q-10 32 3 16Q25 37 34 26Q30 16 17 14Q45 12 39-14Q26-22 0 5Z','#41865d',ink,4);
+        for (const [x,y] of [[-7,8],[6,5],[3,17]]) avatarEffectCircle(brush,x,y,7,'#e26360',ink,2);
+      }
+      brush.restore();
+    }
+
     function paintAvatarAccessories(design,pose,worn) {
       if (!worn) return;
       const {glasses,headphones,crown,partyhat,mustache}=worn;
@@ -3753,8 +4580,7 @@
         context = previous;
       }
     }
-    function animatedHands(expression) {
-      const tracked=hands.filter(hand=>hand.opacity>.035);
+    function animatedHands(expression,tracked) {
       if (tracked.length || !expression?.gesture) return tracked;
       const amount=expression.gestureAmount || 0;
       if (amount<.04) return tracked;
@@ -3769,35 +4595,60 @@
           openness:1,pinch:0,opacity:amount};
       });
     }
-    function livePose() {
-      const expression=companionPose;
+    function localTrackingPose() {
       const move=settings.headMotion;
       const detail=settings.expressions;
       return {
-        eyes:eyes.map((eye,index)=>clamp(eye+(expression?.eyes?.[index]||0),0,1)),
-        jaw:Math.max(jaw,expression?.jaw||0),
-        lean:clamp((move?lean:0)+(expression?.lean||0),-.5,.5),
-        turn:clamp((move?turn:0)+(expression?.turn||0),-1,1),
-        nod:clamp((move?nod:0)+(expression?.nod||0),-1,1),
-        brows:brows.map((brow,index)=>clamp((detail?brow:0)+(expression?.brows?.[index]||0),-1,1)),
-        smile:clamp((detail?smile:0)+(expression?.smile||0),-1,1),
-        pucker:Math.max(detail?pucker:0,expression?.pucker||0),
-        tongue:Math.max(settings.trackTongue?tongue:0,expression?.tongue||0),
-        hands:animatedHands(expression),
+        eyes,jaw,lean:move?lean:0,turn:move?turn:0,nod:move?nod:0,brows:detail?brows:neutralPose.brows,
+        smile:detail?smile:0,pucker:detail?pucker:0,tongue:settings.trackTongue?tongue:0,
+        hands:hands.filter(hand=>hand.opacity>.035),
       };
     }
-    function draw(pose=livePose(),now=performance.now()) {
-      const fill = interactionOutputOnly?'':background();
-      if (fill) {
-        context.fillStyle=fill;
-        context.fillRect(0,0,canvas.width,canvas.height);
-      } else {
-        context.clearRect(0,0,canvas.width,canvas.height);
+    function livePose() {
+      const input=remoteMotion() || localTrackingPose();
+      const expression=companionPose;
+      return {
+        eyes:input.eyes.map((eye,index)=>clamp(eye+(expression?.eyes?.[index]||0),0,1)),
+        jaw:Math.max(input.jaw,expression?.jaw||0),
+        lean:clamp(input.lean+(expression?.lean||0),-.5,.5),
+        turn:clamp(input.turn+(expression?.turn||0),-1,1),
+        nod:clamp(input.nod+(expression?.nod||0),-1,1),
+        brows:input.brows.map((brow,index)=>clamp(brow+(expression?.brows?.[index]||0),-1,1)),
+        smile:clamp(input.smile+(expression?.smile||0),-1,1),
+        pucker:Math.max(input.pucker,expression?.pucker||0),
+        tongue:Math.max(input.tongue,expression?.tongue||0),
+        hands:animatedHands(expression,input.hands),
+      };
+    }
+    function draw(pose=livePose(),now=performance.now(),snowOnly=false) {
+      const withSnow=settings.snow!=='off' && !interactionOutputOnly;
+      const reuseBackdrop=withSnow && snowOnly && snowBackdrop;
+      if (!withSnow) snowBackdrop=null;
+      else if (!snowBackdrop) {
+        const backdrop=document.createElement('canvas');
+        backdrop.width=canvas.width;
+        backdrop.height=canvas.height;
+        snowBackdrop=backdrop.getContext('2d');
       }
-      if (!interactionOutputOnly) paintAvatar(context,activeDesign,pose,settings.size/100,settings.mirror,'stage',now);
+      if (!reuseBackdrop) {
+        const brush=snowBackdrop || context;
+        const fill=interactionOutputOnly?'':background();
+        if (fill) {
+          brush.fillStyle=fill;
+          brush.fillRect(0,0,canvas.width,canvas.height);
+        } else {
+          brush.clearRect(0,0,canvas.width,canvas.height);
+        }
+        if (!interactionOutputOnly) paintAvatar(brush,activeDesign,pose,settings.size/100,settings.mirror,'stage',now);
+        renderedPose={...pose,hands:pose.hands.map(hand=>({...hand,fingers:hand.fingers?.slice()}))};
+        renderedDuck=avatarDuckAmount(now);
+      }
+      if (snowBackdrop) {
+        context.clearRect(0,0,canvas.width,canvas.height);
+        context.drawImage(snowBackdrop.canvas,0,0);
+      }
+      if (withSnow) paintSnow?.(context,lowMotion.matches?0:now,settings.snow,settings.snowWind);
       drawAvatarInteractionLayers(now);
-      renderedPose={...pose,hands:pose.hands.map(hand=>({...hand,fingers:hand.fingers?.slice()}))};
-      renderedDuck=avatarDuckAmount(now);
       needsPaint = false;
     }
     function drawAvatarInteractionLayers(now) {
@@ -3839,7 +4690,7 @@
       const manual=elapsed>=0 && elapsed<1370?Math.min(1,elapsed/100,(1370-elapsed)/220):0;
       const camera=avatarDuckReference===null || avatarDuckCamera!==current || !current?.faceFrame || now-current.faceTime>425
         ? 0 : clamp((current.faceFrame.y-avatarDuckReference-.045)/.085,0,1);
-      return Math.max(lowMotion.matches && manual>0?1:manual,camera);
+      return Math.max(lowMotion.matches && manual>0?1:manual,camera,remoteMotion()?.duck || 0);
     }
     function avatarInteractionDucking(now) {
       return avatarDuckAmount(now)>=.62;
@@ -3882,6 +4733,134 @@
     function trackingNow() {
       return Boolean(current?.ready && (current.tracker || current.analyser));
     }
+    function remoteMotion() {
+      return current?null:motionLink.remote;
+    }
+    function isMotionOutput() {
+      return initialView==='output' || initialView==='interactions';
+    }
+    function waterHandMode() {
+      return remoteMotion()?.interaction?.waterHands ?? settings.waterHands;
+    }
+    function requiresOutfitTracking() {
+      return remoteMotion()?.interaction?.outfitTracking ?? settings.outfitTracking;
+    }
+    function interactionTrackingHands() {
+      return remoteMotion()?.hands ?? hands;
+    }
+    function handTrackingReady() {
+      return remoteMotion()?.handsEnabled ?? Boolean(settings.trackHands && current?.handTracker);
+    }
+    function motionIsSender() {
+      return Boolean(companionEventUrl && !isMotionOutput() && trackingNow());
+    }
+    function refreshMotionOutputStatus() {
+      if (!isMotionOutput()) return;
+      const receiving=Boolean(remoteMotion());
+      $('stage').dataset.trackingRelay=receiving?'connected':current?'local':'waiting';
+      interactionStatus('capture-motion-status',receiving?'Following the Facecast camera.':current?'':'Start the camera in your Facecast tab.');
+    }
+    function clearRemoteMotion() {
+      clearTimeout(motionLink.expires);
+      motionLink.expires=null;
+      if (!motionLink.remote) return;
+      motionLink.remote=null;
+      syncControls();
+      needsPaint=true;
+      scheduleAnimation();
+    }
+    function receiveMotionFrame(pose) {
+      if (!Array.isArray(pose?.eyes) || !Array.isArray(pose.brows) || !Array.isArray(pose.hands)) return;
+      const previous=remoteMotion();
+      const now=performance.now();
+      for (const hand of pose.hands) hand.lastSeenAt=now;
+      motionLink.remote=pose;
+      clearTimeout(motionLink.expires);
+      // Browser suspension or a silent capture failure should not freeze a pose on stream.
+      motionLink.expires=setTimeout(clearRemoteMotion,2300);
+      const next=remoteMotion();
+      if (next && (!previous || previous.interaction?.waterHands!==next.interaction?.waterHands ||
+          previous.interaction?.outfitTracking!==next.interaction?.outfitTracking)) syncControls();
+      scheduleAnimation();
+    }
+    function connectMotionLink(role) {
+      if (!companionEventUrl || motionLink.socket || motionLink.retry!==null) return;
+      const url=new URL('/ws/facecast/tracking?role='+role,companionEventUrl);
+      const socket=new WebSocket(url);
+      motionLink.socket=socket;
+      if (role==='sender') interactionStatus('motion-link-status','Connecting camera movement to OBS…');
+      socket.addEventListener('message',({data})=>{
+        if (motionLink.socket!==socket || typeof data!=='string' || data.length>6500) return;
+        let event;
+        try { event=JSON.parse(data); } catch { return; }
+        if (role==='output') {
+          if (event?.type==='pose') receiveMotionFrame(event.pose);
+          else if (event?.type==='tracking_status' && event.active===false) clearRemoteMotion();
+        } else if (event?.type==='tracking_status' && event.active===true) {
+          interactionStatus('motion-link-status','Camera movement is available in OBS. Keep this Facecast tab open.');
+        }
+      });
+      socket.addEventListener('close',event=>{
+        if (motionLink.socket!==socket) return;
+        motionLink.socket=null;
+        clearRemoteMotion();
+        if (role==='sender') {
+          const message=event.code===1008 && event.reason?event.reason:'OBS motion link disconnected. Retrying…';
+          interactionStatus('motion-link-status',message);
+        }
+        motionLink.retry=setTimeout(()=>{
+          motionLink.retry=null;
+          if (role==='output' || motionIsSender()) connectMotionLink(role);
+        },1800);
+      });
+    }
+    function disconnectMotionLink() {
+      const socket=motionLink.socket;
+      motionLink.socket=null;
+      socket?.close();
+      clearTimeout(motionLink.retry);
+      motionLink.retry=null;
+      clearInterval(motionLink.background);
+      motionLink.background=null;
+      motionLink.nextFrame=0;
+      clearRemoteMotion();
+      interactionStatus('motion-link-status','');
+    }
+    function sendMotionFrame(now) {
+      if (!motionIsSender()) return;
+      connectMotionLink('sender');
+      const socket=motionLink.socket;
+      if (socket?.readyState!==WebSocket.OPEN || socket.bufferedAmount>8192 || now+1<motionLink.nextFrame) return;
+      const period=40;
+      motionLink.nextFrame=now-motionLink.nextFrame>period?now+period:motionLink.nextFrame+period;
+      const pose=localTrackingPose();
+      pose.duck=avatarDuckAmount(now);
+      pose.face=Boolean(current.tracker && current.measured && now-current.faceTime<=365);
+      pose.pitch=pose.face?current.measured.head.pitch:0;
+      pose.handsEnabled=Boolean(settings.trackHands && current.handTracker);
+      pose.interaction={waterHands:settings.waterHands,outfitTracking:settings.outfitTracking};
+      pose.hands=pose.hands.slice(0,2).map(hand=>({side:hand.side,x:clamp(hand.x,-4,4),y:clamp(hand.y,-4,4),
+        angle:Math.atan2(Math.sin(hand.angle),Math.cos(hand.angle)),openness:hand.openness,pinch:hand.pinch,opacity:hand.opacity,
+        thumbRight:Boolean(hand.thumbRight),tracked:Boolean(hand.tracked),observedPinch:hand.observedPinch??hand.pinch,fingers:hand.fingers}));
+      socket.send(JSON.stringify({type:'pose',pose}));
+    }
+    function syncMotionBackground() {
+      if (!document.hidden || !motionIsSender()) {
+        clearInterval(motionLink.background);
+        motionLink.background=null;
+        return;
+      }
+      if (motionLink.background!==null) return;
+      let previous=performance.now();
+      motionLink.background=setInterval(()=>{
+        if (!motionIsSender()) { syncMotionBackground(); return; }
+        const now=performance.now();
+        updatePose(now,Math.min(120,now-previous));
+        updateAvatarDuckReference(now);
+        sendMotionFrame(now);
+        previous=now;
+      },40);
+    }
     function creatorMoves() {
       return creatorDraft && creatorDialog.open &&
         (creatorPose==='live' && trackingNow() || creatorPose==='talk' && !lowMotion.matches);
@@ -3892,14 +4871,17 @@
     function settlingPose() {
       return Boolean(jaw || lean || turn || nod || smile || pucker || tongue || eyes[0] || eyes[1] || brows[0] || brows[1] || hands.length);
     }
+    function snowAnimating() {
+      return settings.snow!=='off' && !interactionOutputOnly && !lowMotion.matches && !document.hidden;
+    }
     function scheduleAnimation() {
       clearTimeout(blinkTimer);
       // Leave active tracking to the browser's capture/visibility policy.
       // Idle tabs can sleep completely.
       if (frameRequest!==null || document.hidden && !trackingNow() && !needsPaint) return;
       const now=performance.now();
-      if (needsPaint || trackingNow() || settlingPose() || runningIdleBlink(now) || companionAnimating(now) || avatarPetAnimating(now)
-            || avatarInteractionsAnimating(now) || avatarDuckAnimating(now)
+      if (needsPaint || trackingNow() || remoteMotion() || settlingPose() || runningIdleBlink(now) || companionAnimating(now) || avatarPetAnimating(now)
+            || avatarInteractionsAnimating(now) || avatarDuckAnimating(now) || snowAnimating()
             || creatorMoves() || hoverPreview && !lowMotion.matches) {
         frameRequest=requestAnimationFrame(loop);
       } else {
@@ -3913,17 +4895,22 @@
       frameRequest=null;
       const period = 1000/settings.fps;
       const duckPaint=avatarDuckAnimating(now);
-      const animatingStage=trackingNow() || settlingPose() || runningIdleBlink(now) || companionAnimating(now) || avatarPetAnimating(now)
-        || avatarInteractionsAnimating(now) || duckPaint;
+      const snowPaint=snowAnimating();
+      const animatingStage=trackingNow() || remoteMotion() || settlingPose() || runningIdleBlink(now) || companionAnimating(now) || avatarPetAnimating(now)
+        || avatarInteractionsAnimating(now) || duckPaint || snowPaint;
       if (needsPaint || animatingStage && now>=nextDraw-1) {
-        updatePose(now,Math.min(120,now-lastDraw));
-        updateAvatarDuckReference(now);
+        if (motionLink.background===null) {
+          updatePose(now,Math.min(120,now-lastDraw));
+          updateAvatarDuckReference(now);
+          sendMotionFrame(now);
+        }
         companionPose=updateCompanion(now);
         const petPaint=updateAvatarPet(now);
         const interactionPaint=advanceAvatarInteractions(now);
         const pose=livePose();
         const duckChanged=avatarDuckAmount(now)!==renderedDuck;
-        if (needsPaint || petPaint || interactionPaint || duckPaint || duckChanged || poseChanged(pose)) draw(pose,now);
+        const avatarChanged=needsPaint || petPaint || interactionPaint || duckPaint || duckChanged || poseChanged(pose);
+        if (snowPaint || avatarChanged) draw(pose,now,!avatarChanged);
         nextDraw = !nextDraw || now-nextDraw>period ? now+period : nextDraw+period;
         lastDraw = now;
       }
@@ -3939,9 +4926,11 @@
       scheduleAnimation();
     }
     document.addEventListener('visibilitychange',()=>{
+      if (document.hidden) releaseGameRenderer();
       if (frameRequest!==null) cancelAnimationFrame(frameRequest);
       frameRequest=null;
       nextDraw=0;
+      syncMotionBackground();
       scheduleAnimation();
     });
     lowMotion.addEventListener('change',()=>{
@@ -3949,6 +4938,7 @@
       nextBlink=performance.now()+settings.idle*1000;
       if (creatorDialog.open) drawCreator();
       clearThumbnailPreview();
+      if (settings.snow!=='off') needsPaint=true;
       scheduleAnimation();
     });
 
@@ -3993,6 +4983,7 @@
       return typeof id==='string' && (id==='default' || id==='custom' || Object.hasOwn(avatarBases,id) || avatars.some(avatar=>avatar.id===id));
     }
     function facecastDesign(id) {
+      if (id==='linked-design' && linkedDesign) return linkedDesign;
       if (modularPresetIds.has(id)) return presetAvatar(id);
       if (Object.hasOwn(avatarBases,id)) return {base:id,colors:facecastSamplePalettes[id]};
       return avatars.find(avatar=>avatar.id===id) || (id==='custom'?'custom':'default');
@@ -4007,6 +4998,11 @@
       $('png-avatar').setAttribute('aria-pressed',String(settings.art==='custom'));
       $('edit-avatar').textContent=settings.art.startsWith('user-')?'Edit selected avatar':'Customize selected';
       $('edit-avatar').hidden=settings.art==='custom';
+      for (const id of Object.keys(christmasLooks)) $(id).disabled=settings.art==='custom';
+      $('christmas-look-status').hidden=$('afterdark-look-status').hidden=true;
+      $('christmas-avatar-help').textContent=settings.art==='custom'
+        ? 'Choose a built-in or saved avatar in the Avatar tab to use these hats and companions.'
+        : 'Start from your selected avatar, then save the outfit as a new design. Change the hat and companion in the creator.';
       syncAvatarPetControls();
     }
     function selectAvatar(id) {
@@ -4079,7 +5075,8 @@
       for (const card of gallery.children) {
         const id=card.dataset.avatar;
         const matches={all:true,people:humanAvatars.has(id),personas:personaAvatars.has(id),animals:animalAvatars.has(id),magic:magicalAvatars.has(id),
-          imagined:!humanAvatars.has(id) && !personaAvatars.has(id) && !Object.hasOwn(animalAvatarPresets,id)};
+          'christmas-after-dark':afterDarkAvatars.has(id),fantasy:fantasyAvatars.has(id),
+          imagined:!humanAvatars.has(id) && !personaAvatars.has(id) && !fantasyAvatars.has(id) && !afterDarkAvatars.has(id) && !Object.hasOwn(animalAvatarPresets,id)};
         card.hidden=!matches[category];
       }
       gallery.scrollTop=0;
@@ -4113,12 +5110,12 @@
       scheduleAnimation();
     }
     function presetAvatar(base) {
-      const preset=personaAvatarPresets[base] || animalAvatarPresets[base] || creatorPresets[base];
+      const preset=afterDarkAvatarPresets[base] || fantasyAvatarPresets[base] || personaAvatarPresets[base] || animalAvatarPresets[base] || creatorPresets[base];
       return {name:'',base,features:{...legacyDefaults},parts:{...avatarPartDefaults,...preset.parts},
         colors:{...baseColorDefaults,...facecastSamplePalettes[base],...preset.colors}};
     }
     function avatarSpecies(id) {
-      return id==='fox'?'Fox':animalAvatarPresets[id]?.species;
+      return id==='fox'?'Fox':fantasyAvatarPresets[id]?.species ?? animalAvatarPresets[id]?.species;
     }
     function customizeLegacyAvatar(draft) {
       const parts=presetAvatar(draft.base).parts;
@@ -4130,7 +5127,7 @@
       return {...draft,parts};
     }
     function avatarStartingPoint(id, keepLegacy) {
-      const stored=avatars.find(value=>value.id===id);
+      const stored=id==='linked-design'?linkedDesign:avatars.find(value=>value.id===id);
       const base=stored?.base || (Object.hasOwn(avatarBases,id)?id:'presenter');
       if (!stored) return presetAvatar(base);
       const draft=structuredClone(stored);
@@ -4178,6 +5175,7 @@
         else creatorDraft.parts[key]=options?input.value:Number(input.value);
         showCreatorRange(input,key);
         if (key==='pet') syncCreatorPetOptions();
+        if (key==='weapon') syncCreatorWeaponSide();
         drawCreator();
       });
       return label;
@@ -4239,6 +5237,12 @@
           });
           panel.append(reset);
         }
+        if (id==='gear') {
+          const hint=document.createElement('p');
+          hint.className='tip wide';
+          hint.textContent='Mix any armour and weapon. Adjust the outfit and accent colours in Outfit & colors.';
+          panel.append(hint);
+        }
         if (id==='pet') {
           const hint=document.createElement('p');
           hint.className='tip wide';
@@ -4250,6 +5254,9 @@
     }
     function syncCreatorPetOptions() {
       $('creator-part-petSide').disabled=creatorDraft.parts.pet==='none';
+    }
+    function syncCreatorWeaponSide() {
+      $('creator-part-weaponSide').disabled=creatorDraft.parts.weapon==='none';
     }
     function syncCreatorDraft() {
       $('creator-legacy').hidden=Boolean(creatorDraft.parts);
@@ -4268,18 +5275,27 @@
         showCreatorRange(input,key);
       }
       syncCreatorPetOptions();
+      syncCreatorWeaponSide();
     }
-    function openCreator(origin, edit) {
+    function openCreator(origin, edit, holiday) {
       clearThumbnailPreview();
       creatorOrigin=origin;
       creatorId=edit&&avatars.some(avatar=>avatar.id===settings.art)?settings.art:null;
-      creatorDraft=avatarStartingPoint(settings.art,Boolean(creatorId));
+      creatorDraft=avatarStartingPoint(holiday?.base || settings.art,Boolean(creatorId));
       if (!creatorId) creatorDraft.name='';
+      if (holiday) creatorDraft.name=holiday.name;
+      if (holiday?.hat) {
+        const parts=creatorDraft.parts;
+        const hatSlot=['feature','feature2'].find(slot=>christmasHeadwear.has(parts[slot]));
+        const feature=hatSlot || (parts.feature==='none'?'feature':'feature2');
+        parts[feature]=holiday.hat;
+        parts.pet=holiday.pet;
+      }
       prepareCreator();
       $('creator-title').textContent=creatorId?'Edit avatar':'Create an avatar';
       $('creator-name').value=creatorDraft.name;
       syncCreatorDraft();
-      showCreatorGroup('shape');
+      showCreatorGroup(holiday?'hair':'shape');
       $('confirm-remove-avatar').hidden=!creatorId;
       $('remove-avatar-confirm').hidden=true;
       creatorStatus('');
@@ -4323,7 +5339,19 @@
         $('creator-name').focus();
         return;
       }
-      creatorOrigin=document.querySelector('button[data-avatar="'+result.id+'"]');
+      const look=holidayLooks[creatorOrigin?.id];
+      if (look) {
+        if (avatarPetSettings.animal!=='avatar') {
+          avatarPetSettings.animal='avatar';
+          saveAvatarPetSettings();
+          syncAvatarPetControls();
+          draw();
+        }
+        interactionStatus(look.base?'afterdark-look-status':'christmas-look-status',
+          'Using '+design.name+'. Choose Output → Use in OBS to update your source.');
+      } else {
+        creatorOrigin=document.querySelector('button[data-avatar="'+result.id+'"]');
+      }
       $('avatar-creator').close();
     }
     function removeCreatorAvatar() {
@@ -4379,9 +5407,38 @@
       }
     }
 
+    const christmasLooks={
+      'christmas-elf':{name:'Christmas Elf',hat:'elf-hat',pet:'shelf-elf'},
+      'christmas-reindeer':{name:'Christmas Reindeer',hat:'reindeer-antlers',pet:'reindeer'},
+      'christmas-santa':{name:'Christmas Santa',hat:'santa-hat',pet:'snowman'},
+    };
+    const holidayLooks={...christmasLooks,
+      'afterdark-tipsy-santa':{name:'Tipsy Santa',base:'tipsy-santa'},
+      'afterdark-holiday-grouch':{name:'Holiday Grouch',base:'holiday-grouch'},
+      'afterdark-belsnickel-inspector':{name:'Belsnickel Inspector',base:'belsnickel-inspector'},
+    };
+    for (const [id,look] of Object.entries(holidayLooks))
+      $(id).addEventListener('click',event=>openCreator(event.currentTarget,false,look));
+    for (const [group,effects] of Object.entries({
+      christmas:['snowball','candy-cane','gift'],
+      afterdark:['eggnog','snowball-barrage','coal','belsnickel-verdict'],
+    })) {
+      const status=group+'-preview-status';
+      for (const effect of effects) {
+        const buttonId=group+'-preview-'+effect;
+        $(buttonId).addEventListener('click',()=>void previewAvatarInteraction(false,{effect,status,buttonId}));
+      }
+    }
+    $('christmas-viewer-setup').addEventListener('click',()=>{
+      activateTab('interactions',true);
+      $('interaction-live-options').open=true;
+      $('interaction-live-options').querySelector('summary').scrollIntoView({block:'nearest'});
+    });
     const creatorDialog=$('avatar-creator');
     $('avatar-filter').addEventListener('change',filterAvatarGallery);
     for (const [label,ids] of [
+      ['Christmas After Dark',[...afterDarkAvatars]],
+      ['Fantasy adventurers',[...fantasyAvatars]],
       ['People',Object.keys(avatarBases).filter(id=>humanAvatars.has(id))],
       ['Personas',[...personaAvatars]],
       ['Animals',[...animalAvatars]],
@@ -4490,6 +5547,7 @@
       }
       const head=layers.get('head');
       $('png-head-controls').hidden=!(base && head && base.width===head.width && base.height===head.height);
+      syncOutputLink();
       syncHeadPivot();
     }
     function syncHeadPivot() {
@@ -4510,10 +5568,11 @@
       layerRequests.set(key,ticket);
       try {
         const entry = file ? await decodePng(file) : null;
-        if (layerRequests.get(key)!==ticket) { closeBitmap(entry); return; }
+        if (layerRequests.get(key)!==ticket || (restore && outputLinkActive)) { closeBitmap(entry); return; }
         closeBitmap(layers.get(key));
         if (entry) layers.set(key,entry);
         else layers.delete(key);
+        ++layerRevision;
         listLayers();
         if (settings.art==='custom') draw();
         if (!restore) {
@@ -4532,15 +5591,15 @@
       }
     }
     async function restoreLayers() {
-      if (layersRestored || restoringLayers) return;
+      if (layersRestored || restoringLayers || outputLinkActive) return;
       restoringLayers=true;
       // Decode one layer at a time. Large source PNGs can need a large temporary bitmap.
       try {
         for (const key of Object.keys(layerNames)) {
-          if (settings.art!=='custom') return;
+          if (settings.art!=='custom' || outputLinkActive) return;
           if (layerRequests.has(key)) continue;
           const file=await layerTransaction('readonly',store=>store.get(key));
-          if (settings.art!=='custom') return;
+          if (settings.art!=='custom' || outputLinkActive) return;
           if (file instanceof Blob && !layerRequests.has(key)) await changeLayer(key,file,true);
         }
         layersRestored=true;
@@ -4580,7 +5639,7 @@
     }
 
     const avatarPetKey='mymio.facecast.pets.v1';
-    const avatarPetSpecies={possum:'Possum',rat:'Rat',cat:'Cat',dog:'Dog'};
+    const avatarPetSpecies={possum:'Possum',rat:'Rat',cat:'Cat',dog:'Dog','shelf-elf':'Shelf elf',reindeer:'Reindeer',snowman:'Snowman','coal-sprite':'Coal sprite'};
     const avatarPetSettings={animal:'avatar',position:'avatar',hands:true,placement:null};
     try {
       const saved=JSON.parse(localStorage.getItem(avatarPetKey) || '{}');
@@ -4603,6 +5662,10 @@
       rat:{coat:'#9a7f78',light:'#e9c8b8',shade:'#604a49',ear:'#db9fa6',tail:'#c98c99',lift:15},
       cat:{coat:'#d48655',light:'#ffe0ad',shade:'#985431',ear:'#e79189',tail:'#d48655',lift:8},
       dog:{coat:'#c99667',light:'#f6d2a8',shade:'#75533e',ear:'#9b684a',tail:'#c99667',lift:19},
+      'shelf-elf':{coat:'#b4414a',light:'#f7e9de',shade:'#7f3540',ear:'#e99a84',lift:12},
+      reindeer:{coat:'#a97451',light:'#f0cb9d',shade:'#684a42',ear:'#c78779',lift:16},
+      snowman:{coat:'#f6faf4',light:'#fffdf3',shade:'#9abcc4',ear:'#da7451',lift:10},
+      'coal-sprite':{coat:'#4e4b59',light:'#8e8291',shade:'#343341',ear:'#fb8a5a',lift:20},
     };
     const avatarPetTails={
       possum:['M58 12C86 15 105 25 108 4C110 -10 93 -13 89 -5',10],
@@ -4688,6 +5751,7 @@
       if (stroke) { brush.strokeStyle=stroke; brush.lineWidth=width; brush.stroke(); }
     }
     function drawPetTail(brush,species,colors,wag) {
+      if (!Object.hasOwn(avatarPetTails,species)) return;
       const [shape,width]=avatarPetTails[species];
       brush.save();
       brush.translate(55,12);
@@ -4767,7 +5831,96 @@
       avatarPetPath(brush,'M-65 -10Q-57 -5 -49 -10',null,c.shade,2.4);
       if (happy) avatarPetPath(brush,'M-60 -7Q-62 6 -56 7Q-48 4 -50 -9Z','#e88d91',avatarPetInk,2);
     }
-    const avatarPetDrawers={possum:drawPetPossum,rat:drawPetRat,cat:drawPetCat,dog:drawPetDog};
+    function drawPetShelfElf(brush,c,happy) {
+      const ink=avatarPetInk;
+      avatarPetPath(brush,'M-51 30H51L57 38L49 45H-53L-62 38Z','#997157',ink);
+      avatarPetPath(brush,'M-51 38H48M-34 42H-14M17 42H36',null,'#cc9b6a',2);
+      avatarPetPath(brush,'M-35 23L-10 23L-18 35Q-28 38-47 34L-46 28ZM-10 23L18 23L22 34Q10 39-4 35Z','#33564a',ink,2.5);
+      avatarPetPath(brush,'M-30 4Q-23-9 2-10Q32-9 41 15Q44 22 34 30H-26Q-36 27-30 4Z',c.coat,ink);
+      avatarPetPath(brush,'M17 0Q29 5 32 27H10Q19 12 17 0Z',c.shade);
+      avatarPetPath(brush,'M-29-7L-11-14L11-13L24 1L17 13L2 5L-11 13L-28 5Z',c.light,ink,2.2);
+      avatarPetOval(brush,-2,18,3.1,3.1,'#ecc479',ink,1.5);
+      avatarPetOval(brush,4,25,3,3,'#ecc479',ink,1.5);
+      avatarPetPath(brush,'M-38-20L-67-38Q-64-21-49-14L-35-15ZM13-25L38-38Q34-21 20-16Z',c.ear,ink,2.5);
+      avatarPetPath(brush,'M-49-37Q-46-53-29-56Q-5-61 10-51Q22-42 20-27Q18-10-4-8Q-25-8-44-18Q-50-22-49-37Z','#efb48e',ink);
+      avatarPetPath(brush,'M-47-39Q-45-56-29-59Q6-67 19-43Q12-34 3-33L-3-42Q-24-31-47-39Z','#77483e',ink,2.5);
+      avatarPetPath(brush,'M-54-45Q-50-63-29-75Q-6-90 18-72Q29-67 39-72Q34-54 19-55L24-46Z',c.coat,ink);
+      avatarPetPath(brush,'M-54-49Q-22-64 21-53L24-46Q-14-39-52-41Z',c.light,ink,2.5);
+      avatarPetOval(brush,42,-72,7,7,'#edc276',ink,2);
+      drawPetEyes(brush,[[-36,-30,4.4],[-9,-27,5.1]],happy);
+      avatarPetOval(brush,-33,-18,6.8,3.7,c.ear);
+      avatarPetOval(brush,1,-17,6.7,3.5,c.ear);
+      avatarPetPath(brush,happy?'M-31-17Q-22-7-14-17Z':'M-32-17Q-24-13-18-18',happy?c.shade:null,ink,1.8);
+      avatarPetOval(brush,-21,-23,4,3,'#d98877');
+      if (happy) {
+        avatarPetPath(brush,'M20 12Q34 8 41-3L49 0Q42 15 27 21Z',c.coat,ink,2.5);
+        avatarPetOval(brush,46,-3,6,7,c.light,ink,2);
+      } else {
+        avatarPetPath(brush,'M20 10Q21 17 13 21',null,c.shade,3.3);
+        avatarPetOval(brush,12,20,7,5,c.light,ink,2);
+      }
+    }
+    function drawPetReindeer(brush,c,happy) {
+      const ink=avatarPetInk;
+      avatarPetPath(brush,'M-35 21Q-36 1-18-11Q-4-19 20-16Q45-15 65 1Q75 9 70 26Q59 41 34 41H-32Z',c.coat,ink);
+      avatarPetPath(brush,'M57-4Q75-9 82-22Q88-19 80-6Q74 3 63 5Z',c.light,ink,2.5);
+      avatarPetPath(brush,'M-33 19Q-3 32 26 21Q52 27 66 17Q67 33 49 38H-34Z',c.shade);
+      avatarPetPath(brush,'M30 19Q48 8 56 22Q62 35 45 39H20M3 15Q12 25 4 33L-24 37Q-31 35-29 29L-10 26',null,ink,3);
+      avatarPetOval(brush,-31,35,11,6,c.shade,ink,2.4);
+      for (const [x,y] of [[22,-7],[32,-8],[43,-4]]) avatarPetOval(brush,x,y,2.8,2,c.light);
+      const antlers='M-56-52L-68-72L-67-78M-64-67L-77-71M-12-50L-7-69L4-79M-8-66L-18-76M-4-73L12-74';
+      avatarPetPath(brush,antlers,null,ink,8);
+      avatarPetPath(brush,antlers,null,'#d9b18a',4.5);
+      avatarPetPath(brush,'M-70-40Q-81-46-86-58Q-70-62-58-48ZM-21-46Q-9-64 11-60Q6-42-13-38Z',c.coat,ink,2.7);
+      avatarPetPath(brush,'M-68-48L-80-55Q-73-57-65-50ZM-11-48Q-4-57 6-56Q0-47-11-44Z',c.ear);
+      avatarPetPath(brush,'M-19-53Q-37-59-52-47Q-60-43-66-31Q-71-24-83-22Q-91-15-82-7Q-68 3-47 1Q-25 1-9-12Q1-27-6-41Z',c.coat,ink);
+      avatarPetPath(brush,'M-64-30Q-62-16-40-14Q-24-10-40-4Q-64 3-81-9Q-88-15-83-21Z',c.light);
+      avatarPetOval(brush,-82,-17,7.8,5.1,'#51383a',ink,2);
+      avatarPetOval(brush,-83,-18,3.1,1.4,'#a9847a');
+      drawPetEyes(brush,[[-54,-31,5.1],[-28,-32,6]],happy);
+      avatarPetPath(brush,happy?'M-73-9Q-64 4-52-9Z':'M-70-9Q-61-4-54-10',happy?'#864f49':null,ink,2);
+      avatarPetPath(brush,'M-15-17Q1-13 13 0L7 7Q-6 1-22-10Z','#984048',ink,2);
+      avatarPetOval(brush,-6,3,6,7,'#e9ba5e',ink,2);
+      avatarPetPath(brush,'M-9 5L-4 6',null,'#b57b4b',2);
+    }
+    function drawPetSnowman(brush,c,happy) {
+      const ink=avatarPetInk;
+      avatarPetPath(brush,'M-30 10L-57 4L-68-11M-56 5L-72 4M29 10L56 2L66-13M55 2L73-2',null,ink,6);
+      avatarPetPath(brush,'M-30 10L-57 4L-68-11M-56 5L-72 4M29 10L56 2L66-13M55 2L73-2',null,'#9c745e',3);
+      avatarPetOval(brush,0,19,36,25,c.coat,ink);
+      avatarPetPath(brush,'M-33 25Q-5 39 29 26Q23 40 0 42Q-22 40-33 25Z',c.shade);
+      avatarPetOval(brush,-3,-22,32,26,c.light,ink);
+      avatarPetPath(brush,'M-32-13Q-14 1 11-6Q25-11 27-18Q28-1 9 4Q-16 7-32-13Z',c.shade);
+      avatarPetPath(brush,'M-25-48L-28-68Q-8-82 16-74L24-48Z','#53657f',ink);
+      avatarPetPath(brush,'M-27-55Q-1-59 20-59L24-47Q-1-42-25-48Z','#784c69',ink,2);
+      avatarPetPath(brush,'M-44-45Q-7-55 26-52Q40-51 39-45Q15-35-37-38Q-44-40-44-45Z','#596a85',ink);
+      avatarPetPath(brush,'M-31-6Q-2 3 26-8L28 2L19 8Q24 16 21 31L6 34Q11 21 7 10Q-14 14-31 4Z','#764d73',ink,2.6);
+      avatarPetPath(brush,'M-24-1Q3 8 21-1M12 15L21 16M12 24L21 25',null,'#db8b9b',2.4);
+      drawPetEyes(brush,[[-21,-26,4.1],[6,-29,4.9]],happy);
+      avatarPetPath(brush,'M-11-23Q1-22-2-15L-24-12Q-30-12-25-16Z',c.ear,ink,1.9);
+      avatarPetPath(brush,happy?'M-9-13Q0-9 12-18Q10-5 3-5Q-4-5-9-13Z':'M-6-11Q3-7 12-15',happy?'#604a56':null,ink,1.8);
+      for (const [x,y] of [[-9,16],[-6,27],[-3,36]]) avatarPetOval(brush,x,y,3.3,3.3,'#596a85');
+    }
+    function drawPetCoalSprite(brush,c,happy) {
+      const ink='#252430';
+      avatarPetPath(brush,'M-44 22L-62 11L-78 16M48 17L65 3L75 5',null,ink,7);
+      avatarPetPath(brush,'M-77 15L-83 11M72 5L79 1M72 5L80 10',null,c.shade,4);
+      avatarPetOval(brush,-23,39,16,7,c.coat,ink,2.5);
+      avatarPetOval(brush,29,39,16,7,c.coat,ink,2.5);
+      avatarPetPath(brush,'M-48-19L-22-38L13-43L47-28L61-7L51 22L24 38L-22 36L-49 24L-59 3Z',c.coat,ink);
+      avatarPetPath(brush,'M-48-19L-18-30L20-30L47-28L13-43L-22-38Z',c.light);
+      avatarPetPath(brush,'M-59 3L-32 1L-22 36L-49 24Z M42-7L61-7L51 22L24 38L40 14Z',c.shade);
+      avatarPetPath(brush,'M-44-15L-29-16M29-15L47-18',null,ink,4);
+      drawPetEyes(brush,[[-25,-5,6],[18,-6,7]],happy,'#e69668');
+      avatarPetPath(brush,happy?'M-18 11Q0 21 23 8L16 25Q-2 30-18 11Z':'M-12 11Q1 17 17 8',happy?'#a64e4b':null,ink,2.6);
+      avatarPetPath(brush,'M-44 10L-33 12L-29 22L-18 23M43 2L37 10L43 17L31 25',null,c.ear,2.5);
+      avatarPetOval(brush,-31,20,2,2,'#ffd0a0');
+      avatarPetOval(brush,41,15,2.4,2.2,'#ffd0a0');
+      avatarPetPath(brush,'M-4-44Q-16-58-8-70Q-4-60 1-61L14-77Q15-58 23-56Q28-46 15-41Z','#d9684f',ink,2.7);
+      avatarPetPath(brush,'M1-47Q-6-57-2-63L5-56L12-64Q13-54 18-49Z','#ffba72');
+    }
+    const avatarPetDrawers={possum:drawPetPossum,rat:drawPetRat,cat:drawPetCat,dog:drawPetDog,
+      'shelf-elf':drawPetShelfElf,reindeer:drawPetReindeer,snowman:drawPetSnowman,'coal-sprite':drawPetCoalSprite};
     const avatarPetSpriteBox={left:-94,top:-84,width:222,height:136};
     function avatarPetSprite(species) {
       if (!avatarPetSprites.has(species)) {
@@ -4935,7 +6088,7 @@
     }
     function trackAvatarPetContact(now) {
       const selected=avatarPetSelection(activeDesign);
-      if (!selected || !avatarPetSettings.hands || !settings.trackHands || !current?.handTracker) {
+      if (!selected || !avatarPetSettings.hands || !handTrackingReady()) {
         if (avatarPetDrag?.source==='hand') finishAvatarPetDrag(false,now);
         avatarPetContacts.clear();
         return;
@@ -4946,7 +6099,7 @@
         avatarPetContactLayout=layoutKey;
         avatarPetContacts.clear();
       }
-      const tracked=hands.filter(hand=>hand.tracked && hand.opacity>=.60);
+      const tracked=interactionTrackingHands().filter(hand=>hand.tracked && hand.opacity>=.60);
       const drag=avatarPetDrag;
       if (drag?.source==='hand') updateAvatarPetGrip(drag,tracked,selected,size,now);
       const layout=avatarPetDisplayLayout(selected,avatarPetLayout(selected,size),now);
@@ -5002,7 +6155,7 @@
       $('avatar-pet-hands').disabled=!selected;
       $('avatar-pet-tap').disabled=!selected;
       $('avatar-pet-reset').hidden=!savedPetPlacement(selected);
-      $('avatar-pet-help').textContent=!selected ? 'Choose an animal here or give an individual design a pet in the avatar creator.'
+      $('avatar-pet-help').textContent=!selected ? 'Choose a companion here or save one with an avatar in the creator.'
         : avatarPetSettings.hands ? 'With Track hands on, pinch the pet, move it, and open your fingers to drop it. You can also drag it with the pointer or tap it for a reaction.'
         : 'Drag the pet in the preview to move it. Click it or use Tap pet for a reaction.';
     }
@@ -5069,6 +6222,18 @@
       tomato:{name:'Tomato',damage:10,color:'#ee7870'}, bottle:{name:'Bottle',damage:15,color:'#7bd9ef'},
       chair:{name:'Chair',damage:20,color:'#f6bd80'}, wheelchair:{name:'Wheelchair',damage:25,color:'#7ce0cd'},
       snowball:{name:'Snowball',damage:8,color:'#9eddfa'}, banana:{name:'Banana peel',damage:6,color:'#f9d76b'},
+      splashgun:{name:'Splash Gun',damage:5,color:'#8ceaff',flight:'jet'},
+      foamdart:{name:'Foam Dart',damage:4,color:'#ffad79',flight:'dart'},
+      paintsplat:{name:'Paint Splat',damage:7,color:'#f18dcc',flight:'dart'},
+      slimeball:{name:'Slime Ball',damage:8,color:'#b9e88d'},
+      paperplane:{name:'Paper Plane',damage:3,color:'#d6ceff',flight:'glide'},
+      sockball:{name:'Sock Ball',damage:5,color:'#f4d8af'},
+      'candy-cane':{name:'Candy cane',damage:5,color:'#ff9e96'},
+      gift:{name:'Open a gift',duration:2550,color:'#f1cf85'},
+      eggnog:{name:'Eggnog splash',damage:6,color:'#f2cd87'},
+      'snowball-barrage':{name:'Snowball barrage',damage:12,color:'#caedff',flight:'barrage'},
+      coal:{name:'Lump of coal',damage:7,color:'#b6bdcd'},
+      'belsnickel-verdict':{name:'Impish or admirable?',duration:2900,color:'#e2b378'},
       note:{name:'Note',duration:5700,color:'#f4d694'}, confetti:{name:'Confetti',duration:1700,color:'#edc6ff'},
       heart:{name:'Heart',duration:1850,color:'#f491a6'}, bubble:{name:'Bubbles',duration:2200,color:'#b4e4f4'},
       spotlight:{name:'Spotlight',duration:2200,color:'#f7dc9b'}, boop:{name:'Boop',duration:1250,color:'#f7adc1'},
@@ -5093,7 +6258,10 @@
       dinosaur:{action:'Roar',gesture:'jaw',instruction:'Open your mouth wide and hold it briefly.'},
     });
     const avatarInteractionGroups=[
-      ['Throws and catch',['tomato','bottle','chair','wheelchair','snowball','banana','beachball']],
+      ['Throws and catch',['tomato','bottle','chair','wheelchair','banana','beachball']],
+      ['Toy shots',['splashgun','foamdart','paintsplat','slimeball','paperplane','sockball']],
+      ['Christmas',['snowball','candy-cane','gift']],
+      ['Christmas After Dark',['eggnog','snowball-barrage','coal','belsnickel-verdict']],
       ['Accessories',['glasses','headphones','crown','partyhat','mustache']],
       ['Outfits',Object.keys(facecastOutfitActions)],
       ['Care and pets',['water','towel','pettreat','heart','shield']],
@@ -5111,6 +6279,9 @@
     const avatarInteractionSeen=new Set();
     const avatarInteractionPaths=new Map();
     const avatarInteractionProps=[];
+    let gameRendererId=null;
+    let obsGameActive=true;
+    let obsGameVisible=true;
     let avatarInteractionPropSequence=0;
     let avatarInteractionActive=null;
     let avatarInteractionDirty=false;
@@ -5146,7 +6317,7 @@
         button.hidden=!outfit || interactionOutputOnly;
         if (outfit) button.textContent=testing?'Cancel action':details.action;
       }
-      const how=outfit?(settings.outfitTracking?details.instruction:`Use ${details.action} below the avatar. Turn on Require movement to use tracking.`)
+      const how=outfit?(requiresOutfitTracking()?details.instruction:`Use ${details.action} below the avatar. Turn on Require movement to use tracking.`)
         :'Wear an outfit to reveal its action below the avatar.';
       $('interaction-outfit-hint').textContent=how;
       if (!outfit) interactionStatus('interaction-outfit-status','');
@@ -5242,8 +6413,8 @@
       }
       const details=facecastOutfitActions[outfit.id];
       const face=facecastOutfitUsesFace(details);
-      const hasTracking=face?Boolean(current?.tracker):Boolean(settings.trackHands && current?.handTracker);
-      if (settings.outfitTracking && !hasTracking) {
+      const hasTracking=face?Boolean(remoteMotion()?.face || current?.tracker):handTrackingReady();
+      if (requiresOutfitTracking() && !hasTracking) {
         const label=face?'Start face tracking to use this action.':'Start the camera and enable Track hands to use this action.';
         facecastWardrobeAction={outfit,label,ends:now+3000};
         interactionStatus('interaction-outfit-status',label);
@@ -5254,7 +6425,7 @@
       const action={outfit,...details,targets:facecastOutfitTargets(outfit,now),next:0,
         ends:now+facecastWardrobeTiming.gesture,nextTick:now+500,label:null,heldAt:null,pitch:null,activeSide:null,closedMouth:false};
       facecastWardrobeAction=action;
-      if (!settings.outfitTracking) { finishFacecastOutfitAction(action,now); return; }
+      if (!requiresOutfitTracking()) { finishFacecastOutfitAction(action,now); return; }
       syncFacecastWardrobe(now);
       interactionStatus('interaction-outfit-status',action.instruction);
       avatarInteractionDirty=true;
@@ -5262,27 +6433,30 @@
     }
     function updateFacecastOutfitGesture(action,now) {
       if (facecastOutfitUsesFace(action)) {
-        if (!current?.tracker || !current.measured || now-current.faceTime>365) { action.heldAt=null; return false; }
+        const remote=remoteMotion();
+        const measured=current?.tracker && now-current.faceTime<=365?current.measured:null;
+        if (!remote?.face && !measured) { action.heldAt=null; return false; }
         if (action.gesture==='nod') {
-          const pitch=current.measured.head.pitch;
+          const pitch=remote?.pitch ?? measured.head.pitch;
           if (action.pitch===null) action.pitch=pitch;
           const delta=Math.abs(angleDelta(pitch,action.pitch));
           if (delta>.19) action.next=1;
           return action.next===1 && delta<.08;
         }
-        const jaw=current.measured.jaw;
+        const jaw=remote?.jaw ?? measured.jaw;
         if (jaw<.42) action.closedMouth=true;
         if (!action.closedMouth || jaw<.60) { action.heldAt=null; return false; }
       } else {
+        const trackedHands=interactionTrackingHands();
         const wiping=action.gesture==='wipe';
         const visible=hand=>hand.tracked && hand.opacity>.4 && now-hand.lastSeenAt<380;
         const pinch=hand=>hand.observedPinch ?? hand.pinch ?? 0;
-        if (wiping && action.activeSide && !hands.some(hand=>visible(hand) && hand.side===action.activeSide && pinch(hand)>=.40)) {
+        if (wiping && action.activeSide && !trackedHands.some(hand=>visible(hand) && hand.side===action.activeSide && pinch(hand)>=.40)) {
           action.next=0;
           action.activeSide=null;
           return false;
         }
-        const hand=hands.find(hand=>visible(hand)
+        const hand=trackedHands.find(hand=>visible(hand)
           && (!action.activeSide || hand.side===action.activeSide)
           && (wiping?pinch(hand)>(action.next ? .40 : .62):hand.openness>=.55)
           && avatarStageDistance(avatarTrackedHandPoint(hand),action.targets[action.next])<56);
@@ -5381,11 +6555,11 @@
       }
       if (!best) return null;
       const strength=lowMotion.matches?1:clamp((best.until-now)/avatarWaterTimings.fade,0,1);
-      return {strength,age:now-best.started};
+      return {strength,age:now-best.started,eggnog:best.eggnog===true};
     }
     function paintAvatarWetness(design,pose,now) {
       const wet=avatarInteractionWetness(now);
-      if (wet) withFacecastInteractionHead(design,pose,()=>paintAvatarWetDrops(context,wet.strength,wet.age));
+      if (wet) withFacecastInteractionHead(design,pose,()=>paintAvatarWetDrops(context,wet.strength,wet.age,wet.eggnog));
     }
     function expireAvatarInteractionLooks(now) {
       let changed=false;
@@ -5435,8 +6609,8 @@
     function startAvatarInteractionWater(active,now) {
       const timings=avatarWaterTimings;
       const aim=avatarInteractionMouthPoint(now);
-      const handRequired=settings.waterHands==='tracked';
-      const available=settings.trackHands && Boolean(current?.handTracker) && !interactionOutputOnly;
+      const handRequired=waterHandMode()==='tracked';
+      const available=handTrackingReady();
       const direction=active.direction;
       const pourAt=handRequired?Infinity:now+timings.approach;
       const resolveAt=pourAt+timings.flow;
@@ -5457,7 +6631,7 @@
     }
     function updateAvatarInteractionWaterHand(active,mouth,now) {
       const {water}=active;
-      const realHands=water.released?[]:hands.filter(hand=>hand.tracked && hand.opacity>.40 && now-hand.lastSeenAt<380);
+      const realHands=water.released?[]:interactionTrackingHands().filter(hand=>hand.tracked && hand.opacity>.40 && now-hand.lastSeenAt<380);
       const held=water.handSide && realHands.find(hand=>hand.side===water.handSide);
       const pinching=hand=>(hand.observedPinch ?? hand.pinch ?? 0)>=(water.handSide ? .39 : .63);
       const hand=held && pinching(held)?held:!water.handSide && realHands.find(candidate=>
@@ -5571,7 +6745,7 @@
         finishAvatarBeachBall(active,false,now);
         return true;
       }
-      if (settings.trackHands && current?.handTracker && !interactionOutputOnly && hands.some(hand=>
+      if (handTrackingReady() && interactionTrackingHands().some(hand=>
         hand.tracked && hand.opacity>.4 && hand.openness>=.58 && now-hand.lastSeenAt<380
           && avatarStageDistance(avatarTrackedHandPoint(hand),ball.target)<76)) return catchAvatarBeachBall(now);
       if (ball.ready) return false;
@@ -5602,6 +6776,67 @@
       return true;
     }
 
+    function gameCaptureCanScore() {
+      if (!companionEventUrl || !inCapture || document.hidden) return false;
+      if (isMotionOutput()) return Boolean(window.obsstudio && obsGameActive && obsGameVisible);
+      return trackingNow();
+    }
+    function gameScoringTicket(payload) {
+      const ticket=payload.score;
+      if (!['donation','channel_points'].includes(payload.source) || !/^[a-f0-9]{48}$/.test(ticket?.token ?? '') ||
+          !(Date.parse(ticket.expires_at)>Date.now())) return null;
+      return {token:ticket.token,expires_at:ticket.expires_at};
+    }
+    function gameRendererRequest(method, rendererId) {
+      return fetch('/api/facecast/game/renderer',{method,keepalive:method==='DELETE',
+        headers:{'Content-Type':'application/json','X-Mymio-Launchpad':'1'},body:JSON.stringify({renderer_id:rendererId}),
+        ...(method==='POST'?{signal:AbortSignal.timeout(2200)}:{})});
+    }
+    function releaseGameRenderer() {
+      const id=gameRendererId;
+      gameRendererId=null;
+      if (id) void gameRendererRequest('DELETE',id).catch(()=>{});
+    }
+    function claimGameScore(shot) {
+      if (!shot.score || !gameCaptureCanScore()) return;
+      const id=gameRendererId ??= crypto.randomUUID();
+      shot.scoreClaim=(async()=>{
+        try {
+          const response=await gameRendererRequest('POST',id);
+          if (!response.ok || (await response.json()).primary!==true) return null;
+          if (gameRendererId!==id || !gameCaptureCanScore()) {
+            void gameRendererRequest('DELETE',id).catch(()=>{});
+            return null;
+          }
+          return id;
+        } catch { return null; }
+      })();
+    }
+    async function reportGameOutcome(shot) {
+      if (!shot.scoreClaim || !gameCaptureCanScore()) return;
+      const rendererId=await shot.scoreClaim;
+      if (!rendererId || gameRendererId!==rendererId || !gameCaptureCanScore() || Date.parse(shot.score.expires_at)<=Date.now()) return;
+      const body={interaction_id:shot.id,token:shot.score.token,result:shot.hit?'hit':shot.blocked?'blocked':'miss',renderer_id:rendererId};
+      // A retry may safely repeat the same outcome after the server has committed it.
+      for (let attempt=0; attempt<2; attempt++) {
+        if (gameRendererId!==rendererId || !gameCaptureCanScore()) return;
+        try {
+          const response=await fetch('/api/facecast/game/outcome',{method:'POST',
+            headers:{'Content-Type':'application/json','X-Mymio-Launchpad':'1'},body:JSON.stringify(body),signal:AbortSignal.timeout(2200)});
+          if (response.status<500) return;
+        } catch {}
+      }
+    }
+    window.addEventListener('obsSourceActiveChanged',event=>{
+      if (typeof event.detail?.active==='boolean') obsGameActive=event.detail.active;
+      if (!obsGameActive) releaseGameRenderer();
+    });
+    window.addEventListener('obsSourceVisibleChanged',event=>{
+      if (typeof event.detail?.visible==='boolean') obsGameVisible=event.detail.visible;
+      if (!obsGameVisible) releaseGameRenderer();
+    });
+    window.addEventListener('pagehide',releaseGameRenderer);
+
     function queueAvatarInteraction(payload, now=performance.now()) {
       if (!payload || typeof payload.id!=='string' || !payload.id || payload.id.length>100 ||
           typeof payload.effect!=='string' || !Object.hasOwn(avatarInteractionCatalog,payload.effect) || avatarInteractionSeen.has(payload.id)) return false;
@@ -5614,6 +6849,7 @@
       if (avatarInteractionQueue.length>=8) return false;
       const seconds=payload.duration_seconds;
       const item={id:payload.id,effect:payload.effect,text:message,test:payload.source==='test',
+        score:avatarInteractionCatalog[payload.effect].damage?gameScoringTicket(payload):null,
         outfitSeconds:Number.isInteger(seconds) && seconds>=10 && seconds<=600?seconds:facecastWardrobeTiming.defaultSeconds};
       if (avatarInteractionActive) avatarInteractionQueue.push(item);
       else startAvatarInteraction(item,now);
@@ -5624,12 +6860,14 @@
     function startAvatarInteraction(item,now) {
       const effect=avatarInteractionCatalog[item.effect];
       const timings=avatarInteractionTimings;
-      const impactAt=effect.damage?now+timings.warning+timings.flight:Infinity;
+      const flightDuration=effect.flight==='barrage'?760:timings.flight;
+      const impactAt=effect.damage?now+timings.warning+flightDuration:Infinity;
       let direction=0;
       for (const character of item.id) direction=(direction+character.codePointAt(0))&1;
-      const active={...item,effectDetails:effect,started:now,impactAt,direction:direction===0?1:-1,
+      const active={...item,effectDetails:effect,started:now,impactAt,flightDuration,direction:direction===0?1:-1,
         ends:effect.damage?impactAt+timings.result:now+effect.duration,hit:null,blocked:false,damage:0,heal:0,demoHP:100,
         noteSettled:lowMotion.matches};
+      claimGameScore(active);
       if (item.effect==='heart' && !item.test) {
         active.heal=Math.min(12,100-avatarInteractionHP);
         avatarInteractionHP+=active.heal;
@@ -5727,7 +6965,10 @@
         active.blocked=wouldHit && now<avatarInteractionShields[mode];
         if (active.blocked) avatarInteractionShields[mode]=0;
         active.hit=wouldHit && !active.blocked;
+        if (active.score) void reportGameOutcome(active);
         if (active.hit) {
+          if (active.effect==='splashgun' || active.effect==='eggnog')
+            avatarInteractionLooks[mode].wet={started:now,until:now+avatarWaterTimings.wet,eggnog:active.effect==='eggnog'};
           const health=active.test?active.demoHP:avatarInteractionHP;
           active.damage=Math.min(health,active.effectDetails.damage);
           if (active.test) active.demoHP-=active.damage;
@@ -5861,19 +7102,111 @@
         avatarEffectBox(brush,-11,-39,22,9,3,'#65aad1',ink,3);
         avatarEffectBox(brush,-16,1,32,16,4,'#fcf1d8',ink,2);
         avatarEffectPath(brush,'M-8 9H8M-7-10V-4',null,'#3b9ab0',3);
-      } else if (effect==='snowball') {
+      } else if (effect==='snowball' || effect==='snowball-barrage') {
         avatarEffectPath(brush,'M-31-7Q-32-19-20-23Q-12-35 1-30Q16-36 23-22Q34-17 31-4Q39 10 28 17Q25 32 10 31Q-2 39-13 29Q-29 30-30 16Q-38 6-31-7Z','#e9f6ff',ink,4);
         avatarEffectPath(brush,'M-28 7Q-18 17-6 13T16 11T29-5Q34 10 26 17Q23 29 9 28Q-2 36-12 26Q-27 27-27 15Z','#9dd5ef');
         avatarEffectPath(brush,'M-20-11L-15-18M-7-21L-2-23M14 2L19-4M-4 23L1 24',null,'#75b8df',3);
+      } else if (effect==='candy-cane') {
+        const cane='M-12 34V-17Q-12-40 13-40Q37-40 37-17Q37-10 29-10Q22-10 22-17Q22-25 13-25Q4-25 4-17V34Q4 41-4 41Q-12 41-12 34Z';
+        avatarEffectPath(brush,cane,'#fff3e3');
+        brush.save();
+        brush.clip(avatarInteractionPaths.get(cane));
+        avatarEffectPath(brush,'M-20 31L12 16V27L-20 42ZM-20 9L12-6V5L-20 20ZM-20-12L12-28V-17L-20-1ZM4-44H18L26-23H14ZM25-31L41-25V-14L22-20Z','#ce4b56');
+        brush.restore();
+        avatarEffectPath(brush,cane,null,ink,3);
+      } else if (effect==='eggnog') {
+        avatarEffectPath(brush,'M21-12Q43-22 43 4Q43 25 21 22L23 13Q34 16 35 4Q36-7 24-3Z','#c74950',ink,3.5);
+        avatarEffectPath(brush,'M-28-15H27L21 26Q19 34 10 34H-12Q-22 34-24 25Z','#cf5760',ink,4);
+        avatarEffectPath(brush,'M-24 8Q0 17 24 8L22 20Q0 27-22 19Z','#e49f74');
+        brush.beginPath(); brush.ellipse(-1,-15,28,10,0,0,Math.PI*2);
+        brush.fillStyle='#ffe4a8'; brush.fill(); brush.strokeStyle=ink; brush.lineWidth=3; brush.stroke();
+        avatarEffectPath(brush,'M-15-18Q-1-25 13-18M-11 2L-10 7M10 0L9 7',null,'#fff0c2',2.5);
+        avatarEffectPath(brush,'M-15-25Q-12-43-5-31Q-2-22 0-20M7-27Q8-40 12-34M19-23Q27-34 29-27',null,'#f5d595',4.5);
+      } else if (effect==='coal') {
+        avatarEffectPath(brush,'M-35 5L-29-15L-15-26L0-33L23-23L36-8L32 12L19 24L-1 31L-25 22Z','#343641','#181924',4);
+        avatarEffectPath(brush,'M-28-14L-10-19L0-31L17-22L26-13L10-11L-5 3L-26-2Z','#5d6369');
+        avatarEffectPath(brush,'M10-11L23-8L31 12L19 24L5 25L2 10Z','#242830');
+        avatarEffectPath(brush,'M-25-6L-14 0L-17 11L-6 19M-1-19L7-21M15 4L23 8',null,'#7c8186',2.7);
       } else if (effect==='banana') {
         avatarEffectPath(brush,'M-4-25L4-31L10-23L6-15Q19-2 30 0L33 7Q15 16 6 6Q7 24-3 34L-10 31Q-6 18-12 5Q-23 16-37 11L-36 4Q-23 2-15-10Z','#fbd85f',ink,4);
         avatarEffectPath(brush,'M0-19Q-17-1-29 7M3-16Q-1 3-4 26M8-14Q16 5 27 5',null,'#dc983c',3);
         avatarEffectPath(brush,'M-4-25L4-31L9-24L2-20Z','#a9754a');
+      } else if (effect==='splashgun') {
+        paintFacecastWaterDrop(brush,-18,7,5,1.25);
+        paintFacecastWaterDrop(brush,5,0,12,1.45);
+        paintFacecastWaterDrop(brush,-8,-11,6,1.5);
+      } else if (effect==='foamdart') {
+        avatarEffectPath(brush,'M-35-15H-23L-14-6H-35ZM-35 15H-23L-14 6H-35Z','#ed95bd',ink,3);
+        avatarEffectBox(brush,-33,-9,59,18,6,'#70dbdf',ink,4);
+        avatarEffectBox(brush,17,-11,23,22,8,'#ffac73',ink,3);
+        avatarEffectPath(brush,'M-23-4H10M23-5H29',null,'#fff0d2',2.5);
+      } else if (effect==='paintsplat') {
+        avatarEffectCircle(brush,0,0,22,'#f685c8',ink,4);
+        avatarEffectPath(brush,'M-19 3Q-6 13 3 8T19-1Q18 15 5 20Q-12 23-19 3Z','#943966');
+        avatarEffectPath(brush,'M-12-9Q-7-16 3-14M5-13L9-12',null,'#ffe4ac',4);
+      } else if (effect==='slimeball') {
+        avatarEffectPath(brush,'M-35 9Q-37-10-23-15Q-18-27-5-24Q10-32 19-19Q35-17 34 1Q41 15 27 20Q13 31 2 22Q-12 34-21 23Q-35 24-35 9Z','#a9e47e',ink,4);
+        avatarEffectPath(brush,'M-29 9Q-17 16-6 11Q5 20 16 12Q27 15 32 7Q34 18 22 21Q12 27 0 21Q-14 28-21 21Q-31 20-29 9Z','#579958');
+        avatarEffectPath(brush,'M-19-6Q-12-16-1-13M9-16L16-13',null,'#e0ffc5',4);
+      } else if (effect==='paperplane') {
+        avatarEffectPath(brush,'M-45-20L47-8L-4 24L-16 8L-37 13Z','#f6f0ff',ink,4);
+        avatarEffectPath(brush,'M-45-20L-16 8L47-8L-31-2Z','#bba8fa',ink,3);
+        avatarEffectPath(brush,'M-16 8L-8 11L47-8',null,'#665e9c',3);
+      } else if (effect==='sockball') {
+        avatarEffectPath(brush,'M-32-7Q-30-22-5-24Q18-26 31-7Q38 7 25 22Q17 32-7 29Q-31 23-34 9Z','#ffe1bc',ink,4);
+        avatarEffectPath(brush,'M-24-15Q-3-10 13 10Q22 14 29 10Q29 20 20 24Q3 10-9 5Q-18 0-30 0Z','#a789cd',ink,3);
+        avatarEffectPath(brush,'M-20-3L-17-8M-9 4L-6-1M3 12L7 7M18 17L21 13',null,'#f7e3ff',2.5);
       } else if (effect==='note') {
         avatarEffectPath(brush,'M-30-20L32-1L6 8L-3 28L-11 7Z','#ffe7af',ink,4);
         avatarEffectPath(brush,'M-11 7L13 1L-3 15',null,'#b4925b',3);
       }
       brush.restore();
+    }
+    function paintFacecastSnowballImpact(brush,{x,y},progress) {
+      const drift=.65+progress*.72;
+      brush.save();
+      brush.translate(x,y);
+      brush.scale(drift,drift);
+      avatarEffectPath(brush,'M-56 21Q-73 14-62 1Q-56-7-45-7Q-49-24-30-29Q-18-32-9-22Q-2-42 18-37Q31-32 34-19Q52-25 61-11Q65-4 63 2Q79 9 70 22Q60 33 41 29Q32 42 15 35Q1 46-12 33Q-29 42-39 31Q-53 32-56 21Z','#d4ecf5dd','#a9d8ee',3);
+      avatarEffectPath(brush,'M-45 14Q-41 3-28 4M-14-13Q-9-26 5-23M18 22Q27 13 39 15',null,'#fffaff',4);
+      brush.restore();
+      avatarEffectParticles(brush,x,y,progress,['#f9fdff','#b1def1','#dbefff'],16);
+    }
+    const facecastBarrageLanes=[-106,78,-65,113,41,0];
+    function paintFacecastSnowballBarrage(brush,startX,target,direction,progress) {
+      for (const [index,lane] of facecastBarrageLanes.entries()) {
+        const travel=(progress-index*.09)/.55;
+        if (travel<=0 || travel>1) continue;
+        const x=startX+(target.x-startX)*travel;
+        const y=target.y+lane-38*Math.sin(travel*Math.PI);
+        const scale=lane===0?.82:.54;
+        avatarEffectCircle(brush,x-direction*32,y+3,5,'#d4edfa66');
+        avatarEffectCircle(brush,x-direction*54,y+7,3,'#d4edfa44');
+        avatarEffectProp(brush,'snowball',x,y,scale,direction*(travel*2.7+index));
+      }
+    }
+    function paintFacecastEggnogSplash(brush,{x,y},progress) {
+      const scale=.76+progress*.74;
+      brush.save();
+      brush.translate(x,y); brush.scale(scale,scale);
+      avatarEffectPath(brush,'M-55 8Q-70-1-56-11Q-45-15-27-11Q-49-39-37-37Q-22-35-12-20Q-18-57-5-43Q2-36 7-20Q23-46 35-39Q41-35 24-15Q60-28 64-13Q69-4 38 5Q75 6 69 17Q61 26 30 21Q27 49 16 42Q11 38 12 21Q-5 52-13 42Q-17 36-10 25Q-31 47-39 36Q-43 29-32 19Q-60 25-55 8Z','#f6d891','#976840',3);
+      avatarEffectPath(brush,'M-38 8Q-25-3-8 4T29 11M-15-14Q-10-8 0-7M25 23L22 29',null,'#fff5cb',4);
+      brush.restore();
+      for (let index=0;index<9;index++) {
+        const side=index%2?1:-1;
+        const distance=28+progress*(38+index*9);
+        const height=-28-(index%4)*11-(index+8)*progress+92*progress**2;
+        paintFacecastWaterDrop(brush,x+side*distance,y+height,3+index%4,side*.35,true);
+      }
+    }
+    function paintFacecastCoalImpact(brush,{x,y},progress) {
+      for (let index=0;index<7;index++) {
+        const angle=index*Math.PI*2/7;
+        const drift=23+progress*(42+index*3);
+        avatarEffectCircle(brush,x+Math.cos(angle)*drift,y+Math.sin(angle)*drift*.68,14+progress*18,
+          index%2?'#555763bc':'#80848e95');
+      }
+      avatarEffectParticles(brush,x,y,progress,['#c6c9ca','#535463','#ddd5c7'],9);
     }
     function paintAvatarTomatoSplatter(brush,x,y,scale) {
       brush.save(); brush.translate(x,y); brush.scale(scale,scale);
@@ -5883,14 +7216,38 @@
       avatarEffectCircle(brush,-73,-11,3,'#f58f78'); avatarEffectCircle(brush,63,17,3,'#f58f78');
       brush.restore();
     }
-    function paintFacecastWaterDrop(brush,x,y,radius,tilt=0) {
+    function paintFacecastWaterDrop(brush,x,y,radius,tilt=0,eggnog=false) {
       brush.save();
       brush.translate(x,y);
       brush.rotate(tilt);
       brush.scale(radius/7,radius/7);
-      avatarEffectPath(brush,'M0-11Q2-7 6-2Q10 6 3 9Q-2 11-6 7Q-10 3-5-4Z','#7cd4f5db','#236082',1.8);
-      avatarEffectPath(brush,'M-3-2Q-5 1-3 4',null,'#effcff',1.8);
+      avatarEffectPath(brush,'M0-11Q2-7 6-2Q10 6 3 9Q-2 11-6 7Q-10 3-5-4Z',eggnog?'#f5d292eb':'#7cd4f5db',eggnog?'#996743':'#236082',1.8);
+      avatarEffectPath(brush,'M-3-2Q-5 1-3 4',null,eggnog?'#fff3ce':'#effcff',1.8);
       brush.restore();
+    }
+    function paintFacecastSplashGun(brush,x,y,direction,recoil=0) {
+      const ink='#254158';
+      brush.save(); brush.translate(x-direction*recoil,y); brush.scale(direction,1);
+      avatarEffectPath(brush,'M-15 5H10L7 30Q5 36-3 35H-20Q-27 33-25 28Z','#ffb477',ink,4);
+      avatarEffectBox(brush,-48,-21,42,33,13,'#9debd5',ink,4);
+      avatarEffectPath(brush,'M-44-5Q-29-2-12-8V6Q-28 13-42 5Z','#63cbe7');
+      avatarEffectBox(brush,-10,-14,48,24,8,'#fb93b9',ink,4);
+      avatarEffectBox(brush,33,-12,21,20,6,'#ffd765',ink,4);
+      avatarEffectPath(brush,'M-37-13H-25M-3-7H24',null,'#fff3d6',3);
+      brush.restore();
+    }
+    function paintFacecastColorSplat(brush,target,effect,progress) {
+      const slime=effect==='slimeball';
+      brush.save(); brush.translate(target.x,target.y); brush.scale(.8+progress*.5,.8+progress*.5);
+      if (slime) {
+        avatarEffectPath(brush,'M-58 1Q-56-12-37-11Q-52-37-34-32Q-23-31-13-14Q-7-43 6-32Q11-28 12-12Q48-36 49-16Q46-8 26-2Q64 1 63 14Q62 25 32 21Q35 46 21 45Q11 42 10 24Q0 44-8 36Q-13 31-11 22Q-34 39-34 23Q-37 18-32 14Q-61 19-58 1Z','#a7e88b','#52885c',3);
+        avatarEffectPath(brush,'M-33 5Q-13-4 4 3M12 6Q25 3 37 9',null,'#e2ffb5',3);
+      } else {
+        avatarEffectPath(brush,'M-56-7L-25-13L-32-33L-5-21L8-45L18-20L48-30L39-8L66 2L41 14L53 29L20 22L7 43L-9 22L-43 33L-33 13L-63 9L-40 1Z','#f487c6','#a64879',3);
+        avatarEffectPath(brush,'M-30 3Q-9-8 11-3T31 8',null,'#ffe1ed',4);
+      }
+      brush.restore();
+      avatarEffectParticles(brush,target.x,target.y,progress,slime?['#c4f09d','#70c775']:['#ef8bc4','#ffe1ae'],8);
     }
     const facecastWaterBottleTilt=2.07;
     const facecastWaterBottleScale=1.05;
@@ -6019,14 +7376,14 @@
       brush.restore();
     }
     const facecastWetDrops=[[-82,9,8,18],[-61,43,6,22],[86,20,7,14],[66,54,9,24],[-33,85,5,24],[42,109,6,18]];
-    function paintAvatarWetDrops(brush,strength,age) {
+    function paintAvatarWetDrops(brush,strength,age,eggnog) {
       if (strength<=0) return;
       const travel=lowMotion.matches?1:clamp(age/1050,0,1);
       brush.save();
       brush.globalAlpha*=strength;
       for (const [x,startY,radius,drift] of facecastWetDrops) {
         const y=startY+drift*travel**2;
-        paintFacecastWaterDrop(brush,x,y,radius,x*.002);
+        paintFacecastWaterDrop(brush,x,y,radius,x*.002,eggnog);
       }
       brush.restore();
     }
@@ -6406,12 +7763,72 @@
       brush.restore();
       return true;
     }
+    function paintFacecastGift(brush,active,progress,reduced) {
+      const x=640+active.direction*312;
+      const raised=clamp(progress/.24,0,1);
+      const opened=clamp((progress-.32)/.31,0,1);
+      const y=580-112*raised-18*Math.sin(raised*Math.PI);
+      if (opened) avatarEffectParticles(brush,x,y-57,opened,['#f2ce7b','#e56c70','#85caaa','#ffeddd'],20,true);
+      brush.save();
+      brush.translate(x,y);
+      brush.scale(.72+.28*raised,.72+.28*raised);
+      avatarEffectPath(brush,'M-65-23L-13-50L65-23V31L13 59L-65 32Z','#563a43','#362c3b',4);
+      avatarEffectPath(brush,'M-65-23L13 2V59L-65 32Z','#b3404c','#362c3b',4);
+      avatarEffectPath(brush,'M13 2L65-23V31L13 59Z','#dd625d','#362c3b',4);
+      avatarEffectPath(brush,'M-37-14L-18-8V48L-37 41ZM35-7L50-15V38L35 47Z','#edbe6d');
+      if (opened) avatarEffectPath(brush,'M-35-21L-12-34L27-21L9-5Z','#f1cf85');
+      brush.save();
+      brush.translate(active.direction*opened*95,-opened*56);
+      brush.rotate(active.direction*opened*(reduced?.36:.75));
+      avatarEffectPath(brush,'M-72-31L-13-61L72-33V-19L14 11L-72-17Z','#e46360','#362c3b',4);
+      avatarEffectPath(brush,'M-72-31L14-3L72-33M14-3V11',null,'#362c3b',3);
+      avatarEffectPath(brush,'M-44-45L41-16L24-7L-61-36ZM-46-23L11-51L30-45L-27-16Z','#f1ca7a');
+      avatarEffectPath(brush,'M0-38Q-5-59-24-60Q-37-58-24-45Q-14-39 0-38Q16-63 28-56Q37-51 21-42Q10-37 0-38Z','#fff0ac','#9c6d47',3);
+      brush.restore();
+      brush.restore();
+    }
+    function paintFacecastVerdict(brush,active,progress,flipText,mirrorStage) {
+      const reduced=lowMotion.matches;
+      // A replay uses the same verdict in every OBS source.
+      const impish=active.direction<0;
+      const revealed=reduced || progress>=.32;
+      const stampProgress=reduced?1:clamp((progress-.32)/.16,0,1);
+      const x=640+active.direction*(mirrorStage?-315:315);
+      const y=reduced?440:480-40*clamp(progress/.2,0,1);
+      const ink=impish?'#874241':'#2a6251';
+      brush.save();
+      brush.globalAlpha*=reduced?1:clamp(.32+progress*8,0,1)*clamp((1-progress)*6,0,1);
+      if (revealed) {
+        if (impish) paintFacecastCoalImpact(brush,{x,y:y-55},stampProgress*.7);
+        else avatarEffectParticles(brush,x,y-46,stampProgress*.74,['#e7bb75','#93ccaa','#e99e75','#fff0cb'],14,true);
+      }
+      brush.translate(x,y);
+      avatarEffectBox(brush,-143,-76,286,155,12,'#3c2c3599');
+      avatarEffectBox(brush,-143,-82,286,155,10,'#f2dfb7','#58403b',4);
+      avatarEffectBox(brush,-133,-72,266,135,6,'#f9e9c6','#b78861',1.5);
+      avatarEffectText(brush,'HOLIDAY INSPECTION',0,-45,'700 15px system-ui, sans-serif','#654738',flipText);
+      if (revealed) {
+        brush.save();
+        brush.translate(0,7);
+        brush.rotate(-.08);
+        const stampScale=1+.25*(1-stampProgress);
+        brush.scale(stampScale,stampScale);
+        avatarEffectBox(brush,-102,-26,204,52,5,'#f7e3c5',ink,3);
+        avatarEffectText(brush,impish?'IMPISH':'ADMIRABLE',0,1,'900 27px system-ui, sans-serif',ink,flipText);
+        brush.restore();
+        avatarEffectText(brush,impish?'A lump of coal':'On the nice list',0,49,'600 16px system-ui, sans-serif','#654738',flipText);
+      } else {
+        avatarEffectText(brush,'Checking the list…',0,9,'600 22px system-ui, sans-serif','#654738',flipText);
+      }
+      brush.restore();
+    }
     const facecastExtraInteractionArt=Object.freeze({
       applause:(brush,_active,t,reduced)=>paintFacecastApplause(brush,t,reduced),
       rainbow:(brush,_active,t,reduced)=>paintFacecastRainbow(brush,t,reduced),
       fireworks:(brush,_active,t,reduced)=>paintFacecastFireworks(brush,t,reduced),
       pettreat:paintFacecastPetTreat,
       towel:paintFacecastTowel,
+      gift:paintFacecastGift,
     });
     function paintAvatarAmbientInteraction(brush,active,t,flipText) {
       const {x,y}=avatarInteractionTarget;
@@ -6455,26 +7872,51 @@
       avatarEffectLabel(brush,active.effect==='shield'?'Shield ready':active.effectDetails.name+'!',x,108,color,flipText);
     }
     function paintAvatarEffectThrow(brush,active,now,flipText) {
-      const timings=avatarInteractionTimings,color=active.effectDetails.color;
+      const timings=avatarInteractionTimings,{color,flight}=active.effectDetails;
       const target=avatarInteractionTarget;
       const startX=target.x-active.direction*510;
       const elapsed=now-active.started;
+      const faceAngle=active.direction>0?0:Math.PI;
       if (now<active.impactAt && (elapsed<timings.warning || lowMotion.matches)) {
-        avatarEffectProp(brush,active.effect,startX,target.y,1.17,-.16*active.direction);
+        if (flight==='jet') paintFacecastSplashGun(brush,startX,target.y,active.direction);
+        else if (flight==='barrage') {
+          avatarEffectProp(brush,'snowball',startX-active.direction*30,target.y+20,.66,-.4);
+          avatarEffectProp(brush,'snowball',startX+active.direction*29,target.y+16,.75,.3);
+          avatarEffectProp(brush,'snowball',startX,target.y-18,.81,-.1);
+        }
+        else avatarEffectProp(brush,active.effect,startX,target.y,1.17,flight?faceAngle:-.16*active.direction);
         avatarEffectLabel(brush,active.effectDetails.name+' incoming · Duck!',target.x,108,color,flipText);
         if (!lowMotion.matches) {
           avatarEffectBox(brush,target.x-92,140,184,6,3,'#283545');
           avatarEffectBox(brush,target.x-92,140,Math.max(1,184*clamp(elapsed/timings.warning,0,1)),6,3,color);
         }
       } else if (now<active.impactAt) {
-        const t=clamp((elapsed-timings.warning)/timings.flight,0,1);
-        const x=startX+(target.x-startX)*t,y=target.y-97*Math.sin(t*Math.PI);
-        brush.save(); brush.globalAlpha=.39;
-        for(let i=3;i>0;i--) avatarEffectCircle(brush,x-active.direction*i*17,y+i*3,4+i,color);
-        brush.restore();
-        avatarEffectProp(brush,active.effect,x,y,1.04+.17*t,active.direction*t*3.7);
+        const t=clamp((elapsed-timings.warning)/active.flightDuration,0,1);
+        if (flight==='barrage') paintFacecastSnowballBarrage(brush,startX,target,active.direction,t);
+        else if (flight==='jet') {
+          const nozzle=startX+active.direction*54;
+          const x=nozzle+(target.x-nozzle)*t;
+          const y=target.y-19*Math.sin(t*Math.PI);
+          const tail=x-active.direction*Math.min(142,Math.abs(x-nozzle));
+          brush.save();
+          brush.globalAlpha*=1-clamp((t-.17)/.52,0,1);
+          paintFacecastSplashGun(brush,startX,target.y,active.direction,Math.max(0,12-t*55));
+          brush.restore();
+          brush.save();
+          paintFacecastWaterStream(brush,{x:tail,y:y+3},{x,y},t*2);
+          avatarEffectProp(brush,active.effect,x,y,.8,faceAngle);
+          brush.restore();
+        } else {
+          const arc=flight==='dart'?30:flight==='glide'?59:97;
+          const x=startX+(target.x-startX)*t,y=target.y-arc*Math.sin(t*Math.PI);
+          brush.save(); brush.globalAlpha=.39;
+          for(let i=3;i>0;i--) avatarEffectCircle(brush,x-active.direction*i*17,y+i*3,4+i,color);
+          brush.restore();
+          const rotation=flight?faceAngle+(flight==='glide'?active.direction*.22*Math.sin(t*Math.PI*2):0):active.direction*t*3.7;
+          avatarEffectProp(brush,active.effect,x,y,1.04+.17*t,rotation);
+        }
       } else if (active.hit===null) {
-        avatarEffectProp(brush,active.effect,target.x,target.y,1.1,active.direction*.2);
+        avatarEffectProp(brush,active.effect,target.x,target.y,1.1,flight?faceAngle:active.direction*.2);
       } else {
         const t=clamp((now-active.impactAt)/timings.result,0,1),p=lowMotion.matches?0:t;
         if (active.hit) {
@@ -6483,14 +7925,20 @@
             brush.translate(target.x,target.y); brush.scale(.85+p*.48,.85+p*.48);
             avatarEffectPath(brush,'M0-38L12-22L31-24L25-8L47 1L27 11L28 27L8 24L-6 42L-12 24L-32 31L-28 12L-46 2L-23-9L-28-21L-12-21Z',color,'#983e43',3);
             brush.translate(-target.x,-target.y);
-          } else avatarEffectParticles(brush,target.x,target.y,p,[color,active.effect==='snowball'?'#78b7e8':'#fff0ab','#f9faff'],12);
+          } else if (flight==='jet') paintFacecastWaterSplash(brush,target,p,active.direction);
+          else if (active.effect==='paintsplat' || active.effect==='slimeball') paintFacecastColorSplat(brush,target,active.effect,p);
+          else if (active.effect==='snowball' || flight==='barrage') paintFacecastSnowballImpact(brush,target,p);
+          else if (active.effect==='eggnog') paintFacecastEggnogSplash(brush,target,p);
+          else if (active.effect==='coal') paintFacecastCoalImpact(brush,target,p);
+          else avatarEffectParticles(brush,target.x,target.y,p,[color,'#fff0ab','#f9faff'],12);
           brush.restore();
           const text=active.damage?'Hit −'+active.damage:'Out of hearts';
           avatarEffectLabel(brush,text,target.x,108,color,flipText);
         } else {
           if (!Object.hasOwn(avatarInteractionPropDuration,active.effect)) {
             brush.save(); brush.globalAlpha=lowMotion.matches ? .85 : 1-t;
-            avatarEffectProp(brush,active.effect,target.x+active.direction*(45+p*685),target.y+p*77,1-p*.21,active.direction*(.4+p*3.9));
+            avatarEffectProp(brush,active.effect,target.x+active.direction*(45+p*685),target.y+p*77,1-p*.21,
+              flight?faceAngle:active.direction*(.4+p*3.9));
             brush.restore();
           }
           if (active.blocked) paintAvatarInteractionShield(brush,target,lowMotion.matches ? .85 : 1-t);
@@ -6581,6 +8029,7 @@
         else if (active.effect==='note') paintAvatarEffectNote(brush,active,elapsed,flipText);
         else if (active.water) paintAvatarWaterInteraction(brush,active.water,now,flipText,mirrorStage);
         else if (active.ball) paintAvatarBeachBall(brush,active,now,flipText,mirrorStage);
+        else if (active.effect==='belsnickel-verdict') paintFacecastVerdict(brush,active,t,flipText,mirrorStage);
         else if (active.label) avatarEffectLabel(brush,active.label,640,108,active.effectDetails.color,flipText);
         else if (active.effect==='confetti') {
           brush.save(); brush.globalAlpha=lowMotion.matches?1:1-t*.95;
@@ -6650,6 +8099,7 @@
     let avatarInteractionConfigReady=false;
     let interactionPreviewSequence=0;
     const avatarInteractionSyncKey='mymio.facecast.viewer-inputs.updated';
+    const interactionRestartMessage='Mymio is running older interaction code. Restart it to use new effects in OBS, donations, and Twitch rewards.';
 
     function interactionStatus(id,message) {
       const field=$(id);
@@ -6657,11 +8107,27 @@
       field.hidden=!message;
     }
     async function interactionApi(path,method='GET',body) {
-      const response=await fetch(path,{method,cache:'no-store',signal:AbortSignal.timeout(8000),
-        ...(body===undefined?{}:{headers:{'Content-Type':'application/json','X-Mymio-Launchpad':'1'},body:JSON.stringify(body)})});
-      if (response.status===404) throw new Error('Viewer inputs need the updated Mymio Heart. You can still play a private preview.');
-      const payload=await response.json();
+      let response;
+      try {
+        response=await fetch(path,{method,cache:'no-store',signal:AbortSignal.timeout(8000),
+          ...(body===undefined?{}:{headers:{'Content-Type':'application/json','X-Mymio-Launchpad':'1'},body:JSON.stringify(body)})});
+      } catch {
+        throw new Error('Could not reach Mymio Live. Start Mymio and try again.');
+      }
+      if (response.status===404) throw new Error('This Mymio service is out of date. Quit Mymio from the Windows tray, reopen Mymio Live, then choose Retry connection.');
+      const payload=await response.json().catch(()=>null);
+      if (!payload) throw new Error('Mymio returned an unexpected response. Try again.');
+      if (response.status===422 && Array.isArray(payload.detail) && payload.detail.some(({loc,type})=>
+        type==='literal_error' && Array.isArray(loc) && (loc.includes('effect') || loc.includes('twitch_rewards')))) {
+        throw new Error(interactionRestartMessage);
+      }
       if (!response.ok) throw new Error(typeof payload.detail==='string'?payload.detail:'Check the interaction settings and try again.');
+      if (path==='/api/avatar-interactions/settings') {
+        const supported=new Set((response.headers.get('X-Mymio-Facecast-Effects') || '').split(','));
+        const outdated=Object.keys(avatarInteractionCatalog).some(effect=>!supported.has(effect));
+        for (const id of ['interaction-runtime-status','christmas-runtime-status'])
+          interactionStatus(id,outdated?interactionRestartMessage:'');
+      }
       return payload;
     }
     function addInteractionEffectOptions(select) {
@@ -6678,6 +8144,19 @@
       const hints={
         tomato:'Duck to avoid the hit. Tomatoes stay on screen for one minute.',
         wheelchair:'Duck to avoid the hit. The wheelchair stays intact for three minutes.',
+        snowball:'Duck to avoid a burst of snow. A hit can count toward the Facecast scoreboard.',
+        'candy-cane':'Duck to avoid a spinning candy cane. A hit can count toward the Facecast scoreboard.',
+        gift:'A gift opens beside the avatar and releases festive confetti.',
+        eggnog:'Duck to dodge the flying mug. Use Towel to clear any eggnog left on the avatar.',
+        'snowball-barrage':'Duck through a burst of snowballs. Each barrage can score one hit.',
+        coal:'A spinning lump of coal leaves a puff of soot on impact. Duck to dodge it.',
+        'belsnickel-verdict':'The inspector stamps a playful verdict. It leaves health and the scoreboard unchanged.',
+        splashgun:'Duck to avoid a spray of water. A hit leaves droplets that dry or can be wiped off with Towel.',
+        foamdart:'A light foam dart flies straight at the avatar.',
+        paintsplat:'A hit bursts into a bright pink splat.',
+        slimeball:'A hit bursts into a green slime splash.',
+        paperplane:'A paper plane glides across the screen. Duck as it reaches the avatar.',
+        sockball:'A rolled sock tumbles through the air.',
         beachball:'Wait for the green ring, then press Catch ball or reach into it with an open tracked hand.',
         crown:'The crown replaces any party hat. Play it again to take it off.',
         partyhat:'The party hat replaces any crown. Play it again to take it off.',
@@ -6722,20 +8201,28 @@
       $('interaction-donation-options').hidden=!$('interaction-use-donations').checked;
     }
     function facecastWantsLiveEvents() {
-      return companionSettings.events || viewerInteractionsEnabled || interactionOutputOnly;
+      return companionSettings.events || viewerInteractionsEnabled || inCapture;
     }
     function refreshFacecastEvents() {
       if (facecastWantsLiveEvents()) connectCompanionAlerts();
       else disconnectCompanionAlerts();
     }
     function showViewerConnection(value) {
-      if (viewerInteractionsEnabled || interactionOutputOnly) interactionStatus('interaction-live-status',value);
+      interactionStatus('interaction-source-status',viewerInteractionsEnabled || inCapture?value:'');
+    }
+    function setViewerInteractionsEnabled(value) {
+      if (typeof value!=='boolean' || viewerInteractionsEnabled===value) return;
+      viewerInteractionsEnabled=value;
+      if (!value) {
+        clearAvatarInteractions();
+        interactionStatus('interaction-source-status','');
+      }
+      refreshFacecastEvents();
     }
     function applyAvatarInteractionSettings(settings) {
-      const wereEnabled=viewerInteractionsEnabled;
-      viewerInteractionsEnabled=settings.enabled===true;
+      setViewerInteractionsEnabled(settings.enabled===true);
       avatarInteractionConfigReady=true;
-      $('interaction-settings').inert=false;
+      $('interaction-settings').hidden=false;
       $('interaction-live-enabled').checked=viewerInteractionsEnabled;
       $('interaction-use-donations').checked=settings.donation_enabled===true;
       $('interaction-minimum').value=settings.donation_min_amount;
@@ -6746,17 +8233,24 @@
       for (const [reward,effect] of Object.entries(settings.twitch_rewards??{})) addAvatarInteractionReward(reward,effect);
       if ($('interaction-reward-rows').childElementCount) $('interaction-twitch-options').open=true;
       syncInteractionDonationOptions();
-      if (wereEnabled && !viewerInteractionsEnabled) clearAvatarInteractions();
-      refreshFacecastEvents();
     }
     async function loadAvatarInteractionSettings() {
-      const status='interaction-live-status';
+      const status='interaction-setup-status';
       if (!companionEventUrl) { interactionStatus(status,'Open Facecast through Mymio Live to connect viewer inputs.'); return; }
+      const retry=$('interaction-retry');
+      retry.disabled=true;
+      interactionStatus(status,'Checking whether Mymio Live can receive viewer interactions…');
       try {
         applyAvatarInteractionSettings(await interactionApi('/api/avatar-interactions/settings'));
-        if (!viewerInteractionsEnabled) interactionStatus(status,'Viewer interactions are off.');
+        $('interaction-retry-row').hidden=true;
+        interactionStatus(status,'');
+        interactionStatus('interaction-live-status',viewerInteractionsEnabled?'Viewer interactions are enabled.':'Viewer interactions are off.');
       } catch (error) {
+        if (!avatarInteractionConfigReady) $('interaction-settings').hidden=true;
+        $('interaction-retry-row').hidden=false;
         interactionStatus(status,error.message || 'Could not load viewer inputs.');
+      } finally {
+        retry.disabled=false;
       }
     }
     async function saveAvatarInteractionInputs(event) {
@@ -6802,7 +8296,7 @@
       } finally { button.disabled=false; }
     }
     async function loadFacecastRewards() {
-      const button=$('interaction-load-rewards'), status='interaction-live-status';
+      const button=$('interaction-load-rewards'), status='interaction-rewards-status';
       button.disabled=true;
       try {
         const result=await interactionApi('/api/chatbot/live/twitch/rewards');
@@ -6813,21 +8307,27 @@
         interactionStatus(status,error.message || 'Could not load Twitch rewards.');
       } finally { button.disabled=false; }
     }
-    async function previewAvatarInteraction() {
-      const effect=$('interaction-demo-effect').value, status='interaction-preview-status';
+    async function previewAvatarInteraction(inObs=false,{
+      effect=$('interaction-demo-effect').value,status='interaction-preview-status',
+      buttonId=inObs?'interaction-obs-preview':'interaction-demo',
+    }={}) {
       const text=effect==='note'?$('interaction-demo-note').value.trim() || 'Great stream!':'';
-      const button=$('interaction-demo');
+      if (!inObs) {
+        const preview={id:`preview-${++interactionPreviewSequence}`,effect,text,source:'test'};
+        interactionStatus(status,queueAvatarInteraction(preview)?'Private preview queued.':'The preview queue is full. Try again shortly.');
+        return;
+      }
+      const button=$(buttonId);
       button.disabled=true;
       try {
-        const preview=avatarInteractionConfigReady?await interactionApi('/api/avatar-interactions/test','POST',{effect,text}):
-          {id:`preview-${++interactionPreviewSequence}`,effect,text,source:'test'};
-        interactionStatus(status,queueAvatarInteraction(preview)?'Private preview queued.':'The preview queue is full. Try again shortly.');
+        await interactionApi('/api/avatar-interactions/obs-preview','POST',{effect,text});
+        interactionStatus(status,'Preview sent to open Facecast OBS sources.');
       } catch (error) {
         interactionStatus(status,error.message || 'Could not play the preview.');
       } finally { button.disabled=false; }
     }
     function bindAvatarInteractions() {
-      $('interaction-settings').inert=true;
+      $('interaction-retry').addEventListener('click',()=>void loadAvatarInteractionSettings());
       for (const [name,effects] of avatarInteractionGroups) {
         const row=document.createElement('div');
         const heading=document.createElement('strong'), tags=document.createElement('p');
@@ -6860,6 +8360,9 @@
       updateAvatarInteractionPreviewFields();
       $('interaction-demo-effect').addEventListener('change',updateAvatarInteractionPreviewFields);
       $('interaction-demo').addEventListener('click',()=>void previewAvatarInteraction());
+      $('interaction-game').hidden=!companionEventUrl;
+      $('interaction-obs-preview').hidden=!companionEventUrl;
+      $('interaction-obs-preview').addEventListener('click',()=>void previewAvatarInteraction(true));
       $('interaction-remove-accessories').addEventListener('click',removeAvatarInteractionAccessories);
       $('interaction-duck').addEventListener('click',()=>requestAvatarDuck());
       $('capture-duck').addEventListener('click',()=>requestAvatarDuck());
@@ -6963,12 +8466,27 @@
         try { event=JSON.parse(data); } catch { return; }
         if (event?.type==='connected' && event.version===2) {
           companionBackoff=2000;
+          setViewerInteractionsEnabled(event.avatar_interactions_enabled);
+          if (plainObsOutput() && !publishedLoad) void loadPublishedOutput();
           if (companionSettings.events) showCompanionConnection('Connected. The avatar can react as live donations and persona replies play.');
           showViewerConnection('Connected for viewer interactions.');
           return;
         }
+        if (event?.type==='facecast_output_changed') {
+          void loadPublishedOutput();
+          return;
+        }
+        if (event?.type==='avatar_interaction_settings') {
+          setViewerInteractionsEnabled(event.enabled);
+          if (event.enabled===true) showViewerConnection('Connected for viewer interactions.');
+          return;
+        }
         if (document.hidden) return;
-        if (event?.type==='avatar_interaction' && (viewerInteractionsEnabled || interactionOutputOnly)) {
+        if (event?.type==='avatar_interaction_preview') {
+          if (inCapture && event.interaction?.source==='test') queueAvatarInteraction(event.interaction);
+          return;
+        }
+        if (event?.type==='avatar_interaction' && viewerInteractionsEnabled) {
           const item=event.interaction;
           if (['donation','channel_points'].includes(item?.source)) queueAvatarInteraction(item);
           return;
@@ -7089,15 +8607,58 @@
         return stream;
       },
     });
+    const initialPage=new URL(location.href).searchParams;
+    const initialView=initialPage.get('view');
+    const initialTab=initialPage.get('tab');
+    const originalOutput={art:settings.art,background:settings.background,color:settings.color,size:settings.size,mirror:settings.mirror,
+      headX:settings.headX,headY:settings.headY,waterHands:settings.waterHands,outfitTracking:settings.outfitTracking,
+      snow:settings.snow,snowWind:settings.snowWind};
+    const outputLinkError=initialView==='output'?applyOutputLink():'';
     activeDesign=facecastDesign(settings.art);
     syncControls();
     syncAvatarChoice();
     listLayers();
     bindAvatarInteractions();
-    const initialPage=new URL(location.href).searchParams;
-    const initialView=initialPage.get('view');
     if (initialView==='output' || initialView==='interactions') captureView(true,null,initialView==='interactions');
-    else if (initialPage.get('tab')==='interactions') activateTab('interactions');
+    else if (['interactions','output','christmas'].includes(initialTab)) {
+      activateTab(initialTab);
+      if (initialTab==='christmas' && initialPage.get('pack')==='after-dark') $('christmas-after-dark').open=true;
+    }
+    if (!inCapture && !$('tracking').hidden) void refreshCameraSources();
+    if (outputLinkError) {
+      outputStatus(outputLinkError);
+      announce(outputLinkError);
+    }
+    if (initialView==='output') window.addEventListener('hashchange',()=>{
+      if (outputLinkActive) Object.assign(settings,originalOutput);
+      if (usingPublishedLayers) {
+        for (const layer of layers.values()) closeBitmap(layer);
+        layers.clear();
+        usingPublishedLayers=false;
+        layersRestored=false;
+        ++layerRevision;
+      }
+      loadedOutputRevision=null;
+      publishedKey=null;
+      linkedDesign=null;
+      outputLinkActive=false;
+      const error=applyOutputLink();
+      activeDesign=facecastDesign(settings.art);
+      syncControls();
+      syncAvatarChoice();
+      listLayers();
+      if (error) outputStatus(error);
+      if (error && !current) announce(error);
+      if (settings.art==='custom') void restoreLayers();
+      if (plainObsOutput()) void loadPublishedOutput();
+      draw();
+      scheduleAnimation();
+    });
+    if (plainObsOutput()) void loadPublishedOutput();
+    if (isMotionOutput()) {
+      connectMotionLink('output');
+      window.addEventListener('pageshow',event=>{if (event.persisted) connectMotionLink('output');});
+    }
     void loadAvatarInteractionSettings();
     refreshFacecastEvents();
     draw();

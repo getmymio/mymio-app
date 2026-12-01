@@ -34,6 +34,7 @@ from .discovery import refresh_catalog
 from .engine import EngineUnavailable, SpeechEngine, engine_available, runtime_capabilities
 from .runtime_io import configure_unicode_output
 from .integrations import IntegrationManager, router as integrations_router
+from .donation_webhook_service import DonationWebhookService, router as donation_webhooks_router
 from .stream_intelligence import router as stream_intelligence_router
 from .obs import router as obs_router
 from .launchpad_obs import LaunchpadOBSConnection
@@ -73,6 +74,7 @@ from .storage import Store, new_id, safe_id
 from .observability import Observer, current_operation_id, get_observer, observe, observer_scope, operation, router as observability_router
 from .observability_integration import ProjectLogHandler, WorkspaceActivity, router as diagnostics_router
 
+APP_VERSION = "0.2.0"
 MAX_UPLOAD = 25 * 1024 * 1024
 DEFAULT_ORIGINS = {"http://localhost:3001", "http://127.0.0.1:3001", "http://localhost:3002", "http://127.0.0.1:3002", "http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8765", "http://127.0.0.1:8765", "http://mymio.localhost", "tauri://localhost"}
 
@@ -191,7 +193,9 @@ class Events:
         if self.store is not None and kind in labels:
             observe(self.store, category='stream', event=kind, message=labels[kind])
         # Slow consumers cannot block or grow the server's memory indefinitely.
-        for queue in list(self.queues):
+        version_two_only = kind in ('avatar_interaction_settings', 'avatar_interaction_preview', 'facecast_output_changed', 'facecast_game_changed')
+        subscribers = self.atomic_queues if version_two_only else self.queues
+        for queue in list(subscribers):
             if queue not in self.atomic_queues or kind not in ('donation', 'donation_audio', 'donation_error'):
                 self.offer(queue, event)
 
@@ -244,6 +248,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         application.state.voice_packages = VoicePackageManager(application.state.store, application)
         application.state.audio_review = AudioReviewManager(application.state.store, application)
         application.state.live_queue = LiveQueue(application.state.store, application.state.events, speech)
+        application.state.facecast_game = FacecastGame(application.state.store.root / 'facecast' / 'game.sqlite3')
+        application.state.live_queue.facecast_game = application.state.facecast_game
         application.state.obs = LaunchpadOBSConnection(application.state.store, application.state.events, application.state.live_queue.wake)
         from .studio_obs import StudioOBSRecordings
         application.state.obs.studio_recordings = StudioOBSRecordings(application.state)
@@ -258,6 +264,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             }, **context)
 
         application.state.integrations = IntegrationManager(application.state.store, publish_donation, recover=recover_provider_tip)
+        application.state.donation_webhooks = DonationWebhookService(application.state.integrations)
         application.state.activity = WorkspaceActivity(application.state.store, get_observer(application.state.store), application.state.integrations)
         application.state.store._activity = application.state.activity
         application.state.activity.start()
@@ -306,7 +313,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                         message='A background component could not close normally.',
                         details={'module': name, 'error_type': type(error).__name__})
 
-        for name in ('launchpad_connection', 'stream_automation', 'launchpad', 'chat_overlay', 'chatbot_tools', 'chatbot_live', 'integrations', 'chat_triggers', 'obs', 'live_queue', 'voice_import', 'voice_packages', 'audio_review'):
+        for name in ('launchpad_connection', 'stream_automation', 'launchpad', 'chat_overlay', 'chatbot_tools', 'chatbot_live', 'donation_webhooks', 'integrations', 'chat_triggers', 'obs', 'live_queue', 'voice_import', 'voice_packages', 'audio_review'):
             component = getattr(application.state, name, None)
             if component is not None:
                 await release(name, component.close)
@@ -331,7 +338,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         if hasattr(application.state, 'activity'):
             await release('activity_monitor', application.state.activity.close)
 
-    application = FastAPI(title="Mymio Heart", version="0.1.0", lifespan=lifespan)
+    application = FastAPI(title="Mymio Heart", version=APP_VERSION, lifespan=lifespan)
     # WebSocket routes do not pass through the HTTP Origin middleware.
     application.state.allowed_origins = frozenset(origins)
     application.add_middleware(CatalogCompressionMiddleware)
@@ -484,7 +491,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         elif reason := application.state.engine.pytorch_fallback(capabilities['device']):
             capabilities = {**capabilities, 'device': 'cpu', 'message': 'Speech is temporarily using CPU. '+reason}
         return {"status": "ok", **capabilities, "speech_backend_requested": backend,
-                "version": "0.1.0", "ffmpeg_available": shutil.which("ffmpeg") is not None}
+                "version": APP_VERSION, "ffmpeg_available": shutil.which("ffmpeg") is not None}
 
     @application.get("/api/checkpoints")
     async def checkpoints():
@@ -1396,6 +1403,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                                        "queue_paused": application.state.live_queue.settings.paused,
                                        "queue_muted": application.state.live_queue.muted,
                                        "scene_paused": scene["paused"],
+                                       **({'avatar_interactions_enabled': avatar_interaction_settings(store()).enabled} if atomic else {}),
                                        **({'active_delivery': active} if active else {})}
             await websocket.send_json(art(greeting) if art else greeting)
             if application.state.obs.settings.enabled:
@@ -1517,6 +1525,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     application.include_router(observability_router)
     application.include_router(diagnostics_router)
     application.include_router(integrations_router)
+    application.include_router(donation_webhooks_router)
     application.include_router(stream_intelligence_router)
     application.include_router(obs_router)
     application.include_router(playback_router)
@@ -1585,9 +1594,17 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     from .stream_widget_tools import router as countdown_router
     from .viewer_loyalty import router as viewer_loyalty_router
     from .avatar_interactions import router as avatar_interactions_router
+    from .avatar_interactions import settings as avatar_interaction_settings
+    from .facecast_output import router as facecast_output_router
+    from .facecast_tracking import FacecastTrackingRelay, router as facecast_tracking_router
+    from .facecast_game import FacecastGame, router as facecast_game_router
     for stream_chat_router in (kick_chat_router, youtube_chat_router, chatbot_live_router, chatbot_tools_router, chat_overlay_router,
                                stream_automation_router, stream_counters_router, countdown_router, viewer_loyalty_router, avatar_interactions_router):
         application.include_router(stream_chat_router)
+    application.include_router(facecast_output_router)
+    application.state.facecast_tracking = FacecastTrackingRelay()
+    application.include_router(facecast_tracking_router)
+    application.include_router(facecast_game_router)
     from .applications import mount_applications
     mount_applications(application)
     return application

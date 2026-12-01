@@ -3,6 +3,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowRight,Check,RefreshCw} from 'lucide-react';
 import {api} from '@/lib/api';
+import {readDonationWebhooks,readyDonationWebhooks} from '@/lib/donation-webhook-status';
 import {useStreamer} from '@/lib/streamer-context';
 import {useHeart} from './workspace';
 import type {ProviderConnection} from './connections';
@@ -15,7 +16,16 @@ export function StreamerSetupGuide({tab,onNavigate,beforeNavigate}:{tab:Streamer
   const refresh=useCallback(async()=>{
     if(!health||request.current)return;const controller=new AbortController();request.current=controller;let expired=false;
     const timer=setTimeout(()=>{expired=true;controller.abort();},8000);
-    try{const result=await api<ProviderConnection[]>('/api/integrations',{signal:controller.signal});if(mounted.current&&!controller.signal.aborted){setProviders(result.filter(item=>item.status==='connected'&&(!item.dispatch_status||item.dispatch_status==='ready')).length);setError('');}}
+    try{
+      const [sockets,webhooks]=await Promise.all([
+        api<ProviderConnection[]>('/api/integrations',{signal:controller.signal}),
+        readDonationWebhooks(controller.signal).catch(()=>null)
+      ]);
+      if(mounted.current&&!controller.signal.aborted){
+        setProviders(sockets.filter(item=>item.status==='connected'&&(!item.dispatch_status||item.dispatch_status==='ready')).length+readyDonationWebhooks(webhooks));
+        setError('');
+      }
+    }
     catch{if(mounted.current&&(!controller.signal.aborted||expired)){setProviders(null);setError('Provider status is unconfirmed. Check Connections.');}}
     finally{clearTimeout(timer);if(request.current===controller)request.current=null;}
   },[health]);
@@ -29,7 +39,7 @@ export function StreamerSetupGuide({tab,onNavigate,beforeNavigate}:{tab:Streamer
     {name:'Check message rules',tab:'moderation' as const,ready:setup.filtersReviewed,help:'Check which words are allowed before a message can appear on stream.'},
     {name:'Add source in OBS',tab:'overlay' as const,ready:setup.obsAdded,help:'Copy your overlay URL into OBS so your scene can show alerts.'},
     {name:'Check a test alert',tab:'dashboard' as const,ready:setup.testChecked,help:'Send a dashboard test while OBS is off air. Check the picture and sound.'},
-    {name:'Connect donations',tab:'connections' as const,ready:providers!==null&&providers>0,help:'Connect StreamElements or Streamlabs when you are ready to receive real donations.'},
+    {name:'Connect donations',tab:'connections' as const,ready:providers!==null&&providers>0,help:'Connect the donation service you use when you are ready to receive real tips.'},
   ];
   const next=steps.find(step=>!step.ready),complete=steps.filter(step=>step.ready).length;
   const checkingProvider=next?.tab==='connections'&&providers===null;

@@ -26,6 +26,7 @@ $script:MymioRoot = $PSScriptRoot
 $script:MymioScript = $PSCommandPath
 $script:MymioPowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $script:MymioLogs = Join-Path $MymioRoot '.runtime\logs'
+. (Join-Path $MymioRoot 'bootstrap\launcher-processes.ps1')
 
 function New-MymioIcon {
     $path = Join-Path $MymioRoot '.runtime\mymio.ico'
@@ -129,7 +130,7 @@ function Start-MymioBootstrap {
 
 function New-MymioLaunchState {
     param([switch]$Repair)
-    return @{ Ready = $false; EverReady = $false; Started = $false; StartRequested = $false; Bootstrap = $null; AutoOpened = $false; Failure = $null; RepairRequested = [bool]$Repair; StartedAt = [DateTime]::UtcNow }
+    return @{ Ready = $false; EverReady = $false; Started = $false; StartRequested = $false; Bootstrap = $null; AutoOpened = $false; Failure = $null; StopMessage = $null; RepairRequested = [bool]$Repair; StartedAt = [DateTime]::UtcNow }
 }
 
 function Get-MymioConnectionAction {
@@ -159,6 +160,7 @@ function Request-MymioStart {
     $State.StartRequested = $true
     $State.StartedAt = [DateTime]::UtcNow
     $State.Failure = $null
+    $State.StopMessage = $null
     return $true
 }
 
@@ -235,6 +237,43 @@ $restart = Add-MymioButton '&Start Mymio' {
     } catch { $status.Text = $_.Exception.Message; $MymioState.StartRequested = $false }
 }
 $restart.Enabled = $false
+$stopAll = Add-MymioButton 'Stop all Mymio instances' {
+    $answer = [Windows.Forms.MessageBox]::Show($form, "Stop all Mymio instances in this Windows session? Active jobs and live Mymio alerts will be interrupted.`r`n`r`nThis launcher will stay open so you can start Mymio again.", 'Stop all Mymio instances', 'YesNo', 'Warning', 'Button2')
+    if ($answer -ne [Windows.Forms.DialogResult]::Yes) { return }
+    $timer.Stop()
+    $script:MymioHealthTask = $null
+    $script:MymioNextCheck = [DateTime]::MinValue
+    $stopAll.Enabled = $false; $restart.Enabled = $false; $repair.Enabled = $false
+    $voices.Enabled = $false; $live.Enabled = $false; $studio.Enabled = $false
+    $MymioState.EverReady = $true
+    $MymioState.Started = $false
+    $MymioState.StartRequested = $false
+    $MymioState.RepairRequested = $false
+    $status.Text = 'Stopping Mymio instances...'
+    $status.Update()
+    try {
+        $result = Stop-MymioInstances
+        if ($result.Remaining.Count) {
+            $MymioState.StopMessage = "Stopped $($result.Stopped) Mymio processes. $($result.Remaining.Count) are still running."
+            $details = ($result.Remaining | ForEach-Object { "$($_.Kind) ($($_.Name), PID $($_.ProcessId))" }) -join "`r`n"
+            $reason = $result.Errors -join "`r`n"
+            [Windows.Forms.MessageBox]::Show($form, "$($MymioState.StopMessage)`r`n`r`n$details`r`n$reason", 'Mymio instances still running', 'OK', 'Warning') | Out-Null
+        } else {
+            $MymioState.Ready = $false
+            $MymioState.Bootstrap = $null
+            $summary = if ($result.Stopped -eq 0) { 'No running Mymio instances found.' } else { "Stopped $($result.Stopped) Mymio processes." }
+            $MymioState.StopMessage = $summary + ' Choose Start Mymio when you are ready.'
+        }
+    } catch {
+        $MymioState.StopMessage = 'Could not finish stopping Mymio. ' + $_.Exception.Message
+    } finally {
+        $status.Text = $MymioState.StopMessage
+        $progress.Style = 'Blocks'; $progress.Value = 0
+        $stopAll.Enabled = $true; $repair.Enabled = $true
+        $restart.Enabled = -not $MymioState.Ready
+        $timer.Start()
+    }
+}
 $repair = Add-MymioButton 'Setup / &repair' {
     try {
         if ($MymioState.Ready) {
@@ -263,7 +302,7 @@ $logs = Add-MymioButton 'Open l&ogs' {
 }
 $close = Add-MymioButton '&Close launcher' { $form.Close() }
 $footer = New-Object Windows.Forms.Label
-$footer.Text = "Close this window to keep Mymio running in the system tray. Use Quit Mymio in its tray menu to stop it.`r`n`r`nLaunch source: Start Mymio.ps1. Setup source: bootstrap\windows.ps1."
+$footer.Text = "Close this window to keep Mymio running in the system tray.`r`n`r`nLaunch source: Start Mymio.ps1. Setup source: bootstrap\windows.ps1."
 $footer.AutoSize = $true; $footer.MaximumSize = New-Object Drawing.Size(590, 0)
 $footer.Margin = New-Object Windows.Forms.Padding(0, 10, 0, 0)
 $layout.Controls.Add($footer, 0, 5)
@@ -319,7 +358,7 @@ $timer.Add_Tick({
                 $MymioState.StartRequested = $false; $restart.Enabled = $true
                 $status.Text = $MymioState.Failure; $progress.Style = 'Blocks'; $progress.Value = 0
             } elseif ($action -eq 'Stopped') {
-                $status.Text = 'Mymio is stopped. Choose Start Mymio to reconnect, or Setup / repair to change the installation.'
+                $status.Text = if ($MymioState.StopMessage) { $MymioState.StopMessage } else { 'Mymio is stopped. Choose Start Mymio to reconnect, or Setup / repair to change the installation.' }
                 $progress.Style = 'Blocks'; $progress.Value = 0
             }
             if (-not $healthy -and $MymioState.StartRequested -and (Test-Path -LiteralPath (Join-Path $MymioRoot '.runtime\installed.json')) -and ([DateTime]::UtcNow - $MymioState.StartedAt).TotalSeconds -gt 75) {
