@@ -31,7 +31,7 @@ const tabs = [
   { id: 'dashboard', name: 'Dashboard', group:'operate', icon: LayoutDashboard, summary: 'Follow donations and goals, check readiness and test a live alert.' },
   {id:'queue',name:'Review queue',group:'operate',icon:ListChecks,summary:'Review held alerts and control speech generation and playback.'},
   {id:'tools',name:'Stream tools',group:'operate',icon:Wrench,summary:'Set up automations, counters, and widgets for your stream.'},
-  {id:'facecast',name:'Facecast',group:'operate',icon:Camera,summary:'Open your avatar camera, set up viewer interactions, and connect Facecast to OBS.'},
+  {id:'facecast',name:'Facecast',group:'operate',icon:Camera,summary:'Use a tracked avatar or add viewer effects over your camera in OBS.'},
   { id: 'connections', name: 'Connections', group:'setup', icon: Link2, summary: 'Connect your donation providers and OBS.' },
   { id: 'voices', name: 'Voice Rules', group:'setup', icon: Mic2, summary: 'Choose a saved voice for alerts and optionally map different voices to donation rules.' },
   {id:'chat',name:'Chat persona',group:'setup',icon:MessageSquare,summary:'Shape your persona and choose how it reads, comments on or answers donations.'},

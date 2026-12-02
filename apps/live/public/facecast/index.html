@@ -9,7 +9,7 @@
     :root {
       color-scheme: dark;
       font: 15px/1.5 "Geist", "Segoe UI", sans-serif;
-      --bg: #121519; --surface: #1a1e24; --raised: #222830; --line: #353d48;
+      --bg: #121519; --surface: #1a1e24; --raised: #222830; --line: #353d48; --frame: #11181f;
       --text: #f3f0ec; --muted: #abb7c5; --accent: #ffad98; --green: #9cdfbd;
     }
     *, *::before, *::after { box-sizing: border-box }
@@ -21,23 +21,40 @@
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
     [hidden] { display: none !important }
     .top { border-bottom: 1px solid var(--line) }
-    .top-inner { display: flex; align-items: center; justify-content: space-between; max-width: 1420px; margin: auto; padding: 15px 32px; gap: 12px }
+    .top-inner { display: flex; align-items: center; justify-content: space-between; max-width: 1520px; margin: auto; padding: 13px 32px; gap: 12px }
     .brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 720; letter-spacing: -.045em }
     .brand b { color: var(--accent) }
     .brand svg { color: var(--accent) }
-    .top small { color: var(--muted) }
-    main { max-width: 1420px; margin: auto; padding: 28px 32px 42px }
-    .intro { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 20px }
-    h1 { font-size: clamp(36px, 4vw, 57px); font-weight: 660; letter-spacing: -.06em; line-height: 1.05 }
-    .intro p { margin-top: 8px; color: var(--muted) }
-    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(325px, 385px); align-items: start; gap: 18px }
-    .panel, .preview { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface) }
-    .bar { display: flex; justify-content: space-between; align-items: center; min-height: 50px; padding: 9px 16px; gap: 8px }
-    .bar h2 { font-size: 14px; font-weight: 650 }
+    .top .back-link { color: var(--muted); font-size: 13px; text-decoration: none; padding: 4px 0 }
+    .top .back-link:hover { color: var(--text); text-decoration: underline }
+    main { max-width: 1520px; margin: auto; padding: 24px 32px 42px }
+    .intro { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(0, 2.3fr); align-items: center; gap: 24px; margin-bottom: 20px }
+    h1 { font-size: clamp(34px, 3.75vw, 49px); font-weight: 680; letter-spacing: -.06em; line-height: 1.05 }
+    .workspace-choice-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px }
+    .workspace-choice {
+      min-width: 0; min-height: 68px; display: grid; grid-template-columns: auto minmax(0,1fr) 10px; align-items: center; gap: 11px;
+      padding: 10px 12px; text-align: left; color: var(--text); background: #191e25; border: 1px solid var(--line); border-radius: 10px;
+    }
+    .workspace-choice:hover { background: #212730; border-color: #657180 }
+    .workspace-choice[aria-pressed="true"] { background: #28232a; border-color: var(--accent) }
+    .workspace-choice strong, .workspace-choice small { display: block }
+    .workspace-choice strong { font-size: 15px; line-height: 1.25 }
+    .workspace-choice small { margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.35 }
+    .workspace-choice svg { width: 22px; height: 22px; color: var(--muted) }
+    .workspace-choice[aria-pressed="true"] svg { color: var(--accent) }
+    .workspace-choice::after { content: ""; width: 8px; height: 8px; border: 1px solid #7d8795; border-radius: 50% }
+    .workspace-choice[aria-pressed="true"]::after { border-color: var(--accent); background: var(--accent) }
+    body[data-facecast-workspace="avatar"] [data-effects-only],
+    body[data-facecast-workspace="effects"] [data-avatar-only] { display: none !important }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, .59fr); align-items: start; gap: 16px }
+    .panel, .preview { overflow: hidden; min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface) }
+    .bar { display: flex; justify-content: space-between; align-items: center; min-height: 47px; padding: 8px 14px; gap: 8px }
+    .bar h2 { font-size: 14px; font-weight: 670 }
     .meta { font: 12px/1.25 ui-monospace, Consolas, monospace; color: var(--muted) }
     .stage { aspect-ratio: 16/9; position: relative; overflow: hidden; display: grid; place-items: center;
-      background-color: #172027; background-image: conic-gradient(#202b33 25%, transparent 0 50%, #202b33 0 75%, transparent 0); background-size: 28px 28px }
+      background-color: var(--frame); background-image: conic-gradient(#1a232c 25%, transparent 0 50%, #1a232c 0 75%, transparent 0); background-size: 24px 24px }
     canvas { width: 100%; height: 100%; object-fit: contain; display: block }
+    #facecast-canvas { position: relative }
     #facecast-canvas[data-pet-dragging] { cursor: grabbing }
     #facecast-interaction-preview { position: absolute; inset: 0; pointer-events: none }
     .stage[data-interaction-preview] #facecast-canvas { opacity: 0 }
@@ -46,22 +63,38 @@
     .head-pivot-marker { position: absolute; width: 17px; height: 17px; border: 1.5px solid #fff;
       border-radius: 50%; box-shadow: 0 0 0 2px #101317; translate: -50% -50%; pointer-events: none }
     .head-pivot-marker::after { position: absolute; inset: 5px; content: ''; background: #fff; border-radius: 50% }
-    .preview-foot { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; gap: 12px }
-    .state { display: flex; align-items: center; gap: 8px; font-weight: 600 }
+    .effect-framing { position: absolute; inset: 0; pointer-events: none }
+    .effect-framing::before, .effect-framing::after {
+      content: ""; position: absolute; left: 50%; top: 36.4%; translate: -50% -50%; background: #a9b7c3a3;
+    }
+    .effect-framing::before { width: 22px; height: 1px }
+    .effect-framing::after { width: 1px; height: 22px }
+    .preview-foot { display: flex; justify-content: space-between; align-items: center; padding: 11px 14px; gap: 12px }
+    .preview-hint { border-top: 1px solid var(--line); padding: 9px 14px; color: var(--muted); font-size: 13px }
+    .preview-hint:empty { display: none }
+    .state { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600 }
     .state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #758393; flex: none }
     .state[data-active="true"]::before { background: var(--green) }
-    .tablist { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 0 11px; border-bottom: 1px solid var(--line) }
-    .tablist button { min-height: 38px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-weight: 620 }
-    .tablist button[aria-selected="true"] { color: var(--accent); border-color: var(--accent) }
-    .tablist button:hover { color: var(--text) }
-    .tablist #tab-interactions, .tablist #tab-christmas { font-size: 13px }
+    .tablist { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; padding: 8px; background: #151a20; border-bottom: 1px solid var(--line) }
+    body[data-facecast-workspace="effects"] .tablist { grid-template-columns: repeat(4,minmax(0,1fr)) }
+    .tablist button { min-height: 36px; padding: 4px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 620 }
+    .tablist button:focus-visible { outline-offset: -3px }
+    .tablist button[aria-selected="true"] { color: var(--accent); background: var(--raised); border-color: #46404b }
+    .tablist button:hover { color: var(--text); background: #1e242c }
     .christmas-section + .christmas-section { border-top: 1px solid var(--line); padding-top: 14px }
     .christmas-section h2 { font-size: 15px }
-    .tools { padding: 16px; display: grid; gap: 14px }
+    .tools { padding: 16px; display: grid; gap: 15px }
+    .tool-heading { display: grid; gap: 4px }
+    .tool-heading h2 { font-size: 17px; line-height: 1.25; font-weight: 650 }
+    .workspace-tip { padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; background: #20262f }
+    .output-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px }
+    .output-steps li::marker { color: var(--accent); font-weight: 700 }
+    .effect-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+    .effect-actions .mini { font-size: 12px }
     .field { display: grid; gap: 6px; min-width: 0 }
     .split { display: flex; align-items: center; justify-content: space-between; gap: 8px }
     .field > span, .check { font-weight: 570 }
-    select, input[type="text"] { width: 100%; min-height: 41px; color: var(--text); background: #13181e; border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; min-width: 0 }
+    select, input[type="text"], input[type="number"] { width: 100%; min-height: 41px; color: var(--text); background: #13181e; border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; min-width: 0 }
     input[type="range"] { width: 100%; margin: 5px 0 3px; accent-color: var(--accent) }
     input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--accent) }
     input[type="color"] { width: 100%; height: 38px; border: 1px solid var(--line); border-radius: 7px; background: var(--raised); padding: 3px }
@@ -140,7 +173,8 @@
     .avatar-pet-controls .check { flex: 1 1 160px }
     .capture-dock { display: none }
     body.is-output { overflow: hidden; background: transparent }
-    .is-output .top, .is-output .intro, .is-output .panel, .is-output .bar, .is-output .preview-foot { display: none }
+    .is-output .top, .is-output .intro, .is-output .panel, .is-output .bar, .is-output .preview-foot,
+    .is-output .preview-hint, .is-output .effect-framing { display: none }
     .is-output main { margin: 0; padding: 0; max-width: none }
     .is-output .workspace { display: block }
     .is-output .preview { background: transparent; border: 0; border-radius: 0 }
@@ -150,11 +184,12 @@
     .capture-dock .button { box-shadow: 0 2px 10px #0006 }
     .capture-dock .status { align-self: center; background: var(--bg); border-radius: 7px; padding: 8px 10px }
     @media(min-width: 901px) and (min-height: 700px) {
-      body:not(.is-output) .workspace:has(#christmas:not([hidden])) .preview { position: sticky; top: 16px }
+      body:not(.is-output) .workspace .preview { position: sticky; top: 16px }
     }
     @media(max-width: 900px) {
       main, .top-inner { padding-inline: 18px }
-      .workspace { grid-template-columns: 1fr }
+      .intro, .workspace { grid-template-columns: 1fr }
+      .intro { gap: 12px }
     }
     @media(max-width: 680px) {
       .creator-grid { grid-template-columns: 1fr }
@@ -162,35 +197,48 @@
     }
   </style>
 </head>
-<body>
+<body data-facecast-workspace="avatar">
   <header class="top"><div class="top-inner">
     <div class="brand"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/></svg><span>mymio<b>.</b></span></div>
-    <small>Streamer tools</small>
+    <a class="back-link" href="/live/streamer/?tab=facecast">← Back to Streamer</a>
   </div></header>
   <main>
     <div class="intro">
-      <div><h1>Facecast</h1><p>Put a live avatar in place of your camera feed.</p></div>
+      <h1>Facecast</h1>
+      <div class="workspace-choice-list" role="group" aria-label="Facecast workspace">
+        <button class="workspace-choice" id="workspace-avatar" type="button" aria-label="Avatar studio" aria-describedby="workspace-avatar-description" aria-pressed="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 10h.01M16 10h.01M8 15c2 2.2 6 2.2 8 0"/></svg>
+          <span><strong>Avatar studio</strong><small id="workspace-avatar-description">Build a character and send it to OBS.</small></span>
+        </button>
+        <button class="workspace-choice" id="workspace-effects" type="button" aria-label="Camera effects" aria-describedby="workspace-effects-description" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3M7 12h4m-2-2v4"/></svg>
+          <span><strong>Camera effects</strong><small id="workspace-effects-description">Play viewer effects over your camera in OBS.</small></span>
+        </button>
+      </div>
     </div>
     <div class="workspace">
-      <section class="preview" aria-label="Avatar preview">
-        <div class="bar"><h2>Avatar preview</h2><span class="meta" id="preview-spec">1280 × 720 · 30 FPS target</span></div>
-        <div class="stage" id="stage"><canvas id="facecast-canvas" width="1280" height="720" aria-label="Facecast avatar video"></canvas><canvas id="facecast-interaction-preview" width="1280" height="720" aria-hidden="true" hidden></canvas><span class="head-pivot-marker" id="head-pivot-marker" aria-hidden="true" hidden></span></div>
+      <section class="preview" id="preview-region" aria-labelledby="preview-title" aria-describedby="preview-hint">
+        <div class="bar"><h2 id="preview-title">Avatar preview</h2><span class="meta" id="preview-spec">1280 × 720 · 30 FPS target</span></div>
+        <div class="stage" id="stage"><span class="effect-framing" data-effects-only aria-hidden="true"></span><canvas id="facecast-canvas" width="1280" height="720" aria-label="Facecast avatar video"></canvas><canvas id="facecast-interaction-preview" width="1280" height="720" aria-hidden="true" hidden></canvas><span class="head-pivot-marker" id="head-pivot-marker" aria-hidden="true" hidden></span></div>
         <div class="preview-foot">
           <span class="state" id="state" data-active="false">Preview only</span>
-          <div class="actions"><button class="button mini primary" type="button" id="interaction-catch" hidden>Catch ball</button><button class="button mini" type="button" id="interaction-outfit-action" hidden>Outfit action</button><button class="button mini" type="button" id="capture">Open capture view</button></div>
+          <div class="actions"><button class="button mini primary" type="button" id="interaction-catch" hidden>Catch ball</button><button class="button mini" type="button" id="interaction-outfit-action" data-avatar-only hidden>Outfit action</button><button class="button mini" type="button" id="capture">Open capture view</button></div>
         </div>
+        <p class="preview-hint" id="preview-hint"></p>
       </section>
       <section class="panel" aria-label="Facecast controls">
         <div class="tablist" role="tablist" aria-label="Facecast settings">
           <button role="tab" id="tab-tracking" aria-controls="tracking" aria-selected="true" type="button">Tracking</button>
-          <button role="tab" id="tab-avatar" aria-controls="avatar" aria-selected="false" tabindex="-1" type="button">Avatar</button>
-          <button role="tab" id="tab-companion" aria-controls="companion" aria-selected="false" tabindex="-1" type="button">Companion</button>
+          <button role="tab" id="tab-avatar" aria-controls="avatar" aria-selected="false" tabindex="-1" type="button" data-avatar-only>Avatar</button>
+          <button role="tab" id="tab-companion" aria-controls="companion" aria-selected="false" tabindex="-1" type="button" data-avatar-only>Companion</button>
           <button role="tab" id="tab-interactions" aria-controls="interactions" aria-selected="false" tabindex="-1" type="button">Interactions</button>
           <button role="tab" id="tab-christmas" aria-controls="christmas" aria-selected="false" tabindex="-1" type="button" aria-label="Christmas pack">Christmas</button>
-          <button role="tab" id="tab-output" aria-controls="output" aria-selected="false" tabindex="-1" type="button">Output</button>
+          <button role="tab" id="tab-output" aria-controls="output" aria-selected="false" tabindex="-1" type="button" data-avatar-only>Output</button>
+          <button role="tab" id="tab-effects-output" aria-controls="effects-output" aria-selected="false" tabindex="-1" type="button" data-effects-only>OBS output</button>
         </div>
         <div class="tools" id="tracking" role="tabpanel" aria-labelledby="tab-tracking">
-          <label class="field"><span>Tracking input</span><select id="mode"><option value="face">Face tracking</option><option value="mic">Microphone only</option></select></label>
+          <div class="tool-heading" data-effects-only><h2>Tracking for gestures</h2><p class="tip">You can preview effects immediately. Start camera tracking to duck or use hand gestures on stream.</p></div>
+          <label class="field" data-avatar-only><span>Tracking input</span><select id="mode"><option value="face">Face tracking</option><option value="mic">Microphone only</option></select></label>
           <div class="tuning" id="camera-source-settings">
             <label class="field"><span>Camera source</span><select id="camera-source"><option value="">Default camera</option></select></label>
             <div class="actions"><button type="button" class="button mini" id="refresh-cameras">Refresh cameras</button></div>
@@ -204,7 +252,7 @@
               <p class="tip">Send the physical webcam source only. Program, Preview, or a scene containing Facecast can create a video loop.</p>
             </div></details>
           </div>
-          <label class="check" id="extra-mic"><input type="checkbox" id="useMic"> Use the microphone for mouth movement</label>
+          <label class="check" id="extra-mic" data-avatar-only><input type="checkbox" id="useMic"> Use the microphone for mouth movement</label>
           <div class="actions"><button class="button primary" type="button" id="start">Start camera</button><button class="button" type="button" id="stop" disabled>Stop</button></div>
           <p id="status" class="status" role="status">Camera tracking follows head turns, blinks and facial expressions.</p>
           <p class="tip" id="motion-link-status" role="status" hidden></p>
@@ -212,39 +260,40 @@
             <video id="camera" autoplay muted playsinline aria-label="Camera preview" hidden></video>
             <p id="camera-framing-tip" class="tip">Start your camera to check your framing.</p>
           </div></details>
-          <label class="field" id="meter-group" hidden><span>Microphone level</span><meter class="meter" id="meter" min="0" max="25" value="0" aria-label="Microphone level"></meter></label>
-          <details><summary>Tracking sensitivity</summary><div class="tuning">
+          <label class="field" id="meter-group" data-avatar-only hidden><span>Microphone level</span><meter class="meter" id="meter" min="0" max="25" value="0" aria-label="Microphone level"></meter></label>
+          <details data-avatar-only><summary>Tracking sensitivity</summary><div class="tuning">
             <label class="field" id="mic-tuning"><span class="split">Mic threshold <output id="threshold-value" for="threshold"></output></span><input id="threshold" type="range" min="1" max="20" step="1"></label>
             <label class="field" id="face-blink"><span class="split">Blink sensitivity <output id="blink-value" for="blink"></output></span><input id="blink" type="range" min="20" max="85" step="1"></label>
             <label class="field" id="face-smoothing"><span class="split">Head smoothing <output id="smooth-value" for="smooth"></output></span><input id="smooth" type="range" min="40" max="350" step="10"></label>
             <label class="field"><span class="split">Idle blink interval <output id="idle-value" for="idle"></output></span><input id="idle" type="range" min="0" max="14" step="1"></label>
           </div></details>
-          <details id="face-controls"><summary>Head, face and hands</summary><div class="tuning">
-            <label class="check"><input id="headMotion" type="checkbox"> Follow head turns and tilt</label>
-            <label class="check"><input id="expressions" type="checkbox"> Track eyebrows, smiles and lip shapes</label>
+          <details id="face-controls"><summary><span data-avatar-only>Head, face and hands</span><span data-effects-only>Ducking and hand gestures</span></summary><div class="tuning">
+            <label class="check" data-avatar-only><input id="headMotion" type="checkbox"> Follow head turns and tilt</label>
+            <label class="check" data-avatar-only><input id="expressions" type="checkbox"> Track eyebrows, smiles and lip shapes</label>
             <div class="actions"><button id="center-head" class="button mini" type="button">Center head pose</button><button id="reset-head" class="button mini" type="button" hidden>Reset center</button></div>
             <p id="center-status" class="tip" role="status" hidden></p>
             <label class="check"><input id="trackHands" type="checkbox"> Track hands</label>
             <p id="hand-status" class="tip" role="status">Hands use a separate model. A hand stays visible briefly after moving out of view.</p>
-            <label class="check"><input id="trackTongue" type="checkbox"> Estimate tongue movement</label>
-            <p class="tip">Experimental camera estimate. Works best with a well-lit face and a clear view of your mouth.</p>
+            <label class="check" data-avatar-only><input id="trackTongue" type="checkbox"> Estimate tongue movement</label>
+            <p class="tip" data-avatar-only>Experimental camera estimate. Works best with a well-lit face and a clear view of your mouth.</p>
           </div></details>
           <p class="tip">Face tracking downloads a browser model on first use. Camera frames and microphone audio are processed on this device.</p>
         </div>
         <div class="tools" id="avatar" role="tabpanel" aria-labelledby="tab-avatar" hidden>
           <div class="avatar-library">
-            <div class="split"><h2>Built-in avatars</h2><button type="button" class="button mini primary" id="new-avatar">Create avatar</button></div>
-            <label class="field"><span>Show avatars</span><select id="avatar-filter"><option value="all">All styles</option><option value="christmas-after-dark">Christmas After Dark</option><option value="fantasy">Fantasy adventurers</option><option value="people">People</option><option value="personas">Personas</option><option value="animals">Animals</option><option value="imagined">Imagined characters</option><option value="magic">Magical creatures</option></select></label>
-            <div class="avatar-cards" id="sample-avatars" role="group" aria-label="Built-in avatars"></div>
-            <section id="saved-avatar-section" hidden>
-              <h2>My avatars</h2>
-              <div class="avatar-cards" id="saved-avatars" role="group" aria-label="My avatars"></div>
-            </section>
+            <div class="split"><h2>Avatar library</h2><button type="button" class="button mini primary" id="new-avatar">Create avatar</button></div>
             <div class="actions">
               <button type="button" class="button mini" id="edit-avatar">Customize selected</button>
               <button type="button" class="button mini png-choice" id="png-avatar" aria-pressed="false">Use PNG layers</button>
             </div>
             <p class="tip" id="avatar-feedback" role="status" hidden></p>
+            <section id="saved-avatar-section" hidden>
+              <h2>My avatars</h2>
+              <div class="avatar-cards" id="saved-avatars" role="group" aria-label="My avatars"></div>
+            </section>
+            <h2>Built-in avatars</h2>
+            <label class="field"><span>Show avatars</span><select id="avatar-filter"><option value="all">All styles</option><option value="christmas-after-dark">Christmas After Dark</option><option value="fantasy">Fantasy adventurers</option><option value="people">People</option><option value="personas">Personas</option><option value="animals">Animals</option><option value="imagined">Imagined characters</option><option value="magic">Magical creatures</option></select></label>
+            <div class="avatar-cards" id="sample-avatars" role="group" aria-label="Built-in avatars"></div>
           </div>
           <label class="field"><span class="split">Avatar size <output id="size-value" for="size"></output></span><input id="size" type="range" min="45" max="135" step="1"></label>
           <div id="layer-editor" hidden>
@@ -299,16 +348,24 @@
           </div></details>
         </div>
         <div class="tools" id="interactions" role="tabpanel" aria-labelledby="tab-interactions" hidden>
+          <div class="effect-actions" data-effects-only>
+            <button class="button mini" type="button" id="interaction-open-effects-output">Set up effects in OBS</button>
+            <button class="button mini" type="button" id="interaction-open-tracking">Set up gestures</button>
+          </div>
           <section class="interaction-preview-fields" aria-label="Interaction preview">
             <label class="field"><span>Preview effect</span><select id="interaction-demo-effect" aria-label="Preview effect"></select></label>
             <label class="field" id="interaction-demo-note-row" hidden><span>Note for the preview</span><input id="interaction-demo-note" type="text" maxlength="120" placeholder="Great stream!"></label>
-            <div class="actions"><button class="button mini primary" type="button" id="interaction-demo">Play preview</button><button class="button mini" type="button" id="interaction-obs-preview">Preview in OBS</button><button class="button mini" type="button" id="interaction-duck">Duck</button><button class="button mini" type="button" id="interaction-reset-health">Reset health</button></div>
-            <p class="tip">Play preview stays here. Preview in OBS shows the effect on the source, including on air. Duck with your head, or enable Track hands to catch a ball or lift a bottle.</p>
             <p class="tip" id="interaction-effect-hint"></p>
+            <div class="actions"><button class="button mini primary" type="button" id="interaction-demo">Play preview</button><button class="button mini" type="button" id="interaction-obs-preview">Preview in OBS</button></div>
+            <p class="tip">Play preview stays in this window. Preview in OBS can appear on air.</p>
             <p class="tip" id="interaction-preview-status" role="status" hidden></p>
-            <button class="button mini" type="button" id="interaction-remove-accessories" hidden>Remove accessories</button>
+            <div class="actions" role="group" aria-label="Preview controls">
+              <button class="button mini" type="button" id="interaction-duck">Duck</button>
+              <button class="button mini" type="button" id="interaction-reset-health">Reset health</button>
+              <button class="button mini" type="button" id="interaction-remove-accessories" data-avatar-only hidden>Remove accessories</button>
+            </div>
           </section>
-          <details id="interaction-wardrobe"><summary>Wardrobe</summary><div class="tuning">
+          <details id="interaction-wardrobe" data-avatar-only><summary>Wardrobe</summary><div class="tuning">
             <label class="field"><span id="interaction-outfit-label">Choose an outfit</span><select id="interaction-outfit" aria-labelledby="interaction-outfit-label"></select></label>
             <div class="actions"><button class="button mini primary" type="button" id="interaction-wear-outfit">Wear outfit</button><button class="button mini" type="button" id="interaction-remove-outfit" hidden>Take off outfit</button></div>
             <label class="check"><input type="checkbox" id="outfitTracking"> Require movement for outfit actions</label>
@@ -316,7 +373,7 @@
             <p class="tip" id="interaction-outfit-status" role="status" hidden></p>
           </div></details>
           <details><summary>Water controls</summary><div class="tuning">
-            <label class="field"><span>How to hold the bottle</span><select id="waterHands"><option value="automatic">Automatic avatar hand</option><option value="tracked">Require a tracked hand</option></select></label>
+            <label class="field"><span>How to hold the bottle</span><select id="waterHands"><option value="automatic" id="water-automatic">Automatic avatar hand</option><option value="tracked">Require a tracked hand</option></select></label>
             <p class="tip" id="interaction-water-hint">The avatar lifts the bottle. Duck during the pour to test a spill.</p>
           </div></details>
           <details id="interaction-live-options" open><summary>Viewer inputs</summary>
@@ -324,7 +381,7 @@
             <p class="tip" id="interaction-runtime-status" role="status" hidden></p>
             <div class="actions" id="interaction-retry-row" hidden><button type="button" class="button mini" id="interaction-retry">Retry connection</button></div>
             <form id="interaction-settings" class="tuning" novalidate hidden>
-              <p class="tip">Choose donation tags, Twitch channel points, or both. Save your choices here and use the same Facecast output in OBS.</p>
+              <p class="tip">Choose donation tags, Twitch channel points, or both. Viewer inputs are shared across Facecast workspaces.</p>
               <label class="check"><input type="checkbox" id="interaction-live-enabled"> Enable viewer interactions</label>
               <label class="check"><input type="checkbox" id="interaction-use-donations"> Donation tags</label>
               <div class="tuning" id="interaction-donation-options" hidden>
@@ -339,7 +396,7 @@
                 <div class="actions"><button class="button mini" type="button" id="interaction-add-reward">Add reward mapping</button><button class="button mini" type="button" id="interaction-load-rewards">Load Twitch rewards</button></div>
                 <p class="tip" id="interaction-rewards-status" role="status" hidden></p>
               </div></details>
-              <label class="field"><span>Viewer outfit duration (seconds)</span><input type="number" min="10" max="600" step="1" value="60" id="interaction-outfit-seconds"></label>
+              <label class="field" data-avatar-only><span>Viewer outfit duration (seconds)</span><input type="number" min="10" max="600" step="1" value="60" id="interaction-outfit-seconds"></label>
               <label class="field"><span>Seconds between viewer effects</span><input type="number" min="0" max="60" step="1" id="interaction-cooldown"></label>
               <p class="tip">Notes use your Streamer filters and review settings. When neither is configured, notes wait for your approval.</p>
               <div class="actions"><button class="button mini primary" type="submit" id="interaction-save">Save viewer inputs</button></div>
@@ -351,30 +408,30 @@
             <p class="tip">Credit the viewer when a live throw hits. Choose Frags or Level and copy a separate scoreboard source for OBS.</p>
             <p><a href="/live/streamer/?tab=facecast#facecast-scoreboard-tools" target="_blank" rel="noopener">Set up scoreboard</a></p>
           </div></details>
-          <details><summary>Use over your real camera in OBS</summary><div class="tuning">
-            <label class="field"><span>Transparent effects Browser Source URL</span><input id="interaction-obs-url" type="text" readonly spellcheck="false"></label>
-            <div class="actions"><button class="button mini" type="button" id="copy-interaction-url">Copy effects URL</button><a class="button mini" id="open-interaction-output" target="_blank" rel="noopener">Open effects view</a></div>
-            <p class="tip">Place the Browser Source above your camera in OBS. Resize it so the center lines up with you. Leave Facecast tracking on to react to the effects with head and hand movement.</p>
-          </div></details>
+          <div class="actions" data-avatar-only><button class="button mini" type="button" id="open-camera-effects-setup">Use over your real camera in OBS</button></div>
         </div>
         <div class="tools" id="christmas" role="tabpanel" aria-labelledby="tab-christmas" hidden>
           <p class="tip" id="christmas-runtime-status" role="status" hidden></p>
           <section class="tuning christmas-section" aria-labelledby="christmas-snow-title">
             <h2 id="christmas-snow-title">Snowfall</h2>
-            <label class="field"><span>Snow on your avatar</span><select id="snow"><option value="off">Off</option><option value="flurries">Light flurries</option><option value="snowfall">Steady snowfall</option><option value="blizzard">Blizzard</option></select></label>
-            <label class="field"><span>Wind</span><select id="snowWind"><option value="calm">Calm</option><option value="breeze">Breeze</option><option value="gusts">Gusts</option></select></label>
-            <p class="tip">To include snow in your avatar source, choose a snowfall style and select <strong>Use in OBS</strong> on the Output tab.</p>
-            <details>
+            <label class="field" data-avatar-only><span>Snow on your avatar</span><select id="snow"><option value="off">Off</option><option value="flurries">Light flurries</option><option value="snowfall">Steady snowfall</option><option value="blizzard">Blizzard</option></select></label>
+            <label class="field" data-avatar-only><span>Wind</span><select id="snowWind"><option value="calm">Calm</option><option value="breeze">Breeze</option><option value="gusts">Gusts</option></select></label>
+            <label class="field" data-effects-only><span>Snowfall density</span><select id="effectsSnow"><option value="flurries">Light flurries</option><option value="snowfall">Steady snowfall</option><option value="blizzard">Blizzard</option></select></label>
+            <label class="field" data-effects-only><span>Wind</span><select id="effectsSnowWind"><option value="calm">Calm</option><option value="breeze">Breeze</option><option value="gusts">Gusts</option></select></label>
+            <p class="tip" data-avatar-only>To include snow in your avatar source, choose a snowfall style and select <strong>Use in OBS</strong> on the Output tab.</p>
+            <p class="tip" data-effects-only>Choose the density and wind for the separate snow-only source. Use Open snow view to preview the snowfall.</p>
+            <details id="snow-browser-source">
               <summary>Snow over your camera or scene</summary>
               <div class="tuning">
                 <label class="field"><span>Snow-only Browser Source URL</span><input id="snow-obs-url" type="text" readonly spellcheck="false"></label>
                 <div class="actions"><button class="button mini" type="button" id="copy-snow-url">Copy snow URL</button><a class="button mini" id="open-snow-output" target="_blank" rel="noopener">Open snow view</a></div>
-                <p class="tip">Place this transparent Browser Source above your scene and match its dimensions to your OBS canvas. It uses light flurries when avatar snow is off. Copy a new link after changing snowfall or wind.</p>
+                <p class="tip">Place this transparent Browser Source above your scene and match its dimensions to your OBS canvas. Copy a new link after changing snowfall or wind.</p>
+                <p class="tip" data-avatar-only>The separate source uses light flurries when avatar snow is off.</p>
                 <p class="tip" id="snow-copy-status" role="status" hidden></p>
               </div>
             </details>
           </section>
-          <section class="tuning christmas-section" aria-labelledby="christmas-avatar-title">
+          <section class="tuning christmas-section" aria-labelledby="christmas-avatar-title" data-avatar-only>
             <h2 id="christmas-avatar-title">Dress your avatar</h2>
             <div class="actions">
               <button class="button mini" type="button" id="christmas-elf">Elf hat &amp; shelf elf</button>
@@ -397,7 +454,7 @@
           <details class="christmas-section" id="christmas-after-dark">
             <summary>Christmas After Dark</summary>
             <div class="tuning">
-              <section class="tuning" aria-labelledby="afterdark-looks-title">
+              <section class="tuning" aria-labelledby="afterdark-looks-title" data-avatar-only>
                 <h2 id="afterdark-looks-title">After Dark avatars</h2>
                 <div class="actions">
                   <button class="button mini" type="button" id="afterdark-tipsy-santa">Tipsy Santa</button>
@@ -422,25 +479,46 @@
           </details>
           <div class="actions"><button class="button mini" type="button" id="christmas-viewer-setup">Set up viewer inputs</button></div>
         </div>
-        <div class="tools" id="output" role="tabpanel" aria-labelledby="tab-output" hidden>
-          <label class="field"><span>Background</span><select id="background"><option value="transparent">Transparent</option><option value="green">Chroma Key Green</option><option value="solid">Solid color</option></select></label>
-          <label class="field" id="color-row" hidden><span>Solid color</span><input id="color" type="color"></label>
-          <label class="check"><input id="mirrorPreview" type="checkbox"> Mirror preview</label>
-          <label class="check"><input id="mirror" type="checkbox"> Mirror avatar output</label>
-          <label class="field"><span>Frame rate target</span><select id="fps"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></label>
+        <div class="tools" id="output" role="tabpanel" aria-labelledby="tab-output" data-avatar-only hidden>
+          <div class="tool-heading"><h2>Avatar Browser Source</h2></div>
           <div class="actions"><button type="button" class="button primary" id="publish-output">Use in OBS</button></div>
           <p class="tip" id="publish-output-hint">Save this avatar for the existing Facecast URL in OBS.</p>
+          <p id="output-status" class="tip" role="status" hidden></p>
           <div class="tuning" id="obs-avatar-link">
             <label class="field"><span>OBS Browser Source URL</span><input id="obs-url" type="text" readonly spellcheck="false"></label>
             <div class="actions"><button type="button" class="button" id="copy-url">Copy avatar URL</button></div>
             <p class="tip" id="obs-avatar-label"></p>
             <p class="tip">Paste into the Browser Source URL field. Start the camera in Facecast’s <strong>Tracking</strong> tab and keep this browser tab open. OBS follows its motion automatically. Click <strong>Use in OBS</strong> again when you want to change the avatar or appearance.</p>
           </div>
-          <p id="output-status" class="tip" role="status" hidden></p>
+          <details open><summary>Appearance and capture</summary><div class="tuning">
+            <label class="field"><span>Background</span><select id="background"><option value="transparent">Transparent</option><option value="green">Chroma Key Green</option><option value="solid">Solid color</option></select></label>
+            <label class="field" id="color-row" hidden><span>Solid color</span><input id="color" type="color"></label>
+            <label class="check"><input id="mirrorPreview" type="checkbox"> Mirror preview</label>
+            <label class="check"><input id="mirror" type="checkbox"> Mirror avatar output</label>
+            <label class="field"><span>Frame rate target</span><select id="fps"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></label>
+          </div></details>
           <details id="obs-window-capture"><summary>Capture this browser window in OBS</summary><div class="tuning">
             <p class="tip">If the camera works here but cannot start inside OBS, start tracking in this tab, select Chroma Key Green above, and open the capture view. In OBS, add a Window Capture for this window and a Chroma Key effect filter.</p>
             <div class="actions"><button class="button mini" type="button" id="window-capture">Open capture view for OBS</button></div>
           </div></details>
+        </div>
+        <div class="tools" id="effects-output" role="tabpanel" aria-labelledby="tab-effects-output" data-effects-only hidden>
+          <div class="tool-heading"><h2>Transparent effects source</h2><p class="tip">Layer viewer effects over your camera in OBS.</p></div>
+          <label class="field"><span>Transparent effects Browser Source URL</span><input id="interaction-obs-url" type="text" readonly spellcheck="false"></label>
+          <div class="actions">
+            <button class="button mini primary" type="button" id="copy-interaction-url">Copy effects URL</button>
+            <a class="button mini" id="open-interaction-output" target="_blank" rel="noopener">Open effects view</a>
+          </div>
+          <p class="tip" id="effects-output-status" role="status" hidden></p>
+          <ol class="output-steps tip">
+            <li>Add a <strong>Browser Source</strong> in OBS and paste the URL. Start at <strong>1280 × 720</strong>.</li>
+            <li>Place it above your camera in the Sources list. Use the Facecast guide mark to line up your head.</li>
+            <li>Open <strong>Interactions</strong> and choose <strong>Preview in OBS</strong> to test the source.</li>
+          </ol>
+          <div class="workspace-tip tuning">
+            <p class="tip">For ducking, catching and other gestures, start Facecast tracking and keep this tab open.</p>
+            <div><button class="button mini" type="button" id="effects-setup-tracking">Open tracking</button></div>
+          </div>
         </div>
       </section>
     </div>
@@ -522,12 +600,14 @@
     const defaults = {mode:'face', useMic:false, threshold:4, blink:52, smooth:130, idle:6, art:'default',
       headMotion:true, expressions:true, trackHands:false, trackTongue:false, headX:50, headY:57,
       size:88, background:'transparent', color:'#17232f', mirror:false, mirrorPreview:true, fps:30, waterHands:'automatic', outfitTracking:false,
-      snow:'off', snowWind:'breeze'};
+      snow:'off', snowWind:'breeze', effectsSnow:'flurries', effectsSnowWind:'breeze'};
     const cacheKey = 'mymio.facecast.settings.v1';
     const snowEffect=window.MymioFacecastSnow;
     const paintSnow=snowEffect?.create();
     const choices = {mode:['face','mic'], background:['transparent','green','solid'], fps:[30,60], waterHands:['automatic','tracked'],
-      snow:snowEffect?.densities || ['off'], snowWind:snowEffect?.winds || ['breeze']};
+      snow:snowEffect?.densities || ['off'], snowWind:snowEffect?.winds || ['breeze'],
+      effectsSnow:snowEffect?.densities.filter(density=>density!=='off') || ['flurries'],
+      effectsSnowWind:snowEffect?.winds || ['breeze']};
     const bounds = {threshold:[1,20], blink:[20,85], smooth:[40,350], idle:[0,14], size:[45,135],headX:[0,100],headY:[0,100]};
     const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
     const lowMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -844,6 +924,10 @@
     let captureOrigin;
     let inCapture = false;
     let interactionOutputOnly=false;
+    let facecastWorkspace='avatar';
+    const defaultWorkspaceTab={avatar:'tracking',effects:'interactions'};
+    const workspaceTabs={...defaultWorkspaceTab};
+    const workspaceViewerInputs={avatar:true,effects:false};
     let avatarDuckStarted=-Infinity;
     let avatarDuckCamera=null;
     let avatarDuckReference=null;
@@ -864,12 +948,34 @@
       syncTrackingPreview();
     }
 
-    function activateTab(id, focus = false) {
+    function effectsStage() {
+      return inCapture ? interactionOutputOnly : facecastWorkspace==='effects';
+    }
+    function trackingMode() {
+      return current?.mode ?? (effectsStage()?'face':settings.mode);
+    }
+    function tabAvailable(tab) {
+      return facecastWorkspace==='effects' ? !tab.hasAttribute('data-avatar-only') : !tab.hasAttribute('data-effects-only');
+    }
+    function updateWorkspaceAddress(id) {
+      if (isMotionOutput()) return;
+      const url=new URL(location.href);
+      if (facecastWorkspace==='effects') url.searchParams.set('workspace','effects');
+      else url.searchParams.delete('workspace');
+      if (id===defaultWorkspaceTab[facecastWorkspace]) url.searchParams.delete('tab');
+      else url.searchParams.set('tab',id);
+      try { history.replaceState(history.state,'',url); } catch {}
+    }
+    function activateTab(id, focus = false, updateAddress = true) {
+      if (!tabs.some(tab=>tab.getAttribute('aria-controls')===id && tabAvailable(tab))) return;
+      workspaceTabs[facecastWorkspace]=id;
+      if (updateAddress) updateWorkspaceAddress(id);
       if (id==='avatar') prepareGallery();
       else clearThumbnailPreview();
       if (id==='tracking') void refreshCameraSources();
       for (const tab of tabs) {
-        const active = tab.getAttribute('aria-controls') === id;
+        tab.hidden=!tabAvailable(tab);
+        const active = !tab.hidden && tab.getAttribute('aria-controls') === id;
         tab.setAttribute('aria-selected', String(active));
         tab.tabIndex = active ? 0 : -1;
         $(tab.getAttribute('aria-controls')).hidden = !active;
@@ -878,17 +984,58 @@
       syncHeadPivot();
     }
     const tabs = [...document.querySelectorAll('.tablist [role="tab"]')];
-    tabs.forEach((tab, index) => {
+    tabs.forEach(tab => {
       tab.addEventListener('click', () => activateTab(tab.getAttribute('aria-controls')));
       tab.addEventListener('keydown', event => {
-        const direction = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-3, ArrowDown:3}[event.key];
-        const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
-          direction ? (index + direction + tabs.length) % tabs.length : null;
+        const available=tabs.filter(tabAvailable);
+        const index=available.indexOf(tab);
+        const columns=getComputedStyle(tab.parentElement).gridTemplateColumns.split(' ').length;
+        const direction = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-columns, ArrowDown:columns}[event.key];
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1 :
+          direction ? (index + direction + available.length) % available.length : null;
         if (next === null) return;
         event.preventDefault();
-        activateTab(tabs[next].getAttribute('aria-controls'), true);
+        activateTab(available[next].getAttribute('aria-controls'), true);
       });
     });
+    function selectWorkspace(workspace, tab, {focus=false,updateAddress=true}={}) {
+      if (facecastWorkspace!==workspace) {
+        const viewerInputs=$('interaction-live-options');
+        workspaceViewerInputs[facecastWorkspace]=viewerInputs.open;
+        viewerInputs.open=workspaceViewerInputs[workspace];
+      }
+      facecastWorkspace=workspace;
+      const effects=workspace==='effects';
+      document.body.dataset.facecastWorkspace=workspace;
+      $('workspace-avatar').setAttribute('aria-pressed',String(!effects));
+      $('workspace-effects').setAttribute('aria-pressed',String(effects));
+      $('preview-title').textContent=effects?'Effects preview':'Avatar preview';
+      $('preview-hint').textContent=effects
+        ? 'The guide marks where to line up your camera in OBS.'
+        : 'Use Tracking to animate your chosen avatar.';
+      canvas.setAttribute('aria-label',effects?'Facecast effects video':'Facecast avatar video');
+      $('capture').textContent=effects?'Open effects capture':'Open capture view';
+      const target=tabs.some(button=>button.getAttribute('aria-controls')===tab && tabAvailable(button))?tab:workspaceTabs[workspace];
+      activateTab(target,focus,updateAddress);
+      syncInteractionWorkspace();
+      if (effects) {
+        finishAvatarPetDrag(false);
+        for (let i=avatarInteractionQueue.length-1;i>=0;i--)
+          if (!supportsCameraEffect(avatarInteractionQueue[i].effect)) avatarInteractionQueue.splice(i,1);
+        if (avatarInteractionActive && !supportsCameraEffect(avatarInteractionActive.effect)) avatarInteractionActive.ends=0;
+      }
+      if (!current && !remoteMotion()) {
+        $('status').textContent=effects?'Start your camera to use gestures with viewer effects.':
+          trackingMode()==='face'?'Camera tracking follows head turns, blinks and facial expressions.':
+          'The microphone animates the mouth when you speak.';
+      } else if (effects && current?.mode==='mic') {
+        $('status').textContent='Microphone tracking is running. Stop it to start the camera for gestures.';
+      }
+      syncFacecastWardrobe();
+      syncControls();
+      needsPaint=true;
+      scheduleAnimation();
+    }
 
     function background() {
       if (settings.background === 'green') return '#00FF00';
@@ -896,8 +1043,9 @@
     }
     function updateSnowSource() {
       const url=new URL('./snow.html',location.href);
-      url.searchParams.set('density',settings.snow==='off'?'flurries':settings.snow);
-      url.searchParams.set('wind',settings.snowWind);
+      const effects=facecastWorkspace==='effects';
+      url.searchParams.set('density',effects?settings.effectsSnow:settings.snow==='off'?'flurries':settings.snow);
+      url.searchParams.set('wind',effects?settings.effectsSnowWind:settings.snowWind);
       const field=$('snow-obs-url');
       if (field.value!==url.href) {
         field.value=url.href;
@@ -909,7 +1057,8 @@
       const starting = Boolean(current && !current.ready);
       const running = Boolean(current?.ready);
       const following = Boolean(remoteMotion());
-      const microphone = settings.mode === 'mic' || settings.useMic;
+      const mode=trackingMode();
+      const microphone = mode === 'mic' || (!effectsStage() && settings.useMic);
       for (const [id, value] of Object.entries(settings)) {
         if (id === 'art') continue;
         const field = $(id);
@@ -917,40 +1066,46 @@
         else field.value = String(value);
       }
       $('mode').disabled = $('useMic').disabled = Boolean(current) || following;
-      $('camera-source-settings').hidden=settings.mode!=='face';
+      $('camera-source-settings').hidden=mode!=='face';
       $('camera-source').disabled=Boolean(current) || following;
       $('waterHands').value=waterHandMode();
       $('outfitTracking').checked=requiresOutfitTracking();
       $('waterHands').disabled=$('outfitTracking').disabled=Boolean(remoteMotion()?.interaction);
-      const startLabel = following ? 'Following Facecast' : starting ? 'Starting…' : running ? 'Tracking started' : settings.mode === 'face' ? 'Start camera' : 'Start microphone';
+      const startLabel = following ? 'Following Facecast' : starting ? 'Starting…' : running ? 'Tracking started' : mode === 'face' ? 'Start camera' : 'Start microphone';
       $('start').textContent = $('capture-start').textContent = startLabel;
       $('start').disabled = $('capture-start').disabled = Boolean(current) || following;
       $('stop').disabled = $('capture-stop').disabled = !current;
-      $('extra-mic').hidden = settings.mode !== 'face';
+      $('extra-mic').hidden = mode !== 'face';
       $('meter-group').hidden = !microphone;
       $('mic-tuning').hidden = !microphone;
-      $('face-blink').hidden = $('face-smoothing').hidden = settings.mode !== 'face';
-      $('face-controls').hidden=settings.mode!=='face';
+      $('face-blink').hidden = $('face-smoothing').hidden = mode !== 'face';
+      $('face-controls').hidden=mode!=='face';
       syncTrackingPreview();
       $('layer-editor').hidden = settings.art !== 'custom';
       $('color-row').hidden = settings.background !== 'solid';
       for (const [key, suffix] of Object.entries({threshold:'%', blink:'%', smooth:' ms', idle:' s', size:'%',headX:'%',headY:'%'}))
         $(key + '-value').value = key === 'idle' && !settings.idle ? 'Off' : settings[key] + suffix;
       $('preview-spec').textContent = '1280 × 720 · ' + settings.fps + ' FPS target';
-      $('stage').style.background = interactionOutputOnly?'':background();
-      canvas.dataset.flipPreview=String(settings.mirror!==settings.mirrorPreview);
+      syncStageSurface();
       camera.dataset.mirror=String(settings.mirrorPreview);
+      $('water-automatic').textContent=effectsStage()?'Automatic bottle animation':'Automatic avatar hand';
       $('interaction-water-hint').textContent=waterHandMode()==='tracked'
         ? 'Start the camera and turn on Track hands. Pinch the bottle on screen and lift it toward your mouth.'
-        : 'The avatar lifts the bottle. Duck during the pour to test a spill.';
+        : effectsStage()?'The bottle moves toward the target. Duck during the pour to test a spill.':
+          'The avatar lifts the bottle. Duck during the pour to test a spill.';
       syncOutputLink();
       updateSnowSource();
       refreshMotionOutputStatus();
       syncHeadPivot();
     }
+    function syncStageSurface() {
+      const effects=effectsStage();
+      $('stage').style.background=effects?'':background();
+      canvas.dataset.flipPreview=String(!effects && settings.mirror!==settings.mirrorPreview);
+    }
     function syncTrackingPreview() {
       camera.hidden=!current?.video;
-      $('camera-framing').hidden=settings.mode!=='face';
+      $('camera-framing').hidden=trackingMode()!=='face';
       $('camera-framing-tip').textContent=current?.video
         ? 'Keep your face and hands within the frame.' : 'Start your camera to check your framing.';
       $('center-head').disabled=!current?.tracker || !settings.headMotion;
@@ -1222,7 +1377,7 @@
       if (enabled) captureOrigin = from;
       if (enabled) clearThumbnailPreview();
       document.body.classList.toggle('is-output', enabled);
-      $('stage').style.background=interactionOutputOnly?'':background();
+      syncStageSurface();
       syncHeadPivot();
       if (enabled && from) {
         from.blur();
@@ -1234,7 +1389,7 @@
       needsPaint=true;
       scheduleAnimation();
     }
-    $('capture').addEventListener('click', event => captureView(true, event.currentTarget));
+    $('capture').addEventListener('click', event => captureView(true, event.currentTarget,effectsStage()));
     $('window-capture').addEventListener('click', event => captureView(true, event.currentTarget));
     $('capture-exit').addEventListener('click', () => captureView(false));
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && inCapture) captureView(false); });
@@ -1481,13 +1636,14 @@
         announce('Device access needs a supported browser on localhost, HTTPS, or a trusted local file.');
         return;
       }
-      const session = {mode:settings.mode, analyser:null, ready:false, measured:null, faceTime:0, center:neutralHead,
+      const effects=effectsStage();
+      const session = {mode:trackingMode(), analyser:null, ready:false, measured:null, faceTime:0, center:neutralHead,
         level:0, talking:false, handTime:0, detectedHands:closedHands};
       current = session;
       syncControls();
       announce('Waiting for browser device permission…');
       let micError = '';
-      if (settings.mode === 'mic' || settings.useMic) {
+      if (session.mode === 'mic' || (!effects && settings.useMic)) {
         try {
           await openMic(session);
         } catch (error) {
@@ -1520,7 +1676,7 @@
           if (current !== session) return;
           releaseCamera(session);
           const message = mediaFailure(error, 'camera');
-          if (!session.analyser) { stopTracking(message + ' Microphone only is also available.'); return; }
+          if (!session.analyser) { stopTracking(effects?message:message + ' Microphone only is also available.'); return; }
           announce(message + ' Mouth movement is using your microphone.', true, 'Mic only');
         }
       }
@@ -4621,7 +4777,8 @@
       };
     }
     function draw(pose=livePose(),now=performance.now(),snowOnly=false) {
-      const withSnow=settings.snow!=='off' && !interactionOutputOnly;
+      const effects=effectsStage();
+      const withSnow=settings.snow!=='off' && !effects;
       const reuseBackdrop=withSnow && snowOnly && snowBackdrop;
       if (!withSnow) snowBackdrop=null;
       else if (!snowBackdrop) {
@@ -4632,14 +4789,14 @@
       }
       if (!reuseBackdrop) {
         const brush=snowBackdrop || context;
-        const fill=interactionOutputOnly?'':background();
+        const fill=effects?'':background();
         if (fill) {
           brush.fillStyle=fill;
           brush.fillRect(0,0,canvas.width,canvas.height);
         } else {
           brush.clearRect(0,0,canvas.width,canvas.height);
         }
-        if (!interactionOutputOnly) paintAvatar(brush,activeDesign,pose,settings.size/100,settings.mirror,'stage',now);
+        if (!effects) paintAvatar(brush,activeDesign,pose,settings.size/100,settings.mirror,'stage',now);
         renderedPose={...pose,hands:pose.hands.map(hand=>({...hand,fingers:hand.fingers?.slice()}))};
         renderedDuck=avatarDuckAmount(now);
       }
@@ -4872,7 +5029,7 @@
       return Boolean(jaw || lean || turn || nod || smile || pucker || tongue || eyes[0] || eyes[1] || brows[0] || brows[1] || hands.length);
     }
     function snowAnimating() {
-      return settings.snow!=='off' && !interactionOutputOnly && !lowMotion.matches && !document.hidden;
+      return settings.snow!=='off' && !effectsStage() && !lowMotion.matches && !document.hidden;
     }
     function scheduleAnimation() {
       clearTimeout(blinkTimer);
@@ -5684,6 +5841,7 @@
     const petGripPickupMs=130, petGripPadding=20;
 
     function avatarPetSelection(design,surface='stage') {
+      if (surface==='stage' && effectsStage()) return null;
       const parts=design?.parts || design?.features;
       const animal=surface==='stage' ? avatarPetSettings.animal : 'avatar';
       const position=surface==='stage' ? avatarPetSettings.position : 'avatar';
@@ -6187,7 +6345,7 @@
       return {x,y:(event.clientY-rect.top-rect.height/2)/ratio};
     }
     canvas.addEventListener('pointerdown',event=>{
-      if (event.button!==0 || avatarPetDrag) return;
+      if (event.button!==0 || avatarPetDrag || effectsStage()) return;
       const selected=avatarPetSelection(activeDesign);
       if (!selected) return;
       const size=settings.size/100, point=avatarPetPointer(event,size);
@@ -6272,6 +6430,9 @@
     const avatarWaterTimings={approach:1050,flow:620,finish:1280,pickup:9000,noTracker:2200,wet:12000,fade:900};
     const avatarBallTimings={flight:1100,window:1400,result:1020};
     const avatarGearKeys=['glasses','headphones','crown','partyhat','mustache'];
+    function supportsCameraEffect(effect) {
+      return !avatarGearKeys.includes(effect) && !Object.hasOwn(facecastOutfitActions,effect) && effect!=='pettreat';
+    }
     const avatarHeadwear=['crown','partyhat'];
     const avatarInteractionTarget={x:640,y:262};
     const avatarInteractionPropDuration=Object.freeze({tomato:60000,wheelchair:180000});
@@ -6314,7 +6475,7 @@
       for (const [id,fallback] of [['interaction-outfit-action','capture'],['capture-outfit-action','capture-exit']]) {
         const button=$(id);
         if (!outfit && document.activeElement===button) $(fallback).focus();
-        button.hidden=!outfit || interactionOutputOnly;
+        button.hidden=!outfit || effectsStage();
         if (outfit) button.textContent=testing?'Cancel action':details.action;
       }
       const how=outfit?(requiresOutfitTracking()?details.instruction:`Use ${details.action} below the avatar. Turn on Require movement to use tracking.`)
@@ -6403,7 +6564,7 @@
     }
     function requestFacecastOutfitAction(now=performance.now()) {
       const outfit=facecastOutfitAt(now);
-      if (!outfit || interactionOutputOnly) return;
+      if (!outfit || effectsStage()) return;
       if (facecastWardrobeAction && !facecastWardrobeAction.label) {
         facecastWardrobeAction=null;
         syncFacecastWardrobe(now);
@@ -6689,7 +6850,8 @@
       water.hit=aligned;
       water.target=water.hit?mouth:{x:clamp(water.aim.x,90,1190),y:clamp(water.aim.y,105,610)};
       if (!water.hit) avatarInteractionLooks[active.test?'preview':'live'].wet={started:now,until:now+avatarWaterTimings.wet};
-      if (active.test) interactionStatus('interaction-preview-status',water.hit?'The water reached the mouth.':'The water missed. Splash droplets stay on the avatar while it dries.');
+      if (active.test) interactionStatus('interaction-preview-status',water.hit?'The water reached the mouth.':
+        effectsStage()?'The water missed and splashed on screen.':'The water missed. Splash droplets stay on the avatar while it dries.');
       return true;
     }
 
@@ -6755,7 +6917,7 @@
     }
     function avatarInteractionPetPoint(now) {
       const selected=avatarPetSelection(activeDesign);
-      if (!selected || interactionOutputOnly) return null;
+      if (!selected) return null;
       const size=settings.size/100;
       const {x,y,direction,scale}=avatarPetDisplayLayout(selected,avatarPetLayout(selected,size),now);
       const sign=settings.mirror?-1:1;
@@ -6839,7 +7001,8 @@
 
     function queueAvatarInteraction(payload, now=performance.now()) {
       if (!payload || typeof payload.id!=='string' || !payload.id || payload.id.length>100 ||
-          typeof payload.effect!=='string' || !Object.hasOwn(avatarInteractionCatalog,payload.effect) || avatarInteractionSeen.has(payload.id)) return false;
+          typeof payload.effect!=='string' || !Object.hasOwn(avatarInteractionCatalog,payload.effect) || avatarInteractionSeen.has(payload.id)
+          || effectsStage() && !supportsCameraEffect(payload.effect)) return false;
       let message=typeof payload.text==='string' ? payload.text.slice(0,512).normalize().replace(/[\p{Cc}\p{Cf}]/gu,' ').trim() : '';
       if (payload.source==='channel_points' && payload.effect==='note') {
         if (Array.from(message).length>24 || !/^(?:\p{L}\p{M}*){1,5}$/u.test(message)) return false;
@@ -6879,7 +7042,7 @@
       if (item.effect==='water') startAvatarInteractionWater(active,now);
       if (item.effect==='beachball') startAvatarBeachBall(active,now);
       if (Object.hasOwn(facecastOutfitActions,item.effect)) {
-        if (!interactionOutputOnly) putOnFacecastOutfit(item.effect,item.test?'preview':'live',now,item.outfitSeconds);
+        if (!effectsStage()) putOnFacecastOutfit(item.effect,item.test?'preview':'live',now,item.outfitSeconds);
         active.label=effect.name+' on';
       }
       if (item.effect==='pettreat' || item.effect==='towel') {
@@ -8131,13 +8294,42 @@
       }
       return payload;
     }
-    function addInteractionEffectOptions(select) {
-      for (const [name,effects] of avatarInteractionGroups) {
+    function visibleInteractionGroups(preservedEffect) {
+      if (facecastWorkspace==='avatar') return avatarInteractionGroups;
+      return avatarInteractionGroups.map(([name,effects])=>
+        [name,effects.filter(effect=>supportsCameraEffect(effect) || effect===preservedEffect)])
+        .filter(([,effects])=>effects.length);
+    }
+    function addInteractionEffectOptions(select, selected, preserve=false) {
+      select.replaceChildren();
+      for (const [name,effects] of visibleInteractionGroups(preserve?selected:null)) {
         const group=document.createElement('optgroup');
         group.label=name;
-        group.append(...effects.map(effect=>new Option(avatarInteractionCatalog[effect].name,effect)));
+        group.append(...effects.map(effect=>{
+          const avatarOnly=facecastWorkspace==='effects' && !supportsCameraEffect(effect);
+          return new Option(avatarInteractionCatalog[effect].name+(avatarOnly?' (avatar only)':''),effect);
+        }));
         select.append(group);
       }
+      if ([...select.options].some(option=>option.value===selected)) select.value=selected;
+    }
+    function syncInteractionWorkspace() {
+      const preview=$('interaction-demo-effect');
+      addInteractionEffectOptions(preview,preview.value);
+      for (const choice of $('interaction-reward-rows').querySelectorAll('select[data-reward-effect]'))
+        addInteractionEffectOptions(choice,choice.value,true);
+      const tagsList=$('interaction-tags');
+      tagsList.replaceChildren();
+      for (const [name,effects] of visibleInteractionGroups()) {
+        const row=document.createElement('div');
+        const heading=document.createElement('strong'), tags=document.createElement('p');
+        heading.textContent=name;
+        tags.className='interaction-code';
+        tags.textContent=effects.map(effect=>`[${effect}]`).join(' ');
+        row.append(heading,tags);
+        tagsList.append(row);
+      }
+      updateAvatarInteractionPreviewFields();
     }
     function updateAvatarInteractionPreviewFields() {
       const effect=$('interaction-demo-effect').value;
@@ -8147,8 +8339,9 @@
         wheelchair:'Duck to avoid the hit. The wheelchair stays intact for three minutes.',
         snowball:'Duck to avoid a burst of snow. A hit can count toward the Facecast scoreboard.',
         'candy-cane':'Duck to avoid a spinning candy cane. A hit can count toward the Facecast scoreboard.',
-        gift:'A gift opens beside the avatar and releases festive confetti.',
-        eggnog:'Duck to dodge the flying mug. Use Towel to clear any eggnog left on the avatar.',
+        gift:'A gift opens and releases festive confetti.',
+        eggnog:facecastWorkspace==='effects'?'Duck to dodge the flying mug and its splash.':
+          'Duck to dodge the flying mug. Use Towel to clear any eggnog left on the avatar.',
         'snowball-barrage':'Duck through a burst of snowballs. Each barrage can score one hit.',
         coal:'A spinning lump of coal leaves a puff of soot on impact. Duck to dodge it.',
         'belsnickel-verdict':'The inspector stamps a playful verdict. It leaves health and the scoreboard unchanged.',
@@ -8182,8 +8375,7 @@
       const effectLabel=document.createElement('label'), choice=document.createElement('select');
       effectLabel.className='field';
       choice.dataset.rewardEffect='';
-      addInteractionEffectOptions(choice);
-      choice.value=effect;
+      addInteractionEffectOptions(choice,effect,true);
       effectLabel.append('Effect',choice);
       const remove=document.createElement('button');
       remove.type='button'; remove.className='button mini'; remove.textContent='×';
@@ -8334,16 +8526,6 @@
     }
     function bindAvatarInteractions() {
       $('interaction-retry').addEventListener('click',()=>void loadAvatarInteractionSettings());
-      for (const [name,effects] of avatarInteractionGroups) {
-        const row=document.createElement('div');
-        const heading=document.createElement('strong'), tags=document.createElement('p');
-        heading.textContent=name;
-        tags.className='interaction-code';
-        tags.textContent=effects.map(effect=>`[${effect}]`).join(' ');
-        row.append(heading,tags);
-        $('interaction-tags').append(row);
-      }
-      addInteractionEffectOptions($('interaction-demo-effect'));
       const wardrobe=$('interaction-outfit');
       for (const id of Object.keys(facecastOutfitActions)) wardrobe.add(new Option(avatarInteractionCatalog[id].name,id));
       $('interaction-wear-outfit').addEventListener('click',()=>{
@@ -8363,7 +8545,6 @@
         facecastWardrobe.manual={id:chosen,mode:'manual',started:performance.now(),until:Infinity};
       }
       syncFacecastWardrobe();
-      updateAvatarInteractionPreviewFields();
       $('interaction-demo-effect').addEventListener('change',updateAvatarInteractionPreviewFields);
       $('interaction-demo').addEventListener('click',()=>void previewAvatarInteraction());
       $('interaction-game').hidden=!companionEventUrl;
@@ -8386,8 +8567,12 @@
       $('copy-interaction-url').addEventListener('click',async()=>{
         try {
           await navigator.clipboard.writeText(field.value);
-          interactionStatus('interaction-preview-status','Effects URL copied.');
-        } catch { field.select(); }
+          interactionStatus('effects-output-status','Effects URL copied.');
+        } catch {
+          field.focus();
+          field.select();
+          interactionStatus('effects-output-status','Effects URL selected. Press Ctrl+C or use your browser’s Copy command.');
+        }
       });
       window.addEventListener('storage',event=>{
         if (event.key===avatarInteractionSyncKey) void loadAvatarInteractionSettings();
@@ -8501,7 +8686,7 @@
           if (['donation','channel_points'].includes(item?.source)) queueAvatarInteraction(item);
           return;
         }
-        if (event?.type!=='live_delivery' || !companionSettings.events || interactionOutputOnly) return;
+        if (event?.type!=='live_delivery' || !companionSettings.events || effectsStage()) return;
         const item=event.donation;
         if (!item?.id || item.is_test || !['donation','reply'].includes(item.kind) || companionSeenAlerts.has(item.id)) return;
         companionSeenAlerts.add(item.id);
@@ -8625,16 +8810,19 @@
       snow:settings.snow,snowWind:settings.snowWind};
     const outputLinkError=initialView==='output'?applyOutputLink():'';
     activeDesign=facecastDesign(settings.art);
-    syncControls();
     syncAvatarChoice();
     listLayers();
     bindAvatarInteractions();
-    if (initialView==='output' || initialView==='interactions') captureView(true,null,initialView==='interactions');
-    else if (['interactions','output','christmas'].includes(initialTab)) {
-      activateTab(initialTab);
-      if (initialTab==='christmas' && initialPage.get('pack')==='after-dark') $('christmas-after-dark').open=true;
-    }
-    if (!inCapture && !$('tracking').hidden) void refreshCameraSources();
+    $('workspace-avatar').addEventListener('click',()=>selectWorkspace('avatar'));
+    $('workspace-effects').addEventListener('click',()=>selectWorkspace('effects'));
+    $('open-camera-effects-setup').addEventListener('click',()=>selectWorkspace('effects','effects-output',{focus:true}));
+    $('interaction-open-effects-output').addEventListener('click',()=>activateTab('effects-output',true));
+    for (const id of ['effects-setup-tracking','interaction-open-tracking'])
+      $(id).addEventListener('click',()=>activateTab('tracking',true));
+    const effectsWorkspace=initialView==='interactions' || (!isMotionOutput() && initialPage.get('workspace')==='effects');
+    if (isMotionOutput()) captureView(true,null,initialView==='interactions');
+    selectWorkspace(effectsWorkspace?'effects':'avatar',initialTab,{updateAddress:false});
+    if (initialTab==='christmas' && initialPage.get('pack')==='after-dark') $('christmas-after-dark').open=true;
     if (outputLinkError) {
       outputStatus(outputLinkError);
       announce(outputLinkError);

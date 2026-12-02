@@ -1,56 +1,69 @@
 'use client';
 
-import {Camera,ExternalLink,Monitor,Sparkles} from 'lucide-react';
+import {ExternalLink,Layers,ScanFace} from 'lucide-react';
 import {appUrl} from '@/lib/application';
 import {FacecastGameTools} from './facecast-scoreboard';
 import './streamer-facecast.css';
 
 const facecast=appUrl('live','/facecast/index.html');
+const cameraEffects=facecast+'?workspace=effects';
 
 export function StreamerFacecast(){
   return <div className="streamer-facecast">
-    <div className="streamer-facecast-actions">
-      <section className="panel" aria-labelledby="facecast-camera-heading">
-        <div className="panel-header"><h3 id="facecast-camera-heading"><Camera size={17}/> Avatar camera</h3></div>
-        <div className="panel-content">
-          <p>Pick an avatar and check that it follows your camera or microphone.</p>
-          <a className="button primary" href={facecast} target="_blank" rel="noopener noreferrer">
-            Open Facecast <ExternalLink size={14} aria-hidden="true"/>
-          </a>
-          <details>
-            <summary>Use your existing OBS camera</summary>
-            <p>In OBS, add a <strong>Video Capture Device</strong> if you need a webcam source. In the Controls dock, open the gear next to <strong>Start Virtual Camera</strong>. Set <strong>Output Type</strong> to <strong>Source</strong>, select your webcam, and start the virtual camera. Choosing the webcam source keeps the Facecast output out of its own camera feed.</p>
-            <p>In Facecast, open <strong>Tracking</strong> and select <strong>OBS Virtual Camera</strong> under <strong>Camera source</strong>. Use <strong>Refresh cameras</strong> if needed, then select <strong>Start camera</strong>.</p>
-          </details>
+    <div className="facecast-entry-grid">
+      <section className="panel facecast-entry-card facecast-entry-avatar" aria-labelledby="facecast-avatar-heading">
+        <div className="facecast-entry-heading">
+          <span className="facecast-entry-icon"><ScanFace size={26} aria-hidden="true"/></span>
+          <div>
+            <h3 id="facecast-avatar-heading">Avatar studio</h3>
+            <p>Replace your webcam on stream with a character that follows your face or voice.</p>
+          </div>
         </div>
+        <div className="facecast-entry-actions">
+          <a className="button primary" href={facecast} target="_blank" rel="noopener noreferrer">Open avatar studio <ExternalLink size={14} aria-hidden="true"/></a>
+          <a className="button" href={facecast+'?tab=output'} target="_blank" rel="noopener noreferrer">Avatar OBS output <ExternalLink size={14} aria-hidden="true"/></a>
+        </div>
+        <details className="facecast-entry-help">
+          <summary>Set up the avatar in OBS</summary>
+          <ol>
+            <li>Choose an avatar and start your camera or microphone in <strong>Tracking</strong>.</li>
+            <li>In <strong>Output</strong>, choose <strong>Use in OBS</strong>, then <strong>Copy avatar URL</strong>.</li>
+            <li>Add a <strong>1280 × 720 Browser Source</strong> in OBS. Leave <strong>Local file</strong> unchecked and paste the URL.</li>
+          </ol>
+          <p>Keep Facecast open while streaming. If tracking pauses, keep its window visible. To track directly in OBS, open <strong>Interact</strong> on the source and select <strong>Start camera</strong> in the lower-right corner.</p>
+          <p>For Window Capture, choose <strong>Chroma Key Green</strong> and <strong>Open capture view</strong> in Facecast, then add a <strong>Chroma Key</strong> filter in OBS.</p>
+        </details>
       </section>
-      <section className="panel" aria-labelledby="facecast-interactions-heading">
-        <div className="panel-header"><h3 id="facecast-interactions-heading"><Sparkles size={17}/> Viewer interactions</h3></div>
-        <div className="panel-content">
-          <p>Choose effects viewers can trigger with donations or channel points, and test how they look on your avatar.</p>
-          <a className="button" href={facecast+'?tab=interactions'} target="_blank" rel="noopener noreferrer">
-            Viewer interactions <ExternalLink size={14} aria-hidden="true"/>
-          </a>
-          <p>Use <strong>Play preview</strong> to test privately in Facecast, or <strong>Preview in OBS</strong> to show the effect on your current OBS output. Turn on <strong>Track hands</strong> in Tracking for catching and holding the water bottle. Gestures work with the avatar or camera effects in OBS.</p>
+      <section className="panel facecast-entry-card facecast-entry-effects" aria-labelledby="facecast-effects-heading">
+        <div className="facecast-entry-heading">
+          <span className="facecast-entry-icon"><Layers size={26} aria-hidden="true"/></span>
+          <div>
+            <h3 id="facecast-effects-heading">Camera effects</h3>
+            <p>Keep your real camera on screen and layer interactive viewer effects over it in OBS.</p>
+          </div>
         </div>
+        <div className="facecast-entry-actions">
+          <a className="button primary" href={cameraEffects} target="_blank" rel="noopener noreferrer">Open camera effects <ExternalLink size={14} aria-hidden="true"/></a>
+          <a className="button" href={cameraEffects+'&tab=effects-output'} target="_blank" rel="noopener noreferrer">Effects OBS output <ExternalLink size={14} aria-hidden="true"/></a>
+        </div>
+        <details className="facecast-entry-help">
+          <summary>Set up viewer effects in OBS</summary>
+          <ol>
+            <li>Use <strong>Play preview</strong> to test an effect privately in Facecast.</li>
+            <li>Copy the transparent URL from <strong>OBS output</strong>. Add it as a <strong>1280 × 720 Browser Source</strong> above your camera and line up its centre with you.</li>
+            <li>Use <strong>Viewer inputs</strong> to enable donation tags or map Twitch rewards.</li>
+          </ol>
+          <p>Start your camera in <strong>Tracking</strong> if you want to duck. Enable <strong>Track hands</strong> to catch objects. <strong>Preview in OBS</strong> plays the effect on your source and can be seen on air.</p>
+        </details>
       </section>
     </div>
     <FacecastGameTools/>
-    <section className="panel" aria-labelledby="facecast-obs-heading">
-      <div className="panel-header"><h3 id="facecast-obs-heading"><Monitor size={17}/> OBS Browser Source</h3></div>
-      <div className="panel-content">
-        <p>Open Output settings in the browser where you picked your avatar. Choose <strong>Use in OBS</strong>, then <strong>Copy avatar URL</strong>.</p>
-        <a className="button primary" href={facecast+'?tab=output'} target="_blank" rel="noopener noreferrer">
-          Output settings <ExternalLink size={14} aria-hidden="true"/>
-        </a>
-        <p>Paste the link into an OBS Browser Source with <strong>Local file</strong> unchecked and the size set to <strong>1280 × 720</strong>. If you already added the source, open its properties and select <strong>Refresh cache of current page</strong>. Keep Mymio Live running while you use the source.</p>
-        <p>Start tracking in your regular Facecast tab. The OBS avatar follows it automatically. If movement pauses when you switch tabs, keep Facecast visible in a separate window.</p>
-        <details>
-          <summary>Other ways to capture Facecast</summary>
-          <p>To track directly in OBS, right-click the source and choose <strong>Interact</strong>. Move to the lower-right corner and select <strong>Start camera</strong>.</p>
-          <p>If you have trouble setting up the Browser Source, start tracking in Facecast, choose <strong>Chroma Key Green</strong> and <strong>Open capture view</strong>, then add the window to OBS with <strong>Window Capture</strong> and a <strong>Chroma Key</strong> filter.</p>
-        </details>
-      </div>
-    </section>
+    <details className="panel facecast-entry-shared-help facecast-entry-help">
+      <summary>Use a webcam already open in OBS</summary>
+      <p>In OBS, open the gear next to <strong>Start Virtual Camera</strong>. Set <strong>Output Type</strong> to <strong>Source</strong> and choose your physical webcam. This keeps the Facecast output out of its own camera feed.</p>
+      <p>Start the virtual camera, then choose <strong>OBS Virtual Camera</strong> under <strong>Tracking → Camera source</strong> in Facecast. Use <strong>Refresh cameras</strong> if needed.</p>
+      <p>To reload an existing Facecast Browser Source, open its properties in OBS and select <strong>Refresh cache of current page</strong>.</p>
+      <p>Keep Mymio Live running while OBS uses a Facecast source.</p>
+    </details>
   </div>;
 }

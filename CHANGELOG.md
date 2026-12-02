@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2
+
+- **Avatar studio.** Choose or customize a character, add a companion, set up tracking, and publish the avatar to OBS. The preview stays visible as you work through the controls.
+- **Camera effects.** Add viewer effects to your webcam with a dedicated transparent OBS source. Preview effects and copy their OBS links, including a separate source for snowfall.
+- **Facecast setup.** Donation tags and Twitch rewards stay in sync across both workspaces. Saved avatars and existing OBS source URLs carry over when you upgrade.
+
+Download the source ZIP from **Assets**, extract it, then open `setup.bat` on Windows x64 or `setup.command` on macOS. If you're upgrading, back up your voices and quit the running Mymio instance before opening this version.
+
 ## 0.2.1
 
 - **Donations.** If saving a tip fails after a webhook has acknowledged it, Mymio retries and holds it for review. Repeat deliveries count toward the goal once.

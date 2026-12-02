@@ -2,6 +2,8 @@
 
 Open **Mymio Live → Streamer → Facecast → Facecast game and scoreboard**. Enable the game, choose **Frags** or **Level**, and save. Copy the scoreboard URL into an OBS Browser Source sized **480 × 520**. Keep the Facecast avatar or camera effects source in the scene so it can score the throws.
 
+Use **Camera effects → OBS output** to add a transparent effects layer over a webcam. To show your avatar, use **Avatar studio → Output**.
+
 Use **Viewer inputs** in Facecast to enable donation tags or map Twitch rewards to throws. The **Toy shots** group has `[splashgun]`, `[foamdart]`, `[paintsplat]`, `[slimeball]`, `[paperplane]` and `[sockball]`. The Splash Gun leaves droplets that dry or can be removed with Towel. Tomato, bottle, chair, wheelchair and banana also count. In the **Christmas** group, `[snowball]` and `[candy-cane]` count when they land. `[gift]` opens a present and showers the avatar in confetti. Dodges, shield blocks and previews leave the score unchanged. A throw can count once even if several OBS sources display it.
 
 The **Christmas After Dark** group adds `[eggnog]`, `[snowball-barrage]`, `[coal]`, and `[belsnickel-verdict]`. Eggnog leaves a splash that the avatar can wipe off with Towel. The barrage sends a row of cartoon snowballs and can score one hit per trigger. The verdict stamps Impish or Admirable with no effect on health or the score.

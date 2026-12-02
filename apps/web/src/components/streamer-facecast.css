@@ -1,9 +1,110 @@
-.streamer-facecast{display:grid;gap:16px}
-.streamer-facecast-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.streamer-facecast .panel{margin:0;min-width:0}
-.streamer-facecast .panel-header h3{display:flex;align-items:center;gap:8px;margin:0}
-.streamer-facecast .panel-content{display:grid;justify-items:start;align-content:start;gap:13px}
-.streamer-facecast .panel-content p{margin:0;max-width:75ch}
-.streamer-facecast .panel-content small{color:var(--muted)}
-.streamer-facecast .panel-content details > p{margin-top:8px}
-@media(max-width:650px){.streamer-facecast-actions{grid-template-columns:1fr}}
+.streamer-facecast {
+  display: grid;
+  gap: 16px;
+}
+
+.streamer-facecast .panel {
+  margin: 0;
+  min-width: 0;
+}
+
+.facecast-entry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.facecast-entry-card {
+  --facecast-entry-accent: var(--accent);
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  background: color-mix(in srgb, var(--panel) 96%, var(--facecast-entry-accent));
+  border-top: 2px solid color-mix(in srgb, var(--border) 39%, var(--facecast-entry-accent));
+}
+
+.facecast-entry-effects {
+  --facecast-entry-accent: #9bc9d5;
+}
+
+.facecast-entry-heading {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.facecast-entry-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 46px;
+  height: 46px;
+  border: 1px solid color-mix(in srgb, var(--border) 62%, var(--facecast-entry-accent));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 87%, var(--facecast-entry-accent));
+  color: var(--facecast-entry-accent);
+}
+
+.facecast-entry-heading h3 {
+  color: var(--text);
+  margin: 0 0 3px;
+}
+
+.facecast-entry-heading p,
+.facecast-entry-help :is(ol, p) {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  max-width: 72ch;
+}
+
+.facecast-entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.facecast-entry-actions .button {
+  min-height: 36px;
+}
+
+.facecast-entry-help {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.facecast-entry-help summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.facecast-entry-help summary::marker {
+  color: var(--muted);
+}
+
+.facecast-entry-help ol {
+  padding-left: 20px;
+  margin: 10px 0 0;
+}
+
+.facecast-entry-help li + li {
+  margin-top: 4px;
+}
+
+.facecast-entry-help p {
+  margin-top: 9px;
+}
+
+.facecast-entry-help strong {
+  color: var(--text);
+}
+
+.streamer-facecast .facecast-entry-shared-help {
+  padding: 14px 18px;
+}
+
+@media (max-width: 680px) {
+  .facecast-entry-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
