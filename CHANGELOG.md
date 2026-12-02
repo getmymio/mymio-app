@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1
+
+- **Donations.** If saving a tip fails after a webhook has acknowledged it, Mymio retries and holds it for review. Repeat deliveries count toward the goal once.
+- **Facecast.** OBS picks up the latest published avatar after reconnecting and retains newer viewer-interaction settings when an older response arrives late.
+- **Setup and My Voices.** The launcher opens the configured Live build and falls back to the available workspace if its export is incomplete. First-time voice setup directs libraries with only expressive takes to record or upload an Everyday take.
+- **Streamer.** The test-alert form and its confirmation stay visible when you return from Review Queue.
+- **Studio.** Speech or model setup returns you to Voiceover with your draft script.
+- **Release checks.** Added repeatable Live and Studio journey suites and automated checks for release versions, download links, and setup files.
+
+Download the source ZIP from **Assets**, extract it, then open `setup.bat` on Windows x64 or `setup.command` on macOS. If you're upgrading, back up your voices and quit the running Mymio instance before opening this version.
+
 ## 0.2.0
 
 - **Facecast in Live.** Publish an avatar to an OBS Browser Source with motion from the Facecast tracking tab. Add a transparent effects source over your camera and preview effects privately or in OBS.

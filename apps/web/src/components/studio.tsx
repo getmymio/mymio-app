@@ -21,6 +21,7 @@ import './studio-ux.css';
 import './studio-simplicity.css';
 import './studio-tasks.css';
 const initialScript = "Every great story begins with a voice.\nA little curiosity. A spark of imagination.\nAnd the freedom to make something that’s entirely your own.\nWelcome to your next chapter.";
+const voiceoverReturn = encodeURIComponent('/studio/?tool=voiceover');
 type ProjectDraft = { script?: string; project?: string; reference?: string; checkpoint?: string; profile?: string; speed?: number; mode?: string; maxChars?: number;generation?:GenerationOptions|null;delivery?:DeliveryDraft;captions?:boolean;reuseCues?:boolean };
 function readDraft(value: unknown): ProjectDraft {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -127,10 +128,10 @@ export function Studio({active=true, proposedScript='', onScriptHandled, propose
   const prerequisites:Array<{message:string;href?:string;action?:string;fix?:()=>void}>=[];
   if(!checking){
     if(!health)prerequisites.push({message:'Reconnect Heart using the notice above to generate speech.'});
-    else if(!health.engine_available)prerequisites.push({message:'Speech setup needs attention before you can generate audio.',href:'/settings/?returnTo=%2Fstudio%2F#workspace-status',action:'Review speech setup'});
+    else if(!health.engine_available)prerequisites.push({message:'Speech setup needs attention before you can generate audio.',href:`/settings/?returnTo=${voiceoverReturn}#workspace-status`,action:'Review speech setup'});
     if(profileProblem)prerequisites.push({message:'Choose an available voice profile or switch to Custom settings.',action:'Choose project voice',fix:focusVoice});
     if(!reference||health&&!ref||referenceProblem)prerequisites.push(referenceProblem&&ref?{message:referenceProblem,href:'/voices/',action:'Edit recording transcript'}:references.length?{message:referenceProblem||'Choose a reference recording for this project.',action:'Choose reference recording',fix:()=>setSettingsDialog('render')}:{message:'Record your voice or upload a WAV before generating.',href:'/voices/#your-voice',action:'Create a voice'});
-    if(health&&(!model||model.status!=='ready'))prerequisites.push(checkpoints.some(item=>item.status==='ready')?{message:'Choose an installed speech model for this project.',action:'Choose installed model',fix:()=>setSettingsDialog('render')}:{message:model?`${model.name} is not installed yet.`:'Install a speech model for this project.',href:'/models/?returnTo=%2Fstudio%2F',action:'Open Models & training'});
+    if(health&&(!model||model.status!=='ready'))prerequisites.push(checkpoints.some(item=>item.status==='ready')?{message:'Choose an installed speech model for this project.',action:'Choose installed model',fix:()=>setSettingsDialog('render')}:{message:model?`${model.name} is not installed yet.`:'Install a speech model for this project.',href:`/models/?returnTo=${voiceoverReturn}`,action:'Open Models & training'});
     if(generation&&!validGeneration(generation))prerequisites.push({message:'Check the speech generation values. Keep each value within the range shown.',action:'Review generation controls',fix:()=>setSettingsDialog('render')});
     if(fixedStyleDuration)prerequisites.push({message:'Turn off fixed output duration before generating several speaking-style phrases. Fixed duration applies to one passage.',action:'Adjust output duration',fix:()=>setSettingsDialog('render')});
     else if(fixedTimelineDuration)prerequisites.push({message:'Turn off fixed output duration before compiling several subtitle blocks. Quick test can still render the full passage.',action:'Adjust output duration',fix:()=>setSettingsDialog('render')});

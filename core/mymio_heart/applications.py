@@ -2,30 +2,34 @@
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 
 def mount_applications(application: FastAPI) -> None:
     root = Path(__file__).resolve().parents[2]
-    for name in ("studio", "live"):
-        directory = Path(os.getenv(f"MYMIO_{name.upper()}_DIR", root / "apps" / name / "out"))
+    exports = {
+        name: Path(os.getenv(f"MYMIO_{name.upper()}_DIR") or root / "apps" / name / "out")
+        for name in ("studio", "live")
+    }
+    for name, directory in exports.items():
         if directory.is_dir():
             application.mount(f"/{name}", StaticFiles(directory=directory, html=True), name=f"mymio-{name}")
+
+    web_override = os.getenv("MYMIO_WEB_DIR")
+    web_directory = Path(web_override or root / "apps" / "web" / "out")
 
     # Existing bookmarks keep working; the original build remains a compatibility
     # shell for /voices etc. New app launchers always use the independent builds.
     @application.get("/", include_in_schema=False)
     async def home():
-        if not os.getenv("MYMIO_WEB_DIR") and (root / "apps" / "live" / "out" / "index.html").is_file():
+        if not web_override and (exports["live"] / "voices" / "index.html").is_file():
             return RedirectResponse("/live/voices/")
-        index = Path(os.getenv("MYMIO_WEB_DIR", root / "apps" / "web" / "out")) / "index.html"
+        index = web_directory / "index.html"
         if index.is_file():
             return FileResponse(index)
         raise HTTPException(404, "Build Mymio Studio and Live before opening the apps.")
 
-    directory = Path(os.getenv("MYMIO_WEB_DIR", root / "apps" / "web" / "out"))
-    if directory.is_dir():
-        application.mount("/", StaticFiles(directory=directory, html=True), name="mymio-web")
+    if web_directory.is_dir():
+        application.mount("/", StaticFiles(directory=web_directory, html=True), name="mymio-web")

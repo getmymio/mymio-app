@@ -7,6 +7,10 @@ function unsuitableRecording(reference:Reference) {
   return reference.speaker_check?.status==='multiple_speakers'||reference.speaker_check?.speech_activity?.status==='no_speech';
 }
 
+export function isEverydayRecording(reference:Reference) {
+  return !unsuitableRecording(reference)&&(reference.emotion??'neutral')==='neutral'&&(reference.speech_type??'normal')==='normal';
+}
+
 export function savedVoiceIssue(profile:Profile,primary:Reference|undefined,checkpoints:Checkpoint[]):VoiceNextStep|null {
   if(!checkpoints.some(model=>model.id===profile.checkpoint_id&&isReadyVoiceCheckpoint(model)))return {message:'This voice needs its speech model installed.',label:'Find the required model',href:'/models/'};
   if(!primary)return {message:'The default recording is missing. Choose a saved recording or add a new one.',label:'Choose a recording'};
@@ -31,10 +35,12 @@ export function nextVoiceStep(profiles:Profile[],references:Reference[],checkpoi
   const repair=choices[0];
   if(repair?.issue)return {href:`/voices/#voice-profile-${encodeURIComponent(repair.profile.id)}`,label:'Review saved voice',
     message:`${repair.profile.name} needs attention. ${repair.issue.message}`};
-  const usable=references.filter(item=>!unsuitableRecording(item));
+  const usable=references.filter(isEverydayRecording);
   if(usable.some(item=>item.transcript?.trim()))return {href:'/voices/#create-voice-profile',label:'Create your first voice',
     message:'You already have a transcribed recording. Choose it and name your first voice.'};
   if(usable.length)return {href:`/voices/#reference-recording-${encodeURIComponent(usable[0].id)}`,label:'Review your recording',
     message:`Listen to “${usable[0].name}” and add the words you spoke to create your first voice.`};
+  if(references.some(item=>!unsuitableRecording(item)))return {href:'/voices/#your-voice',label:'Create your first voice',
+    message:'Start with a neutral, everyday recording. You can add your saved speaking styles as extra takes.'};
   return {href:'/voices/#your-voice',label:'Create your first voice',message:'In Add a voice, record a short sample, upload a WAV, or find a speaker in YouTube or local media.'};
 }

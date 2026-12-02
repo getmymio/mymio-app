@@ -74,7 +74,7 @@ from .storage import Store, new_id, safe_id
 from .observability import Observer, current_operation_id, get_observer, observe, observer_scope, operation, router as observability_router
 from .observability_integration import ProjectLogHandler, WorkspaceActivity, router as diagnostics_router
 
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.2.1"
 MAX_UPLOAD = 25 * 1024 * 1024
 DEFAULT_ORIGINS = {"http://localhost:3001", "http://127.0.0.1:3001", "http://localhost:3002", "http://127.0.0.1:3002", "http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8765", "http://127.0.0.1:8765", "http://mymio.localhost", "tauri://localhost"}
 
@@ -260,7 +260,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         async def recover_provider_tip(payload, provider, identifier, **context):
             return await publish_donation(payload, provider, identifier, review_result={
                 "decision": "hold",
-                "reason": "Mymio stopped before this provider alert finished. Review it before it appears on stream.",
+                "reason": "Mymio could not finish this provider alert. Review it before it appears on stream.",
             }, **context)
 
         application.state.integrations = IntegrationManager(application.state.store, publish_donation, recover=recover_provider_tip)

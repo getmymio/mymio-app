@@ -4,6 +4,7 @@ import Link from '@/components/app-link';
 import { useEffect, useRef } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import {application,appUrl} from '@/lib/application';
+import {MYMIO_RELEASE_URL,MYMIO_SOURCE_ZIP_URL} from '@/lib/release';
 import {useInterfaceMode} from './interface-mode';
 import {keepDialogTabInside,keepWorkspaceDialogFocus,lockWorkspaceScroll,restoreWorkspaceDialogFocus} from './workspace-dialog-focus';
 import {SetupContinuation} from './setup-continuation';
@@ -18,8 +19,8 @@ function DownloadGuide() {
       <h3 id="help-download-mymio">Mymio</h3>
       <p>Use Mymio for streaming, voice generation and video editing.</p>
       <div className="help-download-links">
-        <a className="button" href="https://github.com/getmymio/mymio-app/archive/refs/tags/v0.2.0.zip">Download Mymio ZIP</a>
-        <a href="https://github.com/getmymio/mymio-app/releases/tag/v0.2.0" target="_blank" rel="noreferrer">Mymio release on GitHub</a>
+        <a className="button" href={MYMIO_SOURCE_ZIP_URL}>Download Mymio ZIP</a>
+        <a href={MYMIO_RELEASE_URL} target="_blank" rel="noreferrer">Mymio release on GitHub</a>
       </div>
       <ol>
         <li>Use the ZIP link above, or open <strong>Assets</strong> on GitHub and choose <strong>Source code (zip)</strong>.</li>

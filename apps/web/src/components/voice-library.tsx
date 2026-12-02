@@ -32,7 +32,7 @@ import {VoiceGenerationSettingsModal,type VoiceGenerationSettings} from './voice
 import {AudioGenerationReview} from './audio-generation-review';
 import {savedReviewPreview,stageReviewAudition} from '@/lib/review-audition';
 import type {ReviewPreview} from '@/lib/audio-generation-review';
-import {savedVoiceIssue,type VoiceNextStep} from '@/lib/setup-next-step';
+import {isEverydayRecording,savedVoiceIssue,type VoiceNextStep} from '@/lib/setup-next-step';
 
 const key=`mymio:voice-profile-draft:v1:${API}`;
 const referenceDetailsKey=`mymio:reference-details-draft:v1:${API}`;
@@ -448,7 +448,7 @@ export function VoiceLibrary({onMediaActive}:{onMediaActive:(active:boolean)=>vo
   const filteredVoices=profiles.filter(item=>librarySearchKey(item.name+' '+(checkpoints.find(model=>model.id===item.checkpoint_id)?.name??item.checkpoint_id)).includes(librarySearchKey(voiceQuery)));
   const filteredRecordings=references.filter(item=>item.id===referenceEditId||librarySearchKey(item.name+' '+item.transcript).includes(librarySearchKey(recordingQuery)));
   const recordingCards=filteredRecordings.map(item=><article id={`reference-recording-${item.id}`} key={item.id} tabIndex={-1} className="reference-card" aria-label={`Reference recording ${item.name}`}><div className="section-row"><h3>{item.name}</h3><small>{item.duration.toFixed(1)} seconds</small></div><div className="voice-sample-summary"><span>{emotionName(item.emotion)}</span><span>{speechTypeName(item.speech_type)}</span>{item.language_id&&<span lang={item.language_id}>{item.language_id.toUpperCase()}</span>}{item.normalization?.changed&&<span>{item.normalization.audition_gain_db?`Recording level +${item.normalization.audition_gain_db.toFixed(1)} dB`:'Recording prepared'}</span>}</div><audio controls preload="none" src={mediaUrl(item.url)} aria-label={item.name}/>{item.normalization?.changed&&<p className="muted">Prepared once before use; your original recording is kept. {item.original_audio_url&&<a href={mediaUrl(item.original_audio_url)} target="_blank" rel="noreferrer">Listen to original WAV</a>}</p>}{listeningMessage(item)&&<p>{listeningMessage(item)}</p>}{referenceEditId===item.id?<ReferenceDetailsEditor reference={item} onClose={closeReference} returnToDraft={returnToVoiceDraft}/>:<><p>{item.transcript||'No transcript added. Edit these details to add the exact words spoken in this recording.'}</p><button ref={button=>{if(button)referenceButtons.current.set(item.id,button);else referenceButtons.current.delete(item.id);}} type="button" className="button small" aria-label={`Edit details for ${item.name}`} disabled={Boolean(referenceEditId)} onClick={()=>editReference(item.id)}>Edit details</button></>}</article>);
-  const usableRecordings=references.filter(item=>item.transcript.trim()&&(item.emotion??'neutral')==='neutral'&&(item.speech_type??'normal')==='normal'&&item.speaker_check?.status!=='multiple_speakers'&&item.speaker_check?.speech_activity?.status!=='no_speech');
+  const usableRecordings=references.filter(item=>item.transcript.trim()&&isEverydayRecording(item));
   const hasUsableRecording=usableRecordings.length>0;
   function selectOnlySavedRecording(){
     if(draftReady&&!draftLocked&&!reference&&usableRecordings.length===1)choosePrimary(usableRecordings[0].id);

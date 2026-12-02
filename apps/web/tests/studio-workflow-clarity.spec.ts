@@ -2,11 +2,12 @@ import {test,expect} from '@playwright/test';
 import {mockHeart} from './heart-fixture';
 
 const sampleVideo={name:'My holiday video.mp4',mimeType:'video/mp4',buffer:Buffer.from('Unplayable local video fixture; no model or media export runs.')};
+const entry=(process.env.MYMIO_STUDIO_TEST_ENTRY??'/studio/')+'?tool=voiceover';
 
 test('navigates between the project and export by keyboard and returns from subtitle blocks to the script',async({page})=>{
  const heart=await mockHeart(page);
  await page.setViewportSize({width:320,height:900});
- await page.goto('/studio/');
+ await page.goto(entry);
  await expect(page.getByRole('heading',{name:'Voiceover project',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Quick test',exact:true})).toBeEnabled();
  const tasks=page.getByRole('tablist',{name:'Studio tasks'});
@@ -29,7 +30,7 @@ test('navigates between the project and export by keyboard and returns from subt
 });
 
 test('imports from the project toolbar, identifies the chosen file and explains what a project draft retains',async({page})=>{
- const heart=await mockHeart(page);await page.goto('/studio/');
+ const heart=await mockHeart(page);await page.goto(entry);
  const edit=page.getByRole('tab',{name:'Edit project'});
  const output=page.getByRole('tab',{name:/Preview & export/});
  const chooser=page.waitForEvent('filechooser');
@@ -50,7 +51,7 @@ test('imports from the project toolbar, identifies the chosen file and explains 
 });
 
 test('explains both video export requirements and blocks invalid trim values without losing audio or settings',async({page})=>{
- const heart=await mockHeart(page);await page.goto('/studio/');
+ const heart=await mockHeart(page);await page.goto(entry);
  const panel=page.getByRole('region',{name:'Video and voiceover export',exact:true});
  const output=page.getByRole('tab',{name:/Preview & export/});
  await output.click();

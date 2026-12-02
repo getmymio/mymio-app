@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+from mymio_heart import applications
 from mymio_heart.app import create_app
 
 
@@ -28,3 +29,37 @@ def test_both_app_development_origins_can_use_the_shared_heart(tmp_path):
             response = client.get("/api/profiles", headers={"Origin": origin})
             assert response.status_code == 200
             assert response.headers["access-control-allow-origin"] == origin
+
+
+def test_launcher_opens_my_voices_in_the_configured_live_export(tmp_path, monkeypatch):
+    checkout = tmp_path / "checkout"
+    monkeypatch.setattr(applications, "__file__", str(checkout / "core/mymio_heart/applications.py"))
+    monkeypatch.delenv("MYMIO_WEB_DIR", raising=False)
+    live = tmp_path / "installed-live"
+    (live / "voices").mkdir(parents=True)
+    (live / "index.html").write_text("<h1>Mymio Live</h1>")
+    (live / "voices/index.html").write_text("<h1>My voices</h1>")
+    monkeypatch.setenv("MYMIO_LIVE_DIR", str(live))
+
+    with TestClient(create_app(tmp_path / "data")) as client:
+        home = client.get("/", follow_redirects=False)
+        assert home.status_code == 307
+        assert home.headers["location"] == "/live/voices/"
+        landing = client.get("/")
+        assert landing.status_code == 200
+        assert "<h1>My voices</h1>" in landing.text
+
+
+def test_launcher_can_open_the_legacy_workspace_after_an_incomplete_export(tmp_path, monkeypatch):
+    monkeypatch.setattr(applications, "__file__", str(tmp_path / "core/mymio_heart/applications.py"))
+    for app in ("LIVE", "WEB"):
+        monkeypatch.delenv(f"MYMIO_{app}_DIR", raising=False)
+    for app in ("live", "web"):
+        export = tmp_path / "apps" / app / "out"
+        export.mkdir(parents=True)
+        (export / "index.html").write_text(f"<h1>{app}</h1>")
+
+    with TestClient(create_app(tmp_path / "data")) as client:
+        home = client.get("/")
+        assert home.status_code == 200
+        assert "<h1>web</h1>" in home.text

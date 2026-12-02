@@ -2,7 +2,7 @@ import {expect,test,type BrowserContext,type Page,type WebSocketRoute} from '@pl
 import {resolve} from 'node:path';
 
 const facecast = 'http://127.0.0.1:8765/live/facecast/index.html';
-const asset = resolve(__dirname,'../../live/public/facecast/index.html');
+const publicFiles = resolve(__dirname,'../../live/public/facecast');
 const viewerInputsOff = {
   enabled:false,
   donation_enabled:false,
@@ -13,9 +13,11 @@ const viewerInputsOff = {
 };
 
 async function serveFacecast(context: BrowserContext) {
-  const endpoint = new URL(facecast);
-  await context.route(url => url.origin === endpoint.origin && url.pathname === endpoint.pathname,
-    route => route.fulfill({path:asset,contentType:'text/html; charset=utf-8'}));
+  for (const filename of ['index.html','snow.js']) {
+    const endpoint = new URL(filename,facecast);
+    await context.route(url => url.origin === endpoint.origin && url.pathname === endpoint.pathname,
+      route => route.fulfill({path:resolve(publicFiles,filename)}));
+  }
   await context.route('**/api/avatar-interactions/settings',route => route.fulfill({json:viewerInputsOff}));
   await context.route('**/api/facecast/output',route => route.fulfill({json:{output:null}}));
 }
@@ -264,6 +266,50 @@ test('publishing updates the stable OBS URL without replacing an explicit avatar
     await expect.poll(() => canvasFrame(explicitSource)).toBe(legacyFrame);
   } finally {
     await obsContext.close();
+  }
+});
+
+test('an OBS source catches up after reconnecting during an avatar download',async ({page}) => {
+  await serveFacecast(page.context());
+  const sockets:WebSocketRoute[]=[];
+  await page.routeWebSocket(/\/ws\/events(?:\?|$)/,socket=>{
+    sockets.push(socket);
+    socket.send(JSON.stringify({type:'connected',version:2,avatar_interactions_enabled:false}));
+  });
+  await page.routeWebSocket(/\/ws\/facecast\/tracking\?role=output$/,socket=>
+    socket.send(JSON.stringify({type:'tracking_status',active:false})));
+  let published={revision:'initial',output:{v:1,avatar:'mara',background:'transparent',color:'#314159',size:100,mirror:false}};
+  let holdNext=false, heldRequestStarted=false;
+  let releaseRequest!:()=>void;
+  const release=new Promise<void>(resolve=>{releaseRequest=resolve;});
+  await page.route('**/api/facecast/output',async route=>{
+    const snapshot=published;
+    if (holdNext) {
+      holdNext=false;
+      heldRequestStarted=true;
+      await release;
+    }
+    await route.fulfill({json:snapshot});
+  });
+  const stableLink=facecast+'?view=output';
+  try {
+    await page.goto(stableLink);
+    await expect(page.locator('#obs-url')).toHaveValue(stableLink);
+    await expect.poll(()=>sockets.length).toBe(1);
+
+    published={revision:'before-disconnect',output:{...published.output,background:'green'}};
+    holdNext=true;
+    sockets[0].send(JSON.stringify({type:'facecast_output_changed'}));
+    await expect.poll(()=>heldRequestStarted).toBe(true);
+    await sockets[0].close();
+
+    published={revision:'latest',output:{...published.output,background:'solid'}};
+    await expect.poll(()=>sockets.length).toBe(2);
+    await expect(page.locator('#interaction-source-status')).toHaveText('Connected for viewer interactions.');
+    releaseRequest();
+    await expect(page.locator('#background')).toHaveValue('solid');
+  } finally {
+    releaseRequest();
   }
 });
 
@@ -642,4 +688,31 @@ test('an open OBS avatar source receives viewer effects after interactions are e
     id:'obs-bottle',effect:'bottle',source:'donation',text:'',
   }}));
   await expect.poll(health).toBe(85);
+});
+
+test('a late settings response does not turn off viewer effects enabled over the OBS socket',async ({page}) => {
+  await serveFacecast(page.context());
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const sockets=await mockCaptureSockets(page.context());
+  let releaseSettings!:()=>void;
+  const release=new Promise<void>(resolve=>{releaseSettings=resolve;});
+  await page.route('**/api/avatar-interactions/settings',async route=>{
+    await release;
+    await route.fulfill({json:viewerInputsOff});
+  });
+
+  try {
+    await page.goto(facecast+'?view=interactions');
+    await expect.poll(()=>Boolean(sockets.events)).toBe(true);
+    const socket=sockets.events!;
+    socket.send(JSON.stringify({type:'avatar_interaction_settings',enabled:true}));
+    await expect(page.locator('#interaction-source-status')).toHaveText('Connected for viewer interactions.');
+    releaseSettings();
+    await expect.poll(()=>page.evaluate(()=>window.eval('avatarInteractionConfigReady'))).toBe(true);
+
+    socket.send(JSON.stringify({type:'avatar_interaction',interaction:{id:'enabled-while-loading',effect:'bottle',source:'donation',text:''}}));
+    await expect.poll(()=>page.evaluate(()=>window.eval('avatarInteractionHealth()'))).toBe(85);
+  } finally {
+    releaseSettings();
+  }
 });

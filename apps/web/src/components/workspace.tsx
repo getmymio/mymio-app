@@ -7,6 +7,7 @@ import {Heart,useHeart} from './heart-context';
 export {useHeart} from './heart-context';
 import { AudioLines, Radio, LayoutGrid, ArrowUpRight, PanelLeftClose, CircleHelp, Check, X, RefreshCw, Monitor, Settings2,FlaskConical,Sparkles } from 'lucide-react';
 import { API, api, type Checkpoint, type Reference, type Profile, type Health } from '@/lib/api';
+import {MYMIO_RELEASE_TAG} from '@/lib/release';
 import {pollWhileVisible} from '@/lib/visible-polling';
 import './workspace-review.css';
 const Studio = dynamic(() => import('./studio-workspace').then(module => module.StudioWorkspace),{loading:()=> <div className="workspace-loading" role="status"><AudioLines size={22}/><p>Opening Studio…</p></div>});
@@ -126,7 +127,7 @@ function WorkspaceContent({view}:{view:View}) {
           <Link className={`nav-item ${view === 'settings' ? 'active' : ''}`} href="/settings/" aria-label="Settings" title="Settings" aria-current={view === 'settings' ? 'page' : undefined}><Settings2 size={18}/><span>Settings</span></Link>
           {application==='live'&&<WorkspaceObservabilityLink view={view}/>}
           <button className="nav-item" aria-label="Help and getting started" title="Help and getting started" disabled={!navReady} onClick={() => setHelp(true)}><CircleHelp size={18}/><span>Help & getting started</span><ArrowUpRight size={14}/></button>
-          <div className="sidebar-footer"><span className="user-avatar">M</span><div><strong>My personal space</strong><small>Mymio - v0.2.0</small></div><button className="icon-button" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} disabled={!navReady} onClick={() => setCollapsed(current => !current)}><PanelLeftClose size={16}/></button></div>
+          <div className="sidebar-footer"><span className="user-avatar">M</span><div><strong>My personal space</strong><small>Mymio - {MYMIO_RELEASE_TAG}</small></div><button className="icon-button" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} disabled={!navReady} onClick={() => setCollapsed(current => !current)}><PanelLeftClose size={16}/></button></div>
         </div>
       </aside>
       <MobileWorkspaceNavigation view={view} ready={navReady} onHelp={()=>setHelp(true)}/>

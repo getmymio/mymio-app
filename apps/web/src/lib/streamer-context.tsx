@@ -11,7 +11,7 @@ import { useHeart } from '@/components/workspace';
 import {appUrl} from './application';
 import {useStreamerSource} from './streamer-source';
 
-export type TestAlertDraft={user:string;amount:string;currency:string;text:string;voice:string;tier:string;sending:boolean;feedback:{kind:'sent'|'unconfirmed'|'rejected';message:string;submittedText:string;configuration?:string}|null};
+export type TestAlertDraft={user:string;amount:string;currency:string;text:string;voice:string;tier:string;open:boolean;sending:boolean;feedback:{kind:'sent'|'unconfirmed'|'rejected';message:string;submittedText:string;configuration?:string}|null};
 type SetupAcknowledgements={visualOnly:boolean;filters:string|null;obs:string|null;test:string|null};
 type LiveVoiceReadiness={default_profile_id:string|null;profile_ids:string[];issues:{code:string;message:string}[]};
 const freshSetup:SetupAcknowledgements={visualOnly:false,filters:null,obs:null,test:null};
@@ -124,7 +124,7 @@ export function StreamerProvider({ children }: { children: ReactNode }) {
   const [history, setHistory] = useState<Donation[]>([]);
   // Keep an unfinished test and its last receipt while the user checks another
   // Streamer section. This is page memory, separate from saved stream rules.
-  const [testDraft,setTestDraft]=useState<TestAlertDraft>({user:'Milo',amount:'10',currency:'GBP',text:'Thanks for the stream. This is a test alert!',voice:'',tier:'',sending:false,feedback:null});
+  const [testDraft,setTestDraft]=useState<TestAlertDraft>({user:'Milo',amount:'10',currency:'GBP',text:'Thanks for the stream. This is a test alert!',voice:'',tier:'',open:false,sending:false,feedback:null});
   const [setupAcknowledgements,setSetupAcknowledgements]=useState<SetupAcknowledgements>(freshSetup),[setupReady,setSetupReady]=useState(false),[setupNotice,setSetupNotice]=useState('');
   const [loaded, setLoaded] = useState(false), [saving, setSaving] = useState(false), [hydrated, setHydrated] = useState(false);
   const [missingOverlayFields,setMissingOverlayFields]=useState<DesignOption[]>([]);

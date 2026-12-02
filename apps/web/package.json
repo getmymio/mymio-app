@@ -1,6 +1,6 @@
 {
   "name": "@mymio/web",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
@@ -8,6 +8,8 @@
     "postbuild": "node scripts/normalize-export.mjs",
     "typecheck": "tsc --noEmit",
     "test": "playwright test",
+    "test:live": "playwright test --config playwright.live.config.ts",
+    "test:studio": "playwright test --config playwright.studio.config.ts",
     "test:performance": "playwright test --config playwright.performance.config.ts",
     "test:regression": "playwright test tests/regression- tests/bug-bash- tests/resource- tests/task-recovery-ux.spec.ts tests/speech-controls.unit.spec.ts tests/end-to-end-language-handoff.unit.spec.ts",
     "test:export": "node --test scripts/normalize-export.test.mjs"

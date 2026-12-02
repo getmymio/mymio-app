@@ -108,3 +108,47 @@ def test_failed_inbox_write_allows_provider_retry(tmp_path, monkeypatch):
         await manager.close()
 
     asyncio.run(run())
+
+
+def test_acknowledged_tip_retries_failed_live_queue_write(tmp_path, monkeypatch):
+    owner = {'X-Mymio-Launchpad': '1'}
+    secret = 'local-webhook-fixture'
+    event = {'verification_token': secret, 'type': 'Donation', 'from_name': 'Nova',
+             'message_id': 'receipt-retry', 'amount': '6.25', 'currency': 'EUR',
+             'is_public': True, 'message': 'Thanks for the stream!'}
+
+    with TestClient(create_app(tmp_path), client=('127.0.0.1', 7000)) as client:
+        client.app.state.donation_webhooks.port = 0
+        client.put('/api/live/queue/settings', json={'review_mode': 'off', 'paused': True}).raise_for_status()
+        client.post('/api/streamer/goals', json={'name': 'Goal', 'currency': 'EUR', 'target_amount': 50}).raise_for_status()
+        path = '/api/donation-webhooks/kofi'
+        reply = client.put(path, headers=owner, json={'secret': secret}).raise_for_status().json()
+        client.put(f'{path}/mode', headers=owner, json={'test_mode': False}).raise_for_status()
+
+        manager = client.app.state.integrations
+        save = manager.store.save
+        failed_write = False
+
+        def fail_first_live_queue_write():
+            nonlocal failed_write
+            if not failed_write and 'kofi:receipt-retry' in manager.store.data.get('streamer_tip_ledger', {}):
+                failed_write = True
+                raise OSError('Simulated transient workspace storage problem')
+            save()
+
+        monkeypatch.setattr(manager.store, 'save', fail_first_live_queue_write)
+        with httpx.Client(base_url=f"http://127.0.0.1:{reply['port']}", trust_env=False) as provider:
+            body = {'data': json.dumps(event)}
+            provider.post('/webhooks/kofi', data=body).raise_for_status()
+            client.portal.call(lambda: asyncio.wait_for(manager.pending.join(), 3))
+            assert failed_write
+            accepted, = client.get('/api/live/queue').json()['items']
+            assert accepted['status'] == 'held'
+            assert accepted['source'] == 'kofi'
+
+            provider.post('/webhooks/kofi', data=body).raise_for_status()
+            client.portal.call(lambda: asyncio.wait_for(manager.pending.join(), 3))
+            donation, = client.get('/api/donations').json()
+            assert donation['id'] == accepted['id']
+            assert client.get('/api/streamer/goals').json()[0]['current_amount'] == 6.25
+            assert manager.store.data.get('integration_pending') is None

@@ -352,6 +352,13 @@ class IntegrationManager:
     async def _pause_retry(self, seconds: float):
         await asyncio.sleep(seconds)
 
+    async def _retry_storage(self, delay):
+        self.dispatch_status = "retrying"
+        self.dispatch_message = "Donation storage is temporarily unavailable. Mymio will retry this waiting alert automatically."
+        self.dispatch_retries += 1
+        await self._pause_retry(delay)
+        return min(5, delay * 2)
+
     async def _persist_dispatch(self, changes, *, receipt=None):
         from .stream_intelligence import commit
 
@@ -370,11 +377,21 @@ class IntegrationManager:
                     commit(self.store, **updates)
                 return
             except OSError:
-                self.dispatch_status = "retrying"
-                self.dispatch_message = "Donation storage is temporarily unavailable. Mymio will retry this waiting alert automatically."
-                self.dispatch_retries += 1
-                await self._pause_retry(delay)
-                delay = min(5, delay * 2)
+                delay = await self._retry_storage(delay)
+
+    async def _deliver_tip(self, payload, provider, identifier, *, recovering, **kwargs):
+        deliver = self.recover if recovering else self.deliver
+        delay = 0.25
+        while True:
+            try:
+                return await deliver(payload, provider, identifier, **kwargs)
+            except OSError:
+                if provider not in WEBHOOK_PROVIDERS or self.recover is None:
+                    raise
+                # Webhooks have already been acknowledged. Keep the durable
+                # reservation and use Live's deduplicated, review-only recovery.
+                deliver = self.recover
+                delay = await self._retry_storage(delay)
 
     def _dispatch_ready(self):
         self.dispatch_status = "ready"
@@ -420,8 +437,8 @@ class IntegrationManager:
                 try:
                     clean = {key: value for key, value in tip.items() if not key.startswith('_')}
                     kwargs = {'viewer_identity': tip['_viewer_identity']} if tip.get('_viewer_identity') else {}
-                    deliver = self.recover if recovering else self.deliver
-                    result = await deliver(DonationRequest(**clean), provider, identifier, **kwargs)
+                    result = await self._deliver_tip(DonationRequest(**clean), provider, identifier,
+                                                     recovering=recovering, **kwargs)
                     if result and result.get("duplicate"):
                         state.duplicates += 1
                     else:

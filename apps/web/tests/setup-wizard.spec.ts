@@ -1,4 +1,5 @@
 import {test,expect,type Locator} from '@playwright/test';
+import {version} from '../../../package.json';
 import {mockHeart,HEART,reference,checkpoint} from './heart-fixture';
 
 const setupBase=process.env.MYMIO_LIVE_TEST_PREFIX??'';
@@ -30,6 +31,22 @@ test('Live keeps a first-run task accessible and opens setup on My Voices',async
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'My voices',exact:true})).toBeFocused();
+});
+
+test('Help uses this version’s download and shows the source setup steps',async({page})=>{
+  await mockHeart(page,{interfaceMode:'simple'});
+  await page.goto(setupBase+'/voices/');
+  await page.getByRole('button',{name:'Help and getting started',exact:true}).click();
+  const help=page.getByRole('dialog');
+  await help.getByText('Downloads and installation',{exact:true}).click();
+
+  const repository='https://github.com/getmymio/mymio-app';
+  await expect(help.getByRole('link',{name:'Download Mymio ZIP',exact:true}))
+    .toHaveAttribute('href',`${repository}/archive/refs/tags/v${version}.zip`);
+  await expect(help.getByRole('link',{name:'Mymio release on GitHub',exact:true}))
+    .toHaveAttribute('href',`${repository}/releases/tag/v${version}`);
+  await expect(help.getByText('setup.bat',{exact:true})).toBeVisible();
+  await expect(help.getByText('setup.command',{exact:true}).first()).toBeVisible();
 });
 
 test('the welcome art respects reduced motion, fits a narrow window and opens voice creation',async({page})=>{
@@ -513,6 +530,23 @@ test('a transcribed recording fast-starts profile creation without asking to rec
   await expect(dialog).toContainText('You already have a transcribed recording');
   await dialog.getByRole('link',{name:'Create your first voice'}).click();
   await expect(page.locator('#create-voice-profile')).toBeVisible();
+  expect(heart.requests).toEqual([]);
+});
+
+test('setup sends a first-time user with only a shout to an Everyday recording',async({page})=>{
+  const heart=await mockHeart(page,{firstRun:true,interfaceMode:'simple'});
+  await page.route(HEART+'/api/references',route=>route.fulfill({
+    headers:{'Access-Control-Allow-Origin':'*'},
+    json:[{...reference,name:'Saved shout',emotion:'excited',speech_type:'shout'}],
+  }));
+  await page.goto(setupBase+'/voices/');
+  const dialog=page.getByRole('dialog',{name:'Set up Mymio'});
+  const continueLink=dialog.getByRole('link',{name:'Create your first voice',exact:true});
+  await expect(continueLink).toHaveAttribute('href',setupBase+'/voices/#your-voice');
+  await expect(dialog).toContainText('Start with a neutral, everyday recording');
+  await continueLink.click();
+  await expect(page.getByRole('tab',{name:'Record microphone',exact:true})).toBeFocused();
+  await expect(page.getByRole('region',{name:'Record or upload a voice'})).toBeVisible();
   expect(heart.requests).toEqual([]);
 });
 

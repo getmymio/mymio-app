@@ -5,7 +5,7 @@ import {newVideoDraft} from '../src/lib/studio-video';
 const sourceId='1'.repeat(32);
 const jobId='2'.repeat(32);
 const base='/api/studio/video/sources/'+sourceId;
-const entry=(process.env.MYMIO_LIVE_TEST_PREFIX??'')+'/studio/?tool=video';
+const entry=(process.env.MYMIO_STUDIO_TEST_ENTRY??((process.env.MYMIO_LIVE_TEST_PREFIX??'')+'/studio/'))+'?tool=video';
 const job={id:jobId,kind:'studio_video_export',status:'complete',result:{
   video_url:'/api/studio/video/exports/'+jobId+'/video',srt_url:null,duration:3,
 }};

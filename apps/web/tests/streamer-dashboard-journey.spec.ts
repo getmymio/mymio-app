@@ -1,13 +1,14 @@
 import {test,expect} from '@playwright/test';
-import {HEART,mockHeart} from './heart-fixture';
+import {HEART} from './heart-fixture';
 import {mockLiveExtras} from './live-extras-fixture';
+import {mockSpeechSandbox} from './speech-sandbox-fixture';
 
 const livePrefix=process.env.MYMIO_LIVE_TEST_PREFIX??'';
 
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Content-Type','Access-Control-Allow-Methods':'GET,OPTIONS'};
 
-test('an empty dashboard offers a private rehearsal and gives an incoming alert priority',async({page})=>{
-  const heart=await mockHeart(page,{interfaceMode:'simple'});
+test('an empty dashboard rehearses privately and gives an incoming alert priority on return',async({page})=>{
+  const sandbox=await mockSpeechSandbox(page,{interfaceMode:'simple'});
   let held=0;
   await page.route(HEART+'/api/live/queue?view=summary',route=>route.fulfill({headers,json:{settings:{paused:false},active:null,counts:{held,queued:0,reviewing:0,delivered:0,failed:0,rejected:0,delivering:0}}}));
   await page.goto((process.env.MYMIO_LIVE_TEST_PREFIX??'')+'/streamer/');
@@ -15,11 +16,27 @@ test('an empty dashboard offers a private rehearsal and gives an incoming alert 
   const rehearse=summary.getByRole('link',{name:'Try a private donation'});
   await expect(rehearse).toHaveAttribute('href',/\/sandbox\/\?tab=donation$/);
   await expect(summary).toContainText('preview it on this computer');
+  await rehearse.click();
+  await expect(page).toHaveURL(livePrefix+'/sandbox/?tab=donation');
+  await page.getByRole('textbox',{name:'Sandbox message'}).fill('A private first donation.');
+  await page.getByRole('button',{name:'Test donation',exact:true}).click();
+  await page.getByRole('button',{name:'Generate speech',exact:true}).click();
+  const playback=page.getByRole('region',{name:'Private speech playback'});
+  const address=HEART+'/api/audio/sandbox-audio.wav';
+  const audio=playback.locator('.voice-preview-player audio');
+  await expect(audio).toHaveAttribute('src',address);
+  expect(await audio.evaluate((element:HTMLAudioElement)=>element.paused)).toBe(true);
+  const wav=page.waitForResponse(response=>response.url()===address);
+  await playback.getByRole('button',{name:'Play preview',exact:true}).click();
+  expect((await wav).ok()).toBe(true);
+  await expect(playback.getByRole('alert')).toHaveCount(0);
+  expect(sandbox.requests.map(request=>request.path)).toEqual(['/api/sandbox/prepare','/api/sandbox/render']);
+
   held=1;
-  await page.locator('.sd-toolbar').getByRole('button',{name:'Refresh',exact:true}).click();
+  await page.goBack();
   await expect(summary.getByRole('heading')).toHaveText('1 alert needs your approval');
   await expect(rehearse).toHaveCount(0);
-  expect(heart.requests).toEqual([]);
+  expect(sandbox.liveRequests).toEqual([]);
 });
 
 test('can recover unavailable queue settings inside the open dialog',async({page})=>{
@@ -102,6 +119,47 @@ test('exposes held alerts and setup shortcuts on the dashboard with focused navi
   await expect(page.locator('.sd-sandbox')).toHaveAttribute('open','');
   await expect(page.getByRole('textbox',{name:'From',exact:true})).toBeFocused();
   expect(heart.requests).toEqual([]);
+});
+
+test('returning from review keeps the dashboard test open without resending it',async({page})=>{
+  const heart=await mockLiveExtras(page,{interfaceMode:'simple'});
+  const sent:unknown[]=[];
+  await page.route(HEART+'/api/donations',route=>{
+    if(route.request().method()==='OPTIONS')return route.fulfill({
+      status:204,headers:{...headers,'Access-Control-Allow-Methods':'GET,POST,OPTIONS'},
+    });
+    if(route.request().method()!=='POST')return route.fallback();
+    const body=route.request().postDataJSON();
+    sent.push(body);
+    const item={...heart.items[0],...body,id:'obs-test',status:'held'};
+    heart.items.push(item);
+    return route.fulfill({status:202,headers,json:item});
+  });
+
+  await page.goto(livePrefix+'/streamer/');
+  const form=page.locator('.sd-sandbox');
+  await page.getByRole('button',{name:'Set up test alert',exact:true}).click();
+  await form.getByLabel('From',{exact:true}).fill('OBS rehearsal');
+  await form.getByRole('textbox',{name:'Donation message'}).fill('Check this message after approval.');
+  await form.getByRole('button',{name:'Trigger test alert'}).click();
+  const feedback=form.locator('#streamer-test-feedback');
+  await expect(feedback).toContainText('Your test is waiting for approval.');
+  await feedback.getByRole('button',{name:'Open review queue'}).click();
+  const alert=page.getByRole('article',{name:'Alert from OBS rehearsal'});
+  await expect(alert).toContainText('Test alert');
+  await alert.getByRole('button',{name:'Approve alert'}).click();
+  await expect(alert).toHaveCount(0);
+
+  await page.goBack();
+  await expect(form).toHaveAttribute('open','');
+  await expect(feedback).toBeVisible();
+  await expect(form.getByRole('textbox',{name:'Donation message'})).toHaveValue('Check this message after approval.');
+  await form.locator('summary').first().click();
+  await page.getByRole('tab',{name:'Review queue'}).click();
+  await page.goBack();
+  await expect(form).not.toHaveAttribute('open','');
+  expect(sent).toEqual([expect.objectContaining({is_test:true,text:'Check this message after approval.'})]);
+  expect(heart.requests.map(request=>request.path)).toEqual(['/api/live/queue/obs-test/approve']);
 });
 
 test('distinguishes preparing, paused, cooldown and failed queue refresh without discarding loaded counts',async({page})=>{

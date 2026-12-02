@@ -58,12 +58,14 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
   const mounted = useRef(true), requestVersion = useRef(0),request=useRef<AbortController|null>(null);
   const goalNameInput=useRef<HTMLInputElement>(null),goalHeading=useRef<HTMLHeadingElement>(null),goalReturn=useRef<HTMLElement|null>(null),editorWasOpen=useRef(false);
   const sandbox=useRef<HTMLDetailsElement>(null),testSender=useRef<HTMLInputElement>(null);
+  const setTestOpen=useCallback((open:boolean)=>setTestDraft(current=>current.open===open?current:{...current,open}),[setTestDraft]);
   const openTest=useCallback(()=>{
     if(!sandbox.current)return;
+    setTestOpen(true);
     sandbox.current.open=true;
     testSender.current?.focus({preventScroll:true});
     sandbox.current.scrollIntoView({block:'start'});
-  },[]);
+  },[setTestOpen]);
   useEffect(()=>{
     if(new URL(window.location.href).searchParams.get('setup')!=='test')return;
     const frame=requestAnimationFrame(openTest);
@@ -244,7 +246,7 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
 
       <section className="panel sd-readiness"><div className="panel-header"><h2><Radio size={17}/>Connection and voice status</h2><span className={`sd-connection-badge ${online && connected ? 'is-online' : ''}`}><span className={`status-dot ${online && connected ? 'online' : ''}`}/>{online && connected ? 'Feed connected' : 'Feed offline'}</span></div><div className="panel-content"><div className="sd-readiness-row"><span className="sd-readiness-icon"><Radio size={16}/></span><div><strong>Live alert feed</strong><small>{online ? connected ? 'Receiving events from Heart' : 'Waiting for the alert connection' : 'Start Mymio Heart to connect'}</small></div></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Mic2 size={16}/></span><div><strong>{voiceLabel}</strong><small>{voiceHelp}</small></div><button className="icon-button" aria-label="Choose Streamer voice rules" onClick={() => onNavigate('voices')}><ArrowRight size={15}/></button></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Link2 size={16}/></span><div><strong>{providerError ? 'Provider status unavailable' : providerCount ? `${providerCount} provider${providerCount === 1 ? '' : 's'} connected` : 'Connect your community'}</strong><small>{recovering ? 'Alert delivery needs attention' : 'Donation connections'}</small></div><button className="icon-button" aria-label="Open provider connections" onClick={() => onNavigate('connections')}><ArrowRight size={15}/></button></div><div className="sd-quick-actions"><button onClick={() => onNavigate('overlay')}><Sparkles size={15}/><span>Design your overlay</span><ArrowUpRight size={14}/></button><button onClick={() => onNavigate('moderation')}><ShieldCheck size={15}/><span>Review moderation</span><ArrowUpRight size={14}/></button></div></div></section>
       <div className="sd-alert-monitor"><OverlayPreview/></div>
-      <details ref={sandbox} className="panel sd-sandbox" data-guide-destination="obs-test"><summary><span className="sd-sandbox-icon"><Sparkles size={19}/></span><span><strong>Send a test alert</strong><small>Runs through your live queue and OBS</small></span><Plus size={16}/></summary><form className="panel-content" onSubmit={event => void sendTest(event)}>
+      <details ref={sandbox} open={testDraft.open} onToggle={event=>setTestOpen(event.currentTarget.open)} className="panel sd-sandbox" data-guide-destination="obs-test"><summary><span className="sd-sandbox-icon"><Sparkles size={19}/></span><span><strong>Send a test alert</strong><small>Runs through your live queue and OBS</small></span><Plus size={16}/></summary><form className="panel-content" onSubmit={event => void sendTest(event)}>
         <p className="sd-data-note">These tests enter your live queue and can appear in OBS. For a private donation test, use the <Link href="/sandbox/?tab=donation">Speech sandbox</Link>.</p>
         <div className="form-grid">
           <label>From<input ref={testSender} required maxLength={80} value={testUser} onChange={event => setTestUser(event.target.value)}/></label>

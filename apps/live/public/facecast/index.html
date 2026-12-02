@@ -8096,6 +8096,7 @@
     let companionReconnect = null;
     let companionBackoff = 2000;
     let viewerInteractionsEnabled=false;
+    let viewerInteractionsRevision=0;
     let avatarInteractionConfigReady=false;
     let interactionPreviewSequence=0;
     const avatarInteractionSyncKey='mymio.facecast.viewer-inputs.updated';
@@ -8210,8 +8211,10 @@
     function showViewerConnection(value) {
       interactionStatus('interaction-source-status',viewerInteractionsEnabled || inCapture?value:'');
     }
-    function setViewerInteractionsEnabled(value) {
-      if (typeof value!=='boolean' || viewerInteractionsEnabled===value) return;
+    function setViewerInteractionsEnabled(value,fromSocket=false) {
+      if (typeof value!=='boolean') return;
+      if (fromSocket) viewerInteractionsRevision++;
+      if (viewerInteractionsEnabled===value) return;
       viewerInteractionsEnabled=value;
       if (!value) {
         clearAvatarInteractions();
@@ -8219,8 +8222,9 @@
       }
       refreshFacecastEvents();
     }
-    function applyAvatarInteractionSettings(settings) {
-      setViewerInteractionsEnabled(settings.enabled===true);
+    function applyAvatarInteractionSettings(settings,revision) {
+      // A live update received during a settings request takes precedence over its snapshot.
+      if (viewerInteractionsRevision===revision) setViewerInteractionsEnabled(settings.enabled===true);
       avatarInteractionConfigReady=true;
       $('interaction-settings').hidden=false;
       $('interaction-live-enabled').checked=viewerInteractionsEnabled;
@@ -8240,8 +8244,9 @@
       const retry=$('interaction-retry');
       retry.disabled=true;
       interactionStatus(status,'Checking whether Mymio Live can receive viewer interactions…');
+      const revision=viewerInteractionsRevision;
       try {
-        applyAvatarInteractionSettings(await interactionApi('/api/avatar-interactions/settings'));
+        applyAvatarInteractionSettings(await interactionApi('/api/avatar-interactions/settings'),revision);
         $('interaction-retry-row').hidden=true;
         interactionStatus(status,'');
         interactionStatus('interaction-live-status',viewerInteractionsEnabled?'Viewer interactions are enabled.':'Viewer interactions are off.');
@@ -8283,12 +8288,13 @@
       }
       const button=$('interaction-save');
       button.disabled=true;
+      const revision=viewerInteractionsRevision;
       try {
         const settings=await interactionApi('/api/avatar-interactions/settings','PUT',{
           enabled:$('interaction-live-enabled').checked,donation_enabled:$('interaction-use-donations').checked,
           donation_min_amount:minimum,twitch_rewards:rewards,cooldown_seconds:cooldown,outfit_seconds:outfitSeconds,
         });
-        applyAvatarInteractionSettings(settings);
+        applyAvatarInteractionSettings(settings,revision);
         try { localStorage.setItem(avatarInteractionSyncKey,String(Date.now())); } catch {}
         interactionStatus(status,viewerInteractionsEnabled?'Viewer inputs saved.':'Viewer interactions are off.');
       } catch (error) {
@@ -8465,9 +8471,13 @@
         let event;
         try { event=JSON.parse(data); } catch { return; }
         if (event?.type==='connected' && event.version===2) {
+          const reconnecting=companionReconnect!==null;
+          clearTimeout(companionReconnect);
+          companionReconnect=null;
           companionBackoff=2000;
-          setViewerInteractionsEnabled(event.avatar_interactions_enabled);
-          if (plainObsOutput() && !publishedLoad) void loadPublishedOutput();
+          setViewerInteractionsEnabled(event.avatar_interactions_enabled,true);
+          // An in-flight read may have started before a publish missed during the outage.
+          if (plainObsOutput() && (reconnecting || !publishedLoad)) void loadPublishedOutput();
           if (companionSettings.events) showCompanionConnection('Connected. The avatar can react as live donations and persona replies play.');
           showViewerConnection('Connected for viewer interactions.');
           return;
@@ -8477,7 +8487,7 @@
           return;
         }
         if (event?.type==='avatar_interaction_settings') {
-          setViewerInteractionsEnabled(event.enabled);
+          setViewerInteractionsEnabled(event.enabled,true);
           if (event.enabled===true) showViewerConnection('Connected for viewer interactions.');
           return;
         }

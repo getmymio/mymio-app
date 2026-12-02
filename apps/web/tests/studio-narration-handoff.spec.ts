@@ -4,6 +4,7 @@ import {HEART,mockHeart,silentWav} from './heart-fixture';
 import {exportFingerprint,newVideoDraft} from '../src/lib/studio-video';
 
 const id='e'.repeat(32);
+const entry=(process.env.MYMIO_STUDIO_TEST_ENTRY??'/studio/')+'?tool=video';
 const exportPath='/api/studio/video/exports/'+'f'.repeat(32)+'/video';
 const original='My saved narration is still here.';
 const clip=process.env.MYMIO_STUDIO_BROWSER_FIXTURE?readFileSync(process.env.MYMIO_STUDIO_BROWSER_FIXTURE):silentWav(1);
@@ -23,7 +24,7 @@ async function openFinishedEdit(page:Page) {
   await page.route(HEART+'/api/studio/video/sources',route=>route.fulfill({json:{sources:[source]}}));
   await page.route(HEART+'/api/studio/video/sources/'+id,route=>route.fulfill({json:source}));
   await page.route(HEART+source.media_url,route=>route.fulfill({contentType:process.env.MYMIO_STUDIO_BROWSER_FIXTURE?'video/mp4':'audio/wav',body:clip}));
-  await page.goto('/studio/?tool=video');
+  await page.goto(entry);
   return page.getByRole('button',{name:'Narrate this edit'});
 }
 

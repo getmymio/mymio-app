@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mymio-heart"
-version = "0.2.0"
+version = "0.2.1"
 description = "Local speech engine shared by Mymio Studio and Mymio Live"
 requires-python = ">=3.11"
 dependencies = [
