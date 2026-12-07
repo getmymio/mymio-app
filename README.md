@@ -8,7 +8,7 @@ Mymio is a local toolkit for streaming, speech, and video editing.
 
 ## Download and install Mymio
 
-[Download Mymio v0.2.2 (ZIP)](https://github.com/getmymio/mymio-app/archive/refs/tags/v0.2.2.zip). GitHub also lists the ZIP as **Source code (zip)** under **Assets** on the [Mymio release page](https://github.com/getmymio/mymio-app/releases/tag/v0.2.2).
+[Download Mymio v0.2.2 (ZIP)](https://github.com/getmymio/mymio-app/releases/download/v0.2.2/Mymio-0.2.2-source.zip). GitHub lists this file as **Mymio source ZIP** under **Assets** on the [Mymio release page](https://github.com/getmymio/mymio-app/releases/tag/v0.2.2).
 
 ### Windows (64-bit x64)
 

@@ -38,7 +38,7 @@ test('the source release has notes, tagged download links and setup entry points
   const readme = read('README.md');
   for (const link of [
     `https://github.com/getmymio/mymio-app/releases/tag/${tag}`,
-    `https://github.com/getmymio/mymio-app/archive/refs/tags/${tag}.zip`,
+    `https://github.com/getmymio/mymio-app/releases/download/${tag}/Mymio-${manifest.version}-source.zip`,
   ]) {
     assert.ok(readme.includes(`(${link})`), `README.md must link to ${link}.`);
   }

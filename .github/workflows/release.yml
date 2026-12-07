@@ -33,8 +33,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
+          archive="Mymio-${RELEASE_TAG#v}-source.zip"
+          git archive --format=zip --prefix="mymio-app-${RELEASE_TAG#v}/" --output="$archive" HEAD
           if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
-            printf 'Release %s already exists.\n' "$RELEASE_TAG"
+            if ! gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | grep -Fx "$archive"; then
+              gh release upload "$RELEASE_TAG" "${archive}#Mymio source ZIP"
+            fi
             exit 0
           fi
 
@@ -55,4 +59,4 @@ jobs:
             options+=(--prerelease)
           fi
           gh release create "$RELEASE_TAG" --verify-tag --title "Mymio $RELEASE_TAG" \
-            --notes-file "$notes" "${options[@]}"
+            --notes-file "$notes" "${options[@]}" "${archive}#Mymio source ZIP"
