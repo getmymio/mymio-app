@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import {Terminal} from 'lucide-react';
 import {JobCompletionProvider} from './job-completion-provider';
 import './observability-drawer.css';
-import {API,api} from '@/lib/api';
+import {api,heartOrigin,mediaUrl} from '@/lib/api';
 import {LIVE_LOG_LIMIT,browserErrorReport,logEvent,logSettings,logSocketUrl,logSocketRetry,mergeLogs,operation,takeBrowserErrorBudget,type LogEvent,type LogSettings,type Operation} from '@/lib/observability';
 
 type Connection='idle'|'connecting'|'live'|'reconnecting'|'stopped'|'offline';
@@ -38,7 +38,7 @@ export function ObservabilityProvider({online,children}:{online:boolean;children
       const controller=new AbortController();requests.add(controller);const timer=setTimeout(()=>controller.abort(),3000);
       // Send a count and a validated exception type only. Never forward the
       // browser message, stack, URL, rejected value or console output.
-      void fetch(`${API}/api/observability/client`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(browserErrorReport(kind,error)),signal:controller.signal})
+      void fetch(mediaUrl('/api/observability/client'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(browserErrorReport(kind,error)),signal:controller.signal})
         .catch(()=>{}).finally(()=>{clearTimeout(timer);requests.delete(controller);});
     };
     const error=(event:ErrorEvent)=>report('browser_error',event.error);
@@ -86,7 +86,7 @@ export function ObservabilityProvider({online,children}:{online:boolean;children
     let closed=false,attempt=0,socket:WebSocket|null=null,timer:ReturnType<typeof setTimeout>|undefined,stable:ReturnType<typeof setTimeout>|undefined;
     const connect=()=>{
       if(closed)return;setConnection(attempt?'reconnecting':'connecting');
-      try{socket=new WebSocket(logSocketUrl(API,lastId.current,stream));}catch{setConnection('stopped');return;}
+      try{socket=new WebSocket(logSocketUrl(heartOrigin(),lastId.current,stream));}catch{setConnection('stopped');return;}
       const current=socket;
       current.onopen=()=>{if(closed)return;setConnection('live');stable=setTimeout(()=>{attempt=0;},10000);};
       current.onmessage=event=>{

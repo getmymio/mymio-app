@@ -1,22 +1,47 @@
 'use client';
 
-import {ExternalLink,Layers,ScanFace} from 'lucide-react';
-import {appUrl} from '@/lib/application';
+import {ExternalLink,Layers,Palette,ScanFace} from 'lucide-react';
+import {addOnsHref, canOpenAddOn, type Extension} from '@/lib/add-ons';
+import {useAddOns} from './add-ons-context';
 import {FacecastGameTools} from './facecast-scoreboard';
 import './streamer-facecast.css';
 
-const facecast=appUrl('live','/facecast/index.html');
-const cameraEffects=facecast+'?workspace=effects';
+function FacecastAvailability({extension, version, checking}: {extension?: Extension; version: 'V1' | 'V2'; checking: boolean}) {
+  const id = version === 'V1' ? 'facecast-v1' : 'facecast-v2';
+  const message = extension?.restart_required ? 'Reopen Mymio to finish activating this add-on.'
+    : extension?.status === 'installing' ? 'Installation is in progress.'
+    : extension?.status === 'available' ? 'Install this add-on to use its avatar and camera tools.'
+    : extension?.status === 'error' ? 'Installation needs attention.'
+    : checking ? 'Checking availability…' : 'Check availability in Add-ons.';
+
+  return <section className="panel facecast-entry-card" aria-label={`Facecast ${version}`}>
+    <div className="facecast-entry-heading">
+      <span className="facecast-entry-icon"><ScanFace size={26} aria-hidden="true"/></span>
+      <div><h3>Facecast {version}</h3><p>{message}</p></div>
+    </div>
+    <div className="facecast-entry-actions">
+      <a className="button primary" href={`${addOnsHref}#extension-${id}`}>Manage Facecast {version}</a>
+    </div>
+  </section>;
+}
 
 export function StreamerFacecast(){
+  const {extensions, loadError} = useAddOns();
+  const v1 = extensions?.find(item=>item.id==='facecast-v1');
+  const v2 = extensions?.find(item=>item.id==='facecast-v2');
+  const facecast = v1 && canOpenAddOn(v1) ? v1.open_path : null;
+  const cameraEffects = facecast + '?workspace=effects';
+  const facecastV2 = v2 && canOpenAddOn(v2) ? v2.open_path : null;
+  const checking = !extensions && !loadError;
+
   return <div className="streamer-facecast">
-    <div className="facecast-entry-grid">
+    {facecast ? <div className="facecast-entry-grid" role="group" aria-label="Facecast V1">
       <section className="panel facecast-entry-card facecast-entry-avatar" aria-labelledby="facecast-avatar-heading">
         <div className="facecast-entry-heading">
           <span className="facecast-entry-icon"><ScanFace size={26} aria-hidden="true"/></span>
           <div>
             <h3 id="facecast-avatar-heading">Avatar studio</h3>
-            <p>Replace your webcam on stream with a character that follows your face or voice.</p>
+            <p>Open the Facecast V1 avatar library and creator.</p>
           </div>
         </div>
         <div className="facecast-entry-actions">
@@ -56,7 +81,20 @@ export function StreamerFacecast(){
           <p>Start your camera in <strong>Tracking</strong> if you want to duck. Enable <strong>Track hands</strong> to catch objects. <strong>Preview in OBS</strong> plays the effect on your source and can be seen on air.</p>
         </details>
       </section>
-    </div>
+    </div> : <FacecastAvailability extension={v1} version="V1" checking={checking}/>}
+    {facecastV2 ? <section className="panel facecast-entry-card" aria-labelledby="facecast-v2-heading">
+      <div className="facecast-entry-heading">
+        <span className="facecast-entry-icon"><Palette size={26} aria-hidden="true"/></span>
+        <div>
+          <h3 id="facecast-v2-heading">Facecast V2</h3>
+          <p>Compare avatar art styles, preview expressions and head movement, then publish to OBS.</p>
+        </div>
+      </div>
+      <div className="facecast-entry-actions">
+        <a className="button primary" href={facecastV2+'?tab=avatar'} target="_blank" rel="noopener noreferrer">Open V2 avatar studio <ExternalLink size={14} aria-hidden="true"/></a>
+        <a className="button" href={facecastV2+'?workspace=effects'} target="_blank" rel="noopener noreferrer">Open V2 camera effects <ExternalLink size={14} aria-hidden="true"/></a>
+      </div>
+    </section> : <FacecastAvailability extension={v2} version="V2" checking={checking}/>}
     <FacecastGameTools/>
     <details className="panel facecast-entry-shared-help facecast-entry-help">
       <summary>Use a webcam already open in OBS</summary>

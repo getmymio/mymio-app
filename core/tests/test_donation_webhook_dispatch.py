@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import hashlib
 import hmac
 import json
 from urllib.parse import urlencode
@@ -14,17 +15,20 @@ from mymio_heart.integrations import IntegrationManager, normalized_tip
 from mymio_heart.storage import Store
 
 
-@pytest.mark.parametrize('provider', ['kofi', 'buymeacoffee', 'fourthwall'])
+@pytest.mark.parametrize('provider', ['kofi', 'buymeacoffee', 'fourthwall', 'streampay', 'tipped'])
 def test_webhook_receiver_delivers_once_to_live_moderation(tmp_path, provider):
-    secret = 'local-webhook-fixture'
+    secret = 'ab' * 24 if provider == 'tipped' else 'local-webhook-fixture'
+    currency = 'PLN' if provider in ('streampay', 'tipped') else 'EUR'
     owner = {'X-Mymio-Launchpad': '1'}
     with TestClient(create_app(tmp_path), client=('127.0.0.1', 7000)) as client:
         client.app.state.donation_webhooks.port = 0
         client.put('/api/live/queue/settings', json={'review_mode': 'manual', 'paused': True}).raise_for_status()
-        client.post('/api/streamer/goals', json={'name': 'Goal', 'currency': 'EUR', 'target_amount': 50}).raise_for_status()
+        client.post('/api/streamer/goals', json={'name': 'Goal', 'currency': currency, 'target_amount': 50}).raise_for_status()
         path = f'/api/donation-webhooks/{provider}'
         reply = client.put(path, headers=owner, json={'secret': secret}).raise_for_status().json()
         endpoint = f"http://127.0.0.1:{reply['port']}/webhooks/{provider}"
+        if provider == 'tipped':
+            endpoint += f'/{secret}'
 
         def send(identifier, test):
             headers = {'Content-Type': 'application/json'}
@@ -40,11 +44,35 @@ def test_webhook_receiver_delivers_once_to_live_moderation(tmp_path, provider):
                                   'currency': 'EUR', 'note_hidden': True, 'support_note': 'Private message'}}
                 body = json.dumps(event).encode()
                 headers['x-signature-sha256'] = hmac.digest(secret.encode(), body, 'sha256').hex()
-            else:
+            elif provider == 'fourthwall':
                 event = {'id': identifier, 'type': 'DONATION', 'testMode': test,
                          'data': {'username': 'Nova', 'amounts': {'total': {'value': 6.25, 'currency': 'EUR'}}}}
                 body = json.dumps(event).encode()
                 headers['x-fourthwall-hmac-sha256'] = base64.b64encode(hmac.digest(secret.encode(), body, 'sha256')).decode()
+            elif provider == 'streampay':
+                paid_at = '2026-01-13T15:31:17+01:00'
+                payment_id = '019bb7c4-99b8-7064-a44c-e8159b115dd' + ('f' if test else 'a')
+                event = {
+                    'event': 'message:new', 'attempt': 1, 'webhook_id': '019bb798-1bea-712b-88e5-2c07af30b3c6',
+                    'message_id': '01KEVW9EA3HNM1PX7WH3CWZAMT',
+                    'data': {
+                        'id': payment_id, 'nickname': 'Nova', 'price': '6.25', 'price_after_commission': '5.25',
+                        'original_message': 'Private message', 'filtered_message': 'Dzięki za stream!',
+                        'payment_method': {'id': 'BLIK', 'name': 'BLIK'}, 'goal': {'id': None, 'name': None},
+                        'paid_at': paid_at, 'created_at': paid_at,
+                    },
+                }
+                signed = '|'.join((
+                    'message:new', '1', event['webhook_id'], event['message_id'], payment_id, 'Nova',
+                    '6.25', '5.25', 'Private message', 'Dzięki za stream!', 'BLIK', 'BLIK', '', '', paid_at,
+                    paid_at, secret,
+                ))
+                event['signature'] = hashlib.sha256(signed.encode()).hexdigest()
+                body = json.dumps(event, ensure_ascii=False).encode()
+            else:
+                event = {'settled_at': '2025-12-30T21:56:10.000Z', 'order_id': identifier,
+                         'amount': 625, 'currency': 'PLN', 'payer_name': 'Nova', 'message': 'Dzięki za stream!'}
+                body = json.dumps(event, ensure_ascii=False).encode()
             assert httpx.post(endpoint, headers=headers, content=body, trust_env=False).status_code == 200
 
         send('test-event', True)
@@ -52,15 +80,18 @@ def test_webhook_receiver_delivers_once_to_live_moderation(tmp_path, provider):
         assert client.get('/api/streamer/goals').json()[0]['current_amount'] == 0
         states = client.get('/api/donation-webhooks', headers=owner).json()['providers']
         assert next(row for row in states if row['id'] == provider)['last_test_at']
-        if provider == 'kofi':
+        if provider in ('kofi', 'streampay', 'tipped'):
             client.put(f'{path}/mode', headers=owner, json={'test_mode': False}).raise_for_status()
+            send('test-event', True)
         send('payment-1', False)
         send('payment-1', False)
         manager = client.app.state.integrations
         client.portal.call(lambda: asyncio.wait_for(manager.pending.join(), 2))
         entry, = client.get('/api/live/queue').json()['items']
-        assert (entry['source'], entry['status'], entry['currency'], entry['is_test']) == (provider, 'held', 'EUR', False)
+        assert (entry['source'], entry['status'], entry['currency'], entry['is_test']) == (provider, 'held', currency, False)
         assert 'Private message' not in entry['text']
+        if currency == 'PLN':
+            assert entry['text'] == 'Dzięki za stream!'
         assert client.get('/api/streamer/goals').json()[0]['current_amount'] == 6.25
 
 

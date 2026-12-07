@@ -20,6 +20,7 @@ from .training_checks import training_language
 from .training_data import inspect_wav
 from .reference_preparation import prepare_reference_clip
 from .voice_import_delivery import delivery_suggestions, everyday_preference
+from .voice_import_models import VOCAL_REFERENCE_MAX_SECONDS, VOCAL_REFERENCE_MIN_SECONDS
 from .voice_import_pcm import channel_policy
 from .voice_import_quality import cleanup_timing_uncertain, reference_classification
 from .voice_samples import MAX_SAMPLES, profile_samples
@@ -117,6 +118,8 @@ def _candidate(store, record, identifier, *, suggestions=None, publication=False
     info = inspect_wav(path, include_quality=True)
     if not .3 <= info['duration'] <= 30:
         raise HTTPException(422, 'A saved voice recording must be 0.3–30 seconds. Select a 3–10 second reference for best results.')
+    if value.get('vocal_reference') and not VOCAL_REFERENCE_MIN_SECONDS <= info['duration'] <= VOCAL_REFERENCE_MAX_SECONDS:
+        raise HTTPException(422, f'Choose {VOCAL_REFERENCE_MIN_SECONDS}–{VOCAL_REFERENCE_MAX_SECONDS} seconds for a vocal take.')
     # Intake verification also covers older imports and edited audio. A persona
     # label, listening checkbox or global cluster cannot override known mixing.
     purity = value.get('speaker_purity') or {}
@@ -139,6 +142,8 @@ def _candidate(store, record, identifier, *, suggestions=None, publication=False
             value['_speaker_evidence_stale'] = False
     if purity.get('status') == 'multiple_speakers':
         raise HTTPException(422, 'Different voices were detected inside this recording. Choose or trim one uninterrupted speaker phrase; assigning a persona cannot separate their voices.')
+    if value.get('vocal_reference') and purity.get('status') != 'single_speaker':
+        raise HTTPException(422, 'The longer take did not pass its single-speaker check. Choose a clearer passage or shorten it to one spoken phrase.')
     if purity.get('status') == 'uncertain' and not value.get('reviewed'):
         raise HTTPException(422, 'The single-speaker check is uncertain. Listen to the entire reference and mark it reviewed, or choose a clearer single-person passage.')
     # A source-level crowd/overlap remains disqualifying. A verdict about the
@@ -178,6 +183,8 @@ def _prepare_take(store, candidate, source, cancelled):
         from .reference_comparison import speech_absent
         if purity.get('status') == 'multiple_speakers' or speech_absent(purity):
             raise PreparedVoiceNeedsReview('The prepared recording does not contain one clear speaker. Choose a clearer uninterrupted passage.', hard=True)
+        if purity.get('status') != 'single_speaker' and candidate.get('vocal_reference'):
+            raise PreparedVoiceNeedsReview('The prepared vocal take did not pass the single-speaker check. Choose a clearer passage.', hard=False)
         if purity.get('status') == 'uncertain' and not candidate.get('reviewed'):
             raise PreparedVoiceNeedsReview('The prepared recording needs a listening check. Listen closely for changing voices before accepting it.', hard=False)
         prepared['speaker_check'] = purity
@@ -377,7 +384,9 @@ def publish_import(store, record, selected_ids, profile_names, default_languages
             anchors = [index for index in ranked if checked[index][2] == default]
             if not anchors:
                 raise HTTPException(422, f'Choose an Everyday recording in {default} for {name}. Listen to an ordinary speaking sample and confirm Neutral and Normal, or choose another range.')
-            primary_indices[persona] = max(anchors, key=ranked.get)
+            has_vocal = any(checked[index][0].get('vocal_reference') for index in indices)
+            primary_indices[persona] = max(anchors, key=lambda index: (
+                has_vocal and 3 <= checked[index][3]['duration'] <= 10.05, ranked[index]))
             names[persona], languages[persona] = name, default
         checkpoints = {code: preferred_ready_checkpoint(store, code) or 'omnivoice'
                        for code in dict.fromkeys(languages.values())}
@@ -387,9 +396,15 @@ def publish_import(store, record, selected_ids, profile_names, default_languages
                 references.append(_save_take_file(store, record, candidate, source, language, info,
                                                   names[candidate['persona_id']], created, cancelled))
             for persona, indices in groups.items():
+                has_vocal = any(checked[index][0].get('vocal_reference') for index in indices)
+                if has_vocal:
+                    # Directed speech chooses the first recording for each
+                    # language/style, so put new vocal takes after short takes.
+                    indices = sorted(indices, key=lambda index: bool(checked[index][0].get('vocal_reference')))
                 samples = [{'reference_id': references[index]['id'], 'emotion': references[index]['emotion'],
                     'speech_type': references[index]['speech_type'], 'language_id': references[index]['language_id'],
-                    'label': f'{references[index]["language_id"]} · sample {position + 1}'}
+                    'label': (f'Vocal swap · {checked[index][3]["duration"]:.1f}s' if checked[index][0].get('vocal_reference')
+                              else f'{references[index]["language_id"]} · sample {position + 1}')}
                     for position, index in enumerate(indices)]
                 if persona in existing_profiles:
                     profile = existing_profiles[persona]
@@ -399,10 +414,9 @@ def publish_import(store, record, selected_ids, profile_names, default_languages
                 primary_index = primary_indices[persona]
                 fields = {'name': names[persona], 'reference_id': references[primary_index]['id'], 'checkpoint_id': checkpoints[languages[persona]],
                     'samples': samples, 'generation': {'language_id': languages[persona]}}
-                if automated_acceptance:
+                if automated_acceptance or has_vocal:
                     # Style matching uses the first eligible recording in the
-                    # saved order. Keep the original labels when promoting the
-                    # recommended take, so users can still identify alternates.
+                    # saved order, so the speech anchor precedes a vocal take.
                     samples = fields['samples']
                     samples.insert(0, samples.pop(indices.index(primary_index)))
                 validated = VoiceProfile.model_validate(fields).model_dump(exclude={'request_id'})

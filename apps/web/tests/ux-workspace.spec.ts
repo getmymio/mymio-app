@@ -21,13 +21,9 @@ for(const action of ['help','collapse'] as const){
     const interactiveBeforeSetup=await trigger.isEnabled();
     const activate=async()=>{if(action==='help'){await trigger.focus();await trigger.press('Enter');}else await trigger.click();};
     try{
-      // This native details menu and its ordinary links remain usable in SSR.
-      const chooser=page.locator('summary[aria-label="Switch Mymio app"]');
-      await chooser.click();
-      const apps=page.getByRole('navigation',{name:'Choose Mymio app',exact:true});
-      await expect(apps.getByRole('link',{name:'Mymio Studio',exact:true})).toBeVisible();
-      await expect(apps.getByRole('link',{name:'Mymio Live',exact:true})).toHaveAttribute('href',/\/live\/voices\/$/);
-      await chooser.click();
+      const navigation=page.getByRole('navigation',{name:'Main navigation',exact:true});
+      await expect(navigation.getByRole('link',{name:'Add-ons',exact:true})).toBeVisible();
+      await expect(page.getByLabel('Switch Mymio app',{exact:true})).toHaveCount(0);
       if(interactiveBeforeSetup)await activate();
     }finally{release();}
     await expect(page.getByRole('status').filter({hasText:'Heart is offline.'})).toBeVisible();
@@ -74,7 +70,7 @@ test('opens help as a keyboard modal and returns focus to its trigger on Escape'
   const dialog = page.getByRole('dialog', { name: 'Getting started', exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Close help', exact: true })).toBeFocused();
-  const lastControl=workspace?dialog.getByRole('link',{name:'Open Mymio Studio'}):dialog.getByRole('button',{name:'Got it',exact:true});
+  const lastControl=dialog.getByRole('button',{name:'Got it',exact:true});
   await lastControl.focus();
   await page.keyboard.press('Tab');
   await expect(dialog.getByRole('button', { name: 'Close help', exact: true })).toBeFocused();

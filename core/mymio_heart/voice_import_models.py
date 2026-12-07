@@ -83,6 +83,7 @@ MODELS = {
                       10493337, '7f0575a5cec0ba4ffd8f8bd657e06d007e4ccdd955d76faab922b9d3291dc14b', name='dpdfnet.onnx')]},
 }
 BASELINE_MODELS = ('silero-vad', 'yamnet', 'sherpa-diarization', 'whisper-base')
+VOCAL_REFERENCE_MIN_SECONDS, VOCAL_REFERENCE_MAX_SECONDS = 12, 25
 DEFAULT_OPTIONS = {'language': 'auto', 'asr_model': 'base', 'music_sensitivity': .35,
     'contamination_margin': .2, 'reference_seconds': 8, 'sentence_seconds': 10,
     'speaker_backend': 'sherpa', 'allow_voice_effects': True, 'quality_mode': 'fast',

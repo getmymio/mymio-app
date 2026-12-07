@@ -57,7 +57,7 @@ export function LiveQueueLauncher({open,onOpenChange}:{open:boolean;onOpenChange
       aria-expanded={open} aria-controls={open?'live-queue-side-panel':undefined}
       aria-description={badge?`${badge} alert${badge===1?' needs':'s need'} attention`:undefined} title={badge?`Queue · ${badge} pending`:'Generation queue'}
       onClick={()=>onOpenChange(!open)}>
-      <ListOrdered size={16} aria-hidden="true"/><span className="live-queue-launcher-label">Queue</span>
+      <ListOrdered size={16} aria-hidden="true"/>
       {badge&&<span className="live-queue-launcher-count" aria-hidden="true">{badge>99?'99+':badge}</span>}
     </button>;
 }

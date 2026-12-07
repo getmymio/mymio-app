@@ -5,14 +5,19 @@ from __future__ import annotations
 import base64
 import hmac
 import json
+import re
 from dataclasses import dataclass
+from datetime import datetime
 from urllib.parse import parse_qsl
 
 PROVIDERS = {
     "kofi": None,
     "buymeacoffee": "x-signature-sha256",
     "fourthwall": "x-fourthwall-hmac-sha256",
+    "streampay": None,
+    "tipped": None,
 }
+TIPPED_KEY = re.compile(r"[0-9a-f]{48}")
 _KOFI_SAMPLE_TRANSACTION = "00000000-1111-2222-3333-444444444444"
 
 
@@ -118,7 +123,20 @@ def _fourthwall(event: dict) -> DonationWebhook | None:
     return DonationWebhook(_identifier(event.get("id")), tip, test_mode)
 
 
-def parse_webhook(provider: str, raw: bytes, content_type: str, signature: str, secret: str) -> DonationWebhook | None:
+def _tipped(event: dict) -> DonationWebhook:
+    settled_at = event.get("settled_at")
+    if not isinstance(settled_at, str) or datetime.fromisoformat(settled_at).utcoffset() is None:
+        raise ValueError("Expected a settlement timestamp.")
+    grosze = event.get("amount")
+    if type(grosze) is not int or grosze <= 0 or event.get("currency") != "PLN":
+        raise ValueError("Expected a positive PLN amount in grosze.")
+    tip = _tip(event.get("payer_name"), grosze / 100, event.get("message"), "PLN")
+    return DonationWebhook(_identifier(event.get("order_id")), tip, False)
+
+
+def parse_webhook(
+    provider: str, raw: bytes, content_type: str, signature: str, secret: str, *, endpoint_key: str = "",
+) -> DonationWebhook | None:
     """Return a validated donation, or None for an authenticated event we ignore."""
     if provider not in PROVIDERS:
         raise WebhookError(404, "This donation provider is unavailable.")
@@ -129,8 +147,16 @@ def parse_webhook(provider: str, raw: bytes, content_type: str, signature: str, 
         secret_bytes = secret.encode("utf-8")
         if provider == "kofi":
             return _kofi(raw, media_type, secret_bytes)
+        if provider == "tipped":
+            _verify(endpoint_key, secret_bytes)
         if media_type != "application/json":
             raise WebhookError(415, "This donation provider should send a JSON webhook.")
+        if provider == "tipped":
+            return _tipped(_object(json.loads(raw.decode("utf-8"))))
+        if provider == "streampay":
+            from .streampay_webhook import parse_streampay
+
+            return parse_streampay(raw, secret_bytes)
         mac = hmac.digest(secret_bytes, raw, "sha256")
         expected = base64.b64encode(mac) if provider == "fourthwall" else mac.hex().encode("ascii")
         _verify(signature, expected)

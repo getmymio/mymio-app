@@ -11,6 +11,7 @@ export default defineConfig({
     '**/{setup-wizard,add-voice-sources,voice-live-journey,voice-import-live-target,sandbox-test-journey}.spec.ts',
     '**/{donation-webhook-connections,streamer-dashboard-journey,streamer-recovery,streamer-overlay-workflow}.spec.ts',
     '**/{overlay-draft-recovery,overlay-publication-ux,generation-queue-workspace,live-generation-queue}.spec.ts',
+    '**/{heart-origin.unit,extensions-settings}.spec.ts',
     '**/{launchpad-presets,launchpad-quick-controls,streamer-facecast-tab,facecast-*}.spec.ts',
   ],
   use:{...base.use,baseURL:origin},

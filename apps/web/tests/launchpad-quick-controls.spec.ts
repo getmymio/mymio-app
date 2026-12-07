@@ -68,6 +68,26 @@ async function mockLaunchpad(page:Page,{compact=false,moderator=false,fresh=fals
 }
 
 const controlRegion=(page:Page)=>page.getByRole('region',{name:'Quick Controls',exact:true});
+
+test('the Launchpad guide routes to the board without running a live action',async({page})=>{
+  const actions=await mockLaunchpad(page,{fresh:true});
+  const launch=page.getByRole('button',{name:'Setup & guide',exact:true});
+  await launch.click();
+  const dialog=page.getByRole('dialog',{name:'Launchpad setup and guide',exact:true});
+  await dialog.getByRole('radio',{name:/Control OBS/}).check();
+  await dialog.getByRole('button',{name:'Next',exact:true}).click();
+  await expect(dialog.getByRole('heading',{name:'Control OBS',exact:true})).toBeFocused();
+  await expect(dialog.getByRole('status')).toHaveText('OBS is disconnected.');
+  await expect(dialog.getByRole('link',{name:'Open OBS connections'})).toHaveAttribute('href',app+'/streamer/?tab=connections');
+  await dialog.getByRole('button',{name:'Back',exact:true}).click();
+  await dialog.getByRole('radio',{name:/Build a button board/}).check();
+  await dialog.getByRole('button',{name:'Next',exact:true}).click();
+  await dialog.getByRole('button',{name:'Edit board',exact:true}).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button',{name:'Done editing',exact:true})).toBeVisible();
+  expect(actions).toEqual([]);
+});
+
 async function openControls(page:Page,compact=false){
   const nav=page.getByRole('navigation',{name:'Launchpad sections'});
   await nav.getByRole('button',{name:compact?'Show Quick Controls':'Quick Controls',exact:true}).click();

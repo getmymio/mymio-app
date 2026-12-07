@@ -2,7 +2,7 @@
 
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
 import {Film,LoaderCircle,Maximize2,Minimize2,Play,Square,Volume2} from 'lucide-react';
-import {api,API,mediaUrl,type AlertSound,type Appearance,type Donation,type Synthesis,type WordTiming} from '@/lib/api';
+import {api,heartOrigin,mediaUrl,type AlertSound,type Appearance,type Donation,type Synthesis,type WordTiming} from '@/lib/api';
 import {useOverlayBackground} from '@/lib/overlay-background-audio';
 import {defaultAppearance} from '@/lib/streamer-defaults';
 import {OverlayStage} from './live';
@@ -33,7 +33,7 @@ function playPrivateIntro(player:HTMLAudioElement,sound:AlertSound,signal:AbortS
 function audioAddress(value:string|undefined):string|null{
   if(!value)return null;
   try{
-    const url=new URL(mediaUrl(value),API),heart=new URL(API);
+    const heart=new URL(heartOrigin()),url=new URL(mediaUrl(value),heart);
     return url.origin===heart.origin&&url.pathname.startsWith('/api/')&&!url.username&&!url.password&&!url.hash?url.href:null;
   }catch{return null;}
 }

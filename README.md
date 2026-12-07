@@ -26,7 +26,11 @@ Mymio is a local toolkit for streaming, speech, and video editing.
 
 Keep **Install OmniVoice and its multilingual voice model** selected if you want speech or voice cloning. The first speech setup downloads several gigabytes. Start with the default processing settings. Open **My Voices** to record or import audio you have permission to use. Save it with its exact transcript and listen in **Speech sandbox** before using it live.
 
-When Mymio is running, open [Live](http://127.0.0.1:8765/live/) or [Studio](http://127.0.0.1:8765/studio/) in your browser.
+When Mymio is running, open [Mymio](http://mymio.localhost:8765/) in your browser. If your browser cannot open that address, use the [direct local link](http://127.0.0.1:8765/). For the shorter `https://mymio.local` address, see [desktop address setup](docs/architecture.md#desktop-address).
+
+### Extensions
+
+Open **Settings → Extensions** in Live, or choose **Manage extensions** in the launcher. Install a workspace or tool from its GitHub release. Akustia creates music and singing, or replaces vocals using a recording from **My Voices**. [Browse the extensions](https://getmymio.github.io/addons/) · [Akustia](https://github.com/getmymio/mymio-akustia)
 
 ## Optional OBS audio filters
 

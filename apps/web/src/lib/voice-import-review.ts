@@ -12,7 +12,8 @@ export function importCandidateIssues(record:VoiceImport,candidate:ImportCandida
   if(!candidate.persona_id||!record.personas.some(row=>row.id===candidate.persona_id))issues.push(issue('speaker_unknown','Choose the single speaker in this sample.','assign_speaker','Choose speaker'));
   if(!candidate.language_id||['auto','mixed','unknown'].includes(candidate.language_id))issues.push(issue('language_unknown','Confirm the language of the words actually spoken.','confirm_language','Confirm language'));
   if(!candidate.transcript.trim())issues.push(issue('transcript_missing','Add the exact words spoken in this recording.','edit_transcript','Check transcript'));
-  if(candidate.end-candidate.start<3||candidate.end-candidate.start>10)issues.push(issue('reference_length','A clear 3–10-second excerpt is recommended.','trim_reference','Adjust excerpt'));
+  if(candidate.vocal_reference&&!candidate.reviewed)issues.push(issue('vocal_reference_review','Listen to the full vocal take and confirm that it contains one speaker.','compare_audio','Listen and compare'));
+  if(!candidate.vocal_reference&&(candidate.end-candidate.start<3||candidate.end-candidate.start>10))issues.push(issue('reference_length','A clear 3–10-second excerpt is recommended.','trim_reference','Adjust excerpt'));
   if(candidate.classification==='mixed')issues.push(issue('overlapping_speakers','Simultaneous voices cannot become a single-person reference.','use_other_source','Choose another passage'));
   else if(candidate.classification==='contaminated'&&candidate.variant!=='enhanced')issues.push(issue('background_sound','Background sound was detected. Compare the audio or choose a cleaner passage.','compare_audio','Check background sound'));
   if(!issues.length&&candidate.classification==='needs_review')issues.push(issue('audio_needs_review',candidate.reasons[0]??'Listen for changed or omitted words before using this reference.','edit_transcript','Check transcript'));

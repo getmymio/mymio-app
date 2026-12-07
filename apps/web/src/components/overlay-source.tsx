@@ -2,8 +2,9 @@
 import {useInterfaceMode} from './interface-mode';
 
 import { ArrowDownToLine, Check, Copy, ExternalLink, Monitor, Radio, Volume2 } from 'lucide-react';
-import { API, saveFile, type Appearance } from '@/lib/api';
+import { saveFile, type Appearance } from '@/lib/api';
 import { appUrl } from '@/lib/application';
+import { useHeartOrigin } from '@/lib/use-heart-origin';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useHeart } from './workspace';
 import {useStreamer} from '@/lib/streamer-context';
@@ -61,7 +62,8 @@ export function OverlaySource({ appearance, dirty, loaded }: { appearance: Appea
   const {advanced}=useInterfaceMode();
   const {source:pairing,ready,pending,error}=obsSource;
   const sourceField=useRef<HTMLInputElement>(null),snippetField=useRef<HTMLTextAreaElement>(null);
-  const source = `${API.replace(/\/$/, '')}${appUrl('live', '/overlay/')}`;
+  const origin = useHeartOrigin();
+  const source = `${origin.replace(/\/$/, '')}${appUrl('live', '/overlay/')}`;
   const obsUrl=ready?(pairing?.enabled ? source+'#playback='+pairing.source_token : source):'';
   const html = useMemo(() => advanced && codeOpen ? wrapper(source, appearance,followRules) : '', [advanced,codeOpen,source,appearance,followRules]);
   useEffect(()=>{setCopied('');setManualCopy('');},[obsUrl,html]);

@@ -279,8 +279,11 @@ async def private_test(payload: InteractionPreview, request: Request):
 
 
 @router.post('/obs-preview')
-async def obs_preview(payload: InteractionPreview, request: Request):
+async def obs_preview(payload: InteractionPreview, request: Request, facecast_version: Literal['1', '2'] = '1'):
     _local_request(request, changing=True)
     interaction = _test_interaction(payload)
-    await request.app.state.events.publish({'type': 'avatar_interaction_preview', 'interaction': interaction})
+    event = {'type': 'avatar_interaction_preview', 'interaction': interaction}
+    if facecast_version == '2':
+        event['facecast_version'] = 2
+    await request.app.state.events.publish(event)
     return interaction

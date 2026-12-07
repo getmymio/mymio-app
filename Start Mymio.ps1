@@ -26,6 +26,10 @@ $script:MymioRoot = $PSScriptRoot
 $script:MymioScript = $PSCommandPath
 $script:MymioPowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $script:MymioLogs = Join-Path $MymioRoot '.runtime\logs'
+$script:MymioHeartOrigin = 'http://127.0.0.1:8765'
+$script:MymioNamedOrigin = 'http://mymio.localhost:8765'
+$script:MymioFriendlyOrigin = 'https://mymio.local'
+$script:MymioHealthReport = $null
 . (Join-Path $MymioRoot 'bootstrap\launcher-processes.ps1')
 
 function New-MymioIcon {
@@ -113,9 +117,41 @@ function Get-MymioReadyMessage {
     return 'Workspace ready. Open My Voices to choose your voice, or Streamer to set up your stream.'
 }
 
+function Test-MymioFriendlyOrigin {
+    try {
+        $hostname = ([Uri]$MymioFriendlyOrigin).Host
+        $resolution = [Net.Dns]::GetHostAddressesAsync($hostname)
+        if (-not $resolution.Wait(1000)) { return $false }
+        $addresses = $resolution.GetAwaiter().GetResult()
+        if (-not $addresses -or ($addresses | Where-Object { -not [Net.IPAddress]::IsLoopback($_) })) { return $false }
+
+        $handler = New-Object Net.Http.HttpClientHandler
+        $handler.AllowAutoRedirect = $false
+        $handler.UseProxy = $false
+        $probe = New-Object Net.Http.HttpClient($handler)
+        try {
+            $probe.Timeout = [TimeSpan]::FromSeconds(2)
+            $report = $probe.GetStringAsync($MymioFriendlyOrigin + '/api/health').GetAwaiter().GetResult() | ConvertFrom-Json
+            return (Test-MymioHealth $report) -and $report.desktop_browser_origin -ceq $MymioFriendlyOrigin
+        } finally { $probe.Dispose() }
+    } catch { return $false }
+}
+
+function Get-MymioBrowserOrigin {
+    param($Report)
+    $origin = $Report.desktop_browser_origin
+    if ($origin -ceq $MymioFriendlyOrigin -and (Test-MymioFriendlyOrigin)) { return $MymioFriendlyOrigin }
+    if ($origin -ceq $MymioNamedOrigin -or $origin -ceq $MymioFriendlyOrigin) { return $MymioNamedOrigin }
+    return $MymioHeartOrigin
+}
+
+function Open-MymioPage {
+    param([string]$Path)
+    Start-Process ((Get-MymioBrowserOrigin $MymioHealthReport) + $Path)
+}
+
 function Open-MymioVoices {
-    $destination = 'http://127.0.0.1:8765/' + $Application.ToLowerInvariant() + '/voices/'
-    Start-Process $destination
+    Open-MymioPage ('/' + $Application.ToLowerInvariant() + '/voices/')
 }
 
 function Start-MymioBootstrap {
@@ -224,9 +260,10 @@ function Add-MymioButton {
 
 $script:MymioState = New-MymioLaunchState -Repair:$Setup
 $voices = Add-MymioButton 'Open &My Voices' { Open-MymioVoices }
-$live = Add-MymioButton 'Open Mymio &Live' { Start-Process 'http://127.0.0.1:8765/live/streamer/' }
-$studio = Add-MymioButton 'Open Mymio S&tudio' { Start-Process 'http://127.0.0.1:8765/studio/editor/' }
-$voices.Enabled = $false; $live.Enabled = $false; $studio.Enabled = $false
+$live = Add-MymioButton 'Open Mymio &Live' { Open-MymioPage '/live/streamer/' }
+$studio = Add-MymioButton 'Open Mymio S&tudio' { Open-MymioPage '/studio/editor/' }
+$extensions = Add-MymioButton 'Manage &extensions' { Open-MymioPage '/live/settings/#extensions' }
+$voices.Enabled = $false; $live.Enabled = $false; $studio.Enabled = $false; $extensions.Enabled = $false
 $restart = Add-MymioButton '&Start Mymio' {
     try {
         if (Request-MymioStart -State $MymioState) {
@@ -320,8 +357,9 @@ $timer.Add_Tick({
             $healthy = $false
             try { $report = $MymioHealthTask.GetAwaiter().GetResult() | ConvertFrom-Json; $healthy = Test-MymioHealth $report } catch { }
             $script:MymioHealthTask = $null
+            $script:MymioHealthReport = if ($healthy) { $report } else { $null }
             $action = Get-MymioConnectionAction -State $MymioState -Healthy $healthy -AllowAutoStart (-not $SmokeTest)
-            $voices.Enabled = $healthy; $live.Enabled = $healthy; $studio.Enabled = $healthy
+            $voices.Enabled = $healthy; $live.Enabled = $healthy; $studio.Enabled = $healthy; $extensions.Enabled = $healthy
             $restart.Enabled = -not $healthy -and -not $MymioState.StartRequested
             if ($healthy) {
                 $status.Text = Get-MymioReadyMessage $report
@@ -345,7 +383,7 @@ $timer.Add_Tick({
                     }
                     $capture = New-Object Drawing.Bitmap($form.Width, $form.Height)
                     try { $form.DrawToBitmap($capture, (New-Object Drawing.Rectangle(0, 0, $form.Width, $form.Height))); $capture.Save((Join-Path $verification 'powershell-launcher.png')) } finally { $capture.Dispose() }
-                    @{ Ready = $true; Buttons = $buttons.Controls.Count; ControlsFit = $allVisible; VoicesEnabled = $voices.Enabled; LiveEnabled = $live.Enabled; DefaultButton = $form.AcceptButton.Text; DefaultDestination = ('http://127.0.0.1:8765/' + $Application.ToLowerInvariant() + '/voices/'); Source = $MymioScript } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $verification 'powershell-launcher.json') -Encoding UTF8
+                    @{ Ready = $true; Buttons = $buttons.Controls.Count; ControlsFit = $allVisible; VoicesEnabled = $voices.Enabled; LiveEnabled = $live.Enabled; DefaultButton = $form.AcceptButton.Text; DefaultDestination = ((Get-MymioBrowserOrigin $MymioHealthReport) + '/' + $Application.ToLowerInvariant() + '/voices/'); Source = $MymioScript } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $verification 'powershell-launcher.json') -Encoding UTF8
                     if (-not $allVisible) { $MymioState.Failure = 'A launcher control is outside the window.' }
                     $form.Close(); return
                 }
@@ -369,7 +407,7 @@ $timer.Add_Tick({
             $script:MymioNextCheck = [DateTime]::UtcNow.AddSeconds(2)
         }
         if ($SmokeTest -and ([DateTime]::UtcNow - $MymioState.StartedAt).TotalSeconds -gt 15) { $MymioState.Failure = 'No running Mymio Heart was found during GUI smoke test.'; $form.Close(); return }
-        if (-not $MymioHealthTask -and [DateTime]::UtcNow -ge $MymioNextCheck) { $script:MymioHealthTask = $client.GetStringAsync('http://127.0.0.1:8765/api/health') }
+        if (-not $MymioHealthTask -and [DateTime]::UtcNow -ge $MymioNextCheck) { $script:MymioHealthTask = $client.GetStringAsync($MymioHeartOrigin + '/api/health') }
     } catch { $MymioState.Failure = $_.Exception.Message; $status.Text = $MymioState.Failure; if ($SmokeTest) { $form.Close() } }
 })
 

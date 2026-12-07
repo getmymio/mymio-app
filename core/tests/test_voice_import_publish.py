@@ -63,6 +63,45 @@ def test_publish_batch_is_atomic_unicode_language_aware_and_retry_is_idempotent(
     assert conflict.value.status_code == 409
 
 
+@pytest.mark.parametrize('already_saved', [False, True])
+def test_vocal_swap_takes_follow_speech_references_in_each_language(prepared, monkeypatch, already_saved):
+    store, record = prepared
+    short, long = record['candidates']
+    source = Path(long['path'])
+    with wave.open(str(source), 'wb') as audio:
+        audio.setparams((1, 2, 24000, 0, 'NONE', 'not compressed'))
+        audio.writeframes(b'\x10\x00' * 24000 * 20)
+
+    def one_speaker(_store, path, **_options):
+        return {'version': 1, 'status': 'single_speaker',
+                'verified_file_sha256': hashlib.sha256(Path(path).read_bytes()).hexdigest()}
+
+    long.update(end=25, source_end=45, language_id='pl', transcript='Dłuższe nagranie.', rank=1000,
+                vocal_reference=True, speaker_purity=one_speaker(store, source))
+    english_long = source.with_name('english-long.wav')
+    english_short = source.with_name('english-short.wav')
+    english_long.write_bytes(source.read_bytes())
+    english_short.write_bytes(Path(short['path']).read_bytes())
+    record['candidates'] += [
+        {**long, 'id': 'english-long', 'language_id': 'en', 'path': str(english_long), 'transcript': 'This is a longer take.'},
+        {**short, 'id': 'english-short', 'language_id': 'en', 'path': str(english_short), 'transcript': 'Hello there.'},
+    ]
+    monkeypatch.setattr('mymio_heart.reference_speaker_check.check_reference_speakers', one_speaker)
+    selected = [long['id'], 'english-long', 'english-short']
+    if already_saved:
+        existing = publish_import(store, record, [short['id']], {}, {'person1': 'pl'}, '8' * 32)['profiles'][0]
+    else:
+        selected.append(short['id'])
+    result = publish_import(store, record, selected, {}, {'person1': 'pl'}, '9' * 32)
+    profile = result['profiles'][0]
+    assert [store.find('references', take['reference_id'])['duration'] for take in profile['samples']] == [4, 4, 20, 20]
+    assert profile['reference_id'] == profile['samples'][0]['reference_id']
+    assert select_reference(profile, language_id='en')['reference_id'] == profile['samples'][1]['reference_id']
+    assert profile['samples'][2]['label'] == 'Vocal swap · 20.0s'
+    if already_saved:
+        assert profile['id'] == existing['id'] and profile['reference_id'] == existing['reference_id']
+
+
 @pytest.mark.parametrize('variant,message', [('original', 'enhanced sample'), ('enhanced', 'source timing')])
 def test_cleanup_reports_keep_their_own_source_quality_and_timestamps(prepared, variant, message):
     store, record = prepared

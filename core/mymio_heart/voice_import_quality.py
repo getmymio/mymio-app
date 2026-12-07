@@ -12,6 +12,8 @@ import math
 import re
 import unicodedata
 
+from .voice_import_models import VOCAL_REFERENCE_MAX_SECONDS, VOCAL_REFERENCE_MIN_SECONDS
+
 
 def _merge(intervals):
     merged = []
@@ -355,8 +357,9 @@ def candidate_evidence(candidate, parent_words, speech):
                                               or head_missing >= 3 or tail_missing >= 3))
     enough_coverage = bool(valid_words) and _ratio(covered, speech_seconds) >= .65
     speech_ratio = _ratio(speech_seconds, duration)
+    minimum, maximum = (VOCAL_REFERENCE_MIN_SECONDS, VOCAL_REFERENCE_MAX_SECONDS) if candidate.get('vocal_reference') else (3, 10)
     checks = {
-        'duration_in_reference_range': 3. - 1 / 16000 <= duration <= 10. + 1 / 16000,
+        'duration_in_reference_range': minimum - 1 / 16000 <= duration <= maximum + 1 / 16000,
         'has_speech': adequate_reference_speech(speech_seconds, speech_ratio),
         'valid_word_timing': valid_timing,
         'has_timed_words': bool(valid_words),
@@ -371,7 +374,7 @@ def candidate_evidence(candidate, parent_words, speech):
     }
     descriptions = {
         'phrase_boundary': 'This excerpt cuts through a phrase. Choose a complete utterance or natural pause from the retained passage.',
-        'duration_in_reference_range': 'This excerpt is outside the recommended 3–10 second reference range.',
+        'duration_in_reference_range': f'This excerpt is outside the recommended {minimum}–{maximum} second reference range.',
         'has_speech': 'Very little measured speech is present in this excerpt.',
         'valid_word_timing': 'Some recognized word timestamps fall outside this excerpt.',
         'has_timed_words': 'No measured word timestamps were produced for this excerpt.',

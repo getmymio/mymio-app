@@ -16,6 +16,7 @@ const navigation:Record<View,string>={
   models:'.voice-model-tabs, [aria-label="Fine-tuning steps"]',
   training:'.voice-model-tabs, [aria-label="Fine-tuning steps"]',
   observability:'.observability-page > .tool-page-heading',
+  addons:'.addons-workspace',
 };
 
 function activeTab(root:ParentNode,nav:string,prefix:string){
@@ -116,6 +117,7 @@ function workspaceIdentity({view,url,root,advanced}:TourContext):string|null{
       return stage?'training:'+stage:null;
     }
     case 'observability': return root.querySelector('.observability-page')?'observability':null;
+    case 'addons': return root.querySelector('.addons-workspace')?'menu-addons':null;
   }
 }
 

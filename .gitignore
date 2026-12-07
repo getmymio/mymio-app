@@ -49,6 +49,9 @@ target/
 /research/
 .research/
 /apps/web/artifacts/
+/apps/live/public/facecast-v2/index.html
+/apps/live/public/facecast-v2/snow.html
+/apps/live/public/facecast-v2/modules/
 /apps/web/test-results-*/
 test-results/
 playwright-report/

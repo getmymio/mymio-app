@@ -4,6 +4,22 @@ import {mockHeart} from './heart-fixture';
 const sampleVideo={name:'My holiday video.mp4',mimeType:'video/mp4',buffer:Buffer.from('Unplayable local video fixture; no model or media export runs.')};
 const entry=(process.env.MYMIO_STUDIO_TEST_ENTRY??'/studio/')+'?tool=voiceover';
 
+test('first-time Studio can open local editing and hand off to caption setup without downloading models',async({page})=>{
+ const heart=await mockHeart(page,{firstRun:true});
+ await page.goto((process.env.MYMIO_STUDIO_TEST_ENTRY??'/studio/')+'?tool=video');
+ await expect(page.getByRole('button',{name:'Choose recording',exact:true})).toBeVisible();
+ await expect(page.getByRole('dialog',{name:'Set up Mymio',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Setup & guide',exact:true}).click();
+ const guide=page.getByRole('dialog',{name:'Studio setup and guide',exact:true});
+ await guide.getByRole('radio',{name:/Make captions or highlights/}).check();
+ await guide.getByRole('button',{name:'Next',exact:true}).click();
+ await expect(guide.getByRole('heading',{name:'Make captions or highlights',exact:true})).toBeFocused();
+ await guide.getByRole('button',{name:'Open caption setup',exact:true}).click();
+ await expect(guide).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Set up speech analysis',exact:true})).toBeVisible();
+ expect(heart.requests).toEqual([]);
+});
+
 test('navigates between the project and export by keyboard and returns from subtitle blocks to the script',async({page})=>{
  const heart=await mockHeart(page);
  await page.setViewportSize({width:320,height:900});
@@ -31,6 +47,11 @@ test('navigates between the project and export by keyboard and returns from subt
 
 test('imports from the project toolbar, identifies the chosen file and explains what a project draft retains',async({page})=>{
  const heart=await mockHeart(page);await page.goto(entry);
+ const navigation=page.getByRole('navigation',{name:'Main navigation',exact:true});
+ await expect(navigation.getByRole('link',{name:'Studio',exact:true})).toHaveAttribute('aria-current','page');
+ await expect(navigation.getByRole('link',{name:'Streamer',exact:true})).toHaveAttribute('href',process.env.MYMIO_STUDIO_TEST_ENTRY?'/live/streamer/':'/streamer/');
+ await expect(navigation.getByRole('link',{name:'Add-ons',exact:true})).toHaveAttribute('href',process.env.MYMIO_STUDIO_TEST_ENTRY?'/live/addons/':'/addons/');
+ await expect(page.getByLabel('Switch Mymio app',{exact:true})).toHaveCount(0);
  const edit=page.getByRole('tab',{name:'Edit project'});
  const output=page.getByRole('tab',{name:/Preview & export/});
  const chooser=page.waitForEvent('filechooser');

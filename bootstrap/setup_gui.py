@@ -631,20 +631,25 @@ class Installer:
                 raise RuntimeError("Node.js is installed without npm. Install Node.js 22 LTS with npm, then retry.")
             env = runtime_env()
             env["PATH"] = str(node.parent) + os.pathsep + env["PATH"]
-            self.stage("Installing Studio and Live…")
+            self.stage("Installing Mymio Live…")
             self.run([node, npm_cli, "ci" if (ROOT / "package-lock.json").exists() else "install", "--no-audit", "--no-fund"], env)
             self.stage("Building your local workspace…")
-            self.run([node, npm_cli, "run", "build"], env)
+            # Users with an earlier desktop build can keep their copies until
+            # they install the corresponding releases in the Extensions manager.
+            previous_live = ROOT / "apps" / "live" / "out"
+            legacy = any((previous_live / name / "index.html").is_file()
+                         for name in ("facecast", "facecast-v2", "launchpad"))
+            self.run([node, npm_cli, "run", "build" if legacy else "build:desktop"], env)
+            self.stage("Preparing audio tools…")
+            ffmpeg = Path(self.run([PYTHON, "-c", "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"]).strip())
+            bindir = RUNTIME / "bin"
+            bindir.mkdir(exist_ok=True)
+            ffmpeg_dest = bindir / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
+            if ffmpeg.resolve() != ffmpeg_dest.resolve():
+                shutil.copy2(ffmpeg, ffmpeg_dest)
             fallback_notice = ""
             if device is not None:
                 device, fallback_notice = self._prepare_engine_packages(device)
-                self.stage("Preparing audio tools…")
-                ffmpeg = Path(self.run([PYTHON, "-c", "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"]).strip())
-                bindir = RUNTIME / "bin"
-                bindir.mkdir(exist_ok=True)
-                ffmpeg_dest = bindir / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
-                if ffmpeg.resolve() != ffmpeg_dest.resolve():
-                    shutil.copy2(ffmpeg, ffmpeg_dest)
                 self.stage("Preparing OmniVoice. Keep this window open…")
                 self.run([PYTHON, "-m", "mymio_heart.prefetch", "--checkpoint-id", BASE_CHECKPOINT_ID])
             write_installation_marker(self.install_engine, device or "uninstalled")

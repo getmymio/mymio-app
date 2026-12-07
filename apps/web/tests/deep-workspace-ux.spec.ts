@@ -29,16 +29,10 @@ test('puts connection status before preferences and links directly to each Setti
   expect(heart.requests).toHaveLength(0);
 });
 
-test('keeps app switching discoverable by keyboard on a narrow screen and closes it with Escape',async({page})=>{
+test('keeps Add-ons in the narrow-screen navigation and returns focus after closing Help',async({page})=>{
   await mockHeart(page);await page.setViewportSize({width:320,height:844});await page.goto('/voices/');
-  const summary=page.locator('summary[aria-label="Switch Mymio app"]');
-  await expect(summary).toBeVisible();await summary.focus();await page.keyboard.press('Enter');
-  const chooser=page.getByRole('navigation',{name:'Choose Mymio app',exact:true});
-  const bounds=(await chooser.boundingBox())!;expect(bounds.x).toBeGreaterThanOrEqual(8);expect(bounds.x+bounds.width).toBeLessThanOrEqual(312);
-  await expect(chooser.getByRole('link',{name:'Mymio Studio',exact:true})).toHaveAttribute('href',`${HEART}/studio/voices/`);
-  await page.keyboard.press('Tab');await expect(chooser.getByRole('link',{name:'Mymio Studio',exact:true})).toBeFocused();
-  await page.keyboard.press('Tab');await expect(chooser.getByRole('link',{name:'Mymio Live',exact:true})).toBeFocused();
-  await page.keyboard.press('Escape');await expect(chooser).toBeHidden();await expect(summary).toBeFocused();
+  await expect(page.getByRole('navigation',{name:'Mobile navigation',exact:true}).getByRole('link',{name:'Add-ons',exact:true})).toHaveAttribute('href','/addons/');
+  await expect(page.getByLabel('Switch Mymio app',{exact:true})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   const priorOverflow=await page.evaluate(()=>document.body.style.overflow);
   const more=page.getByRole('button',{name:'More tools and settings',exact:true});await more.click();

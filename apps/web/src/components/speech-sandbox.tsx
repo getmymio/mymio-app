@@ -5,7 +5,7 @@ import {useSearchParams} from 'next/navigation';
 import dynamic from 'next/dynamic';
 import {ArrowDownToLine,AudioLines,Check,ChevronRight,FlaskConical,Headphones,LoaderCircle,MessageSquare,RefreshCw,SlidersHorizontal,Sparkles,Square,Trash2,Volume2} from 'lucide-react';
 import Link from '@/components/app-link';
-import {API,api,saveFile} from '@/lib/api';
+import {API,api,mediaUrl,saveFile} from '@/lib/api';
 import type {Appearance,Job} from '@/lib/api';
 import {pollWhileVisible} from '@/lib/visible-polling';
 import type {SpeechRenderGrouping} from '@/lib/speech-expression';
@@ -700,7 +700,7 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
   const sourceComparison=arrangementSource&&referenceId&&fresh&&!working?
     <details><summary>Compare with the Everyday recording</summary>
       <VoiceListeningComparison sources={[
-        {label:'Everyday reference',url:API+'/api/references/'+encodeURIComponent(referenceId)+'/audio'},
+        {label:'Everyday reference',url:mediaUrl('/api/references/'+encodeURIComponent(referenceId)+'/audio')},
         {label:'Generated speech',url:arrangementSource}
       ]}/></details>:null;
   const arrangement=currentAudio&&arrangementSource&&!working&&!deterministicBlock

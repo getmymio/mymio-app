@@ -107,20 +107,23 @@ async def supports_friendly_tls(address: str, port: int, cert: str) -> bool:
 
 class PadFiles:
     """Only the pad document, its exported chunks and their local media."""
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, extension=False):
         self.root = root.resolve()
+        self.extension = extension
+        prefix = '/live/launchpad' if extension else '/live'
         self.files = {}
         self.document = b''
         self.document_version = None
-        entry = self.root / 'launchpad' / 'index.html'
+        self.entry = self.root / ('index.html' if extension else 'launchpad/index.html')
+        entry = self.entry
         if not self.add('/live/launchpad/', entry):
             return
         before = self.version(entry)
         self.document = entry.read_bytes()
         page_dir = entry.parent
         self.add('/live/launchpad/index.html', entry)
-        self.add('/live/icon.svg', self.root / 'icon.svg')
-        self.add('/live/launchpad.webmanifest', self.root / 'launchpad.webmanifest')
+        for name in ('icon.svg', 'launchpad.webmanifest'):
+            self.add(f'{prefix}/{name}', self.root / name)
         documents = []
         for page_file in page_dir.glob('*.txt'):
             if page_file.name == 'index.txt' or page_file.name.startswith('__next.'):
@@ -135,12 +138,12 @@ class PadFiles:
         complete = bool(self.document)
         for name in assets:
             path = self.root / '_next' / name
-            if not self.add('/live/_next/' + name, path):
+            if not self.add(f'{prefix}/_next/{name}', path):
                 complete = False
                 continue
             if path.suffix == '.css':
                 for resource in MEDIA.findall(path.read_text(encoding='utf-8')):
-                    if not self.add('/live/_next/static/media/' + resource, self.root / '_next/static/media' / resource):
+                    if not self.add(f'{prefix}/_next/static/media/{resource}', self.root / '_next/static/media' / resource):
                         complete = False
         if complete and len(self.document) == before[1] and before == self.version(entry):
             self.document_version = before
@@ -151,9 +154,9 @@ class PadFiles:
         return stat.st_mtime_ns, stat.st_size
 
     def refreshed(self):
-        if self.version(self.root / 'launchpad/index.html') == self.document_version:
+        if self.version(self.entry) == self.document_version:
             return self
-        candidate = PadFiles(self.root)
+        candidate = PadFiles(self.root, extension=self.extension)
         if candidate.document_version is None:
             raise OSError('Launchpad export is incomplete.')
         return candidate
@@ -319,11 +322,13 @@ class LaunchpadTransport:
             return await self._status()
 
     async def start_listener(self, address):
-        root = Path(os.getenv('MYMIO_LIVE_DIR', Path(__file__).resolve().parents[2] / 'apps/live/out'))
+        manager = getattr(self.application.state, 'extensions', None)
+        installed = manager.site('launchpad') if manager else None
+        root = installed or Path(os.getenv('MYMIO_LIVE_DIR', Path(__file__).resolve().parents[2] / 'apps/live/out'))
         cert, key = os.getenv('MYMIO_LAUNCHPAD_TLS_CERT'), os.getenv('MYMIO_LAUNCHPAD_TLS_KEY')
         if bool(cert) != bool(key):
             raise HTTPException(409, 'Configure both the Launchpad TLS certificate and its private key to share over HTTPS.')
-        files = await asyncio.to_thread(PadFiles, root)
+        files = await asyncio.to_thread(PadFiles, root, extension=installed is not None)
         if '/live/launchpad/' not in files.files:
             raise HTTPException(503, 'The Launchpad page is missing from the local Mymio Live installation. Rebuild or update Live, then try again.')
         scheme = 'https' if cert else 'http'
@@ -449,7 +454,8 @@ class LaunchpadTransport:
             response = await call_next(request)
             response.headers['X-Content-Type-Options'] = 'nosniff'
             response.headers['Referrer-Policy'] = 'no-referrer'
-            response.headers['Cache-Control'] = 'no-store' if not request.url.path.startswith('/live/_next/static/') else 'private, max-age=86400, immutable'
+            asset = request.url.path.startswith(('/live/_next/static/', '/live/launchpad/_next/static/'))
+            response.headers['Cache-Control'] = 'private, max-age=86400, immutable' if asset else 'no-store'
             response.headers['Content-Security-Policy'] = (
                 "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
                 "img-src 'self' data: blob: https://static-cdn.jtvnw.net; font-src 'self'; media-src 'self' blob:; manifest-src 'self'; "
@@ -539,6 +545,8 @@ def desktop_request(request: Request, changing=False) -> LaunchpadTransport:
 
 @router.get('/lunchpad', include_in_schema=False)
 @router.get('/lunchpad/', include_in_schema=False)
+@router.get('/launchpad', include_in_schema=False)
+@router.get('/launchpad/', include_in_schema=False)
 async def desktop_alias(request: Request):
     desktop_request(request)
     return RedirectResponse('/live/launchpad/')

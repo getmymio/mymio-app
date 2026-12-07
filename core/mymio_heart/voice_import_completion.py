@@ -15,6 +15,7 @@ from .request_receipts import fingerprint
 from .storage import safe_id
 from .training_checks import training_language
 from .training_data import inspect_wav
+from .voice_import_models import VOCAL_REFERENCE_MAX_SECONDS, VOCAL_REFERENCE_MIN_SECONDS
 from .voice_import_quality import candidate_boundary_complete
 
 
@@ -51,11 +52,14 @@ def _score(record, candidate, row, assessment):
 
     background_issues = {'contaminated_audio', 'background_music', 'background_noise', 'background_crowd', 'overlap_not_checked'}
     background = False if issues & background_issues else True if row['ready'] else None
+    duration_bounds = (VOCAL_REFERENCE_MIN_SECONDS, VOCAL_REFERENCE_MAX_SECONDS) if candidate.get('vocal_reference') else (3, 10.05)
+    duration_label = ('Complete vocal take is 12–25 seconds' if candidate.get('vocal_reference')
+                      else 'Complete reference is 3–10 seconds')
     groups = [
         ('audio', 'Recording', [
             ('source_decoded', 'Original source decodes completely', source_ok),
             ('sample_decoded', 'Reference audio decodes completely', row['file_decoded']),
-            ('reference_duration', 'Complete reference is 3–10 seconds', None if row.get('duration') is None else 3 <= row['duration'] <= 10.05),
+            ('reference_duration', duration_label, None if row.get('duration') is None else duration_bounds[0] <= row['duration'] <= duration_bounds[1]),
             ('signal_quality', 'Signal has no clipping or level warnings', None if quality is None else not quality.get('warnings') and quality.get('clipped_fraction', 1) < .005),
         ]),
         ('words', 'Transcript and boundaries', [

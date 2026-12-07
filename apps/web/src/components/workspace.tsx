@@ -1,12 +1,12 @@
 'use client';
 import Link from '@/components/app-link';
 import dynamic from 'next/dynamic';
-import { application, applicationName, appUrl } from '@/lib/application';
+import { application, applicationName } from '@/lib/application';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {Heart,useHeart} from './heart-context';
 export {useHeart} from './heart-context';
 import { AudioLines, Radio, LayoutGrid, ArrowUpRight, PanelLeftClose, CircleHelp, Check, X, RefreshCw, Monitor, Settings2,FlaskConical,Sparkles } from 'lucide-react';
-import { API, api, type Checkpoint, type Reference, type Profile, type Health } from '@/lib/api';
+import { api, type Checkpoint, type Reference, type Profile, type Health } from '@/lib/api';
 import {MYMIO_RELEASE_TAG} from '@/lib/release';
 import {pollWhileVisible} from '@/lib/visible-polling';
 import './workspace-review.css';
@@ -27,17 +27,19 @@ import {SetupRepairLink} from './setup-continuation';
 import {ObservabilityFooterSlot,ObservabilityProvider,ObservabilityToggle} from './observability-provider';
 import {LiveQueueDock,LiveQueueLauncher} from './live-queue-launcher';
 import {WorkspaceVoiceCommand} from './workspace-voice-command';
+import {AddOnsProvider} from './add-ons-context';
+import {ExtensionsSettings} from './extensions-settings';
 import './workspace-width.css';
 import './ux-journey.css';
 import './visual-system.css';
 const ObservabilityPage=dynamic(()=>import('./observability-page').then(module=>module.ObservabilityPage),{loading:()=> <p className="workspace-loading" role="status">Opening Observability…</p>});
 
-export type View = 'studio' | 'streamer' | 'live' | 'launchpad' | 'voices' | 'models' | 'training' | 'connections' | 'settings'|'sandbox'|'observability';
-const titles: Record<View, string> = { voices: 'My Voices', studio:'Studio', streamer: 'Streamer', live: 'Streamer', launchpad:'Launchpad', connections: 'Streamer', models: 'Voice models & training', training: 'Voice models & training', settings: 'Settings',sandbox:'Speech Sandbox',observability:'Observability' };
+export type View = 'studio' | 'streamer' | 'live' | 'launchpad' | 'voices' | 'models' | 'training' | 'connections' | 'settings'|'sandbox'|'observability'|'addons';
+const titles: Record<View, string> = { voices: 'My Voices', studio:'Studio', streamer: 'Streamer', live: 'Streamer', launchpad:'Launchpad', connections: 'Streamer', models: 'Voice models & training', training: 'Voice models & training', settings: 'Settings',sandbox:'Speech Sandbox',observability:'Observability',addons:'Add-ons' };
 let rememberedQueueOpen=false;
 
 export function Workspace({view='voices'}:{view?:View}) {
-  return <InterfaceModeProvider><WorkspaceContent view={view}/></InterfaceModeProvider>;
+  return <InterfaceModeProvider><AddOnsProvider><WorkspaceContent view={view}/></AddOnsProvider></InterfaceModeProvider>;
 }
 
 function WorkspaceContent({view}:{view:View}) {
@@ -106,7 +108,7 @@ function WorkspaceContent({view}:{view:View}) {
     if(wizardChecked||help||watchingGuide||queueOpen||refreshing||connection!=='online'||resourceError)return;
     setWizardChecked(true);
     const voiceHome=view==='voices'&&!window.location.search&&!window.location.hash;
-    if(application==='live'&&!voiceHome)return;
+    if(!voiceHome)return;
     try{if(!localStorage.getItem('mymio:setup-wizard:v1')&&!sessionStorage.getItem('mymio:setup-wizard:postponed')&&!profiles.length)setWizard(true);}catch{}
   },[wizardChecked,help,watchingGuide,queueOpen,refreshing,connection,resourceError,profiles.length,view]);
   const isStreamer = ['streamer', 'live', 'connections'].includes(view);
@@ -121,7 +123,7 @@ function WorkspaceContent({view}:{view:View}) {
     <div className={`workspace application-${application} ${collapsed ? 'collapsed' : ''}`} data-interface-mode={mode}>
       <aside className="sidebar" aria-label="Workspace navigation">
         <Link href="/" className="brand" aria-label="Mymio home"><span className="brand-mark"><AudioLines size={24}/></span><span>mymio<span className="brand-dot">.</span></span></Link>
-        <div className="workspace-picker"><span className="workspace-avatar">{application === 'studio' ? 'S' : 'M'}</span><div><strong>{applicationName}</strong><small>{application === 'studio' ? 'Video & voiceovers' : application === 'live' ? 'Voices for your stream' : 'Local workspace'}</small></div></div>
+        <div className="workspace-picker"><span className="workspace-avatar">M</span><div><strong>Mymio</strong><small>Local workspace</small></div></div>
         <WorkspaceNavigation view={view}/>
         <div className="sidebar-bottom"><Link className="local-storage-link" href="/settings/#local-data" aria-label="Storage & privacy" title="Storage & privacy"><Monitor size={16}/><span>Storage & privacy</span><ArrowUpRight size={13}/></Link>
           <Link className={`nav-item ${view === 'settings' ? 'active' : ''}`} href="/settings/" aria-label="Settings" title="Settings" aria-current={view === 'settings' ? 'page' : undefined}><Settings2 size={18}/><span>Settings</span></Link>
@@ -133,17 +135,10 @@ function WorkspaceContent({view}:{view:View}) {
       <MobileWorkspaceNavigation view={view} ready={navReady} onHelp={()=>setHelp(true)}/>
       <div className="main-shell">
         <header className="topbar">
-          <div className="breadcrumbs"><LayoutGrid size={15}/><span className="workspace-app-name">{applicationName}</span><span className="slash">/</span><strong>{titles[view]}</strong></div>
+          <div className="breadcrumbs"><LayoutGrid size={15}/><span className="workspace-app-name">Mymio</span><span className="slash">/</span><strong>{titles[view]}</strong></div>
           <div className="topbar-right">
             <WorkspaceVoiceCommand/>
             {speechMissing&&!speechBanner&&view!=='settings'?<SetupRepairLink className="local-pill" label="Review speech setup" fallback={setupReturn}/>:<span className="local-pill" role="status"><span className={`status-dot ${health ? 'online' : ''}`}/>{connection === 'checking' ? 'Connecting…' : health ? speechMissing ? 'Speech setup needed' : 'Connected' : 'Offline'}</span>}
-            <details className="workspace-app-menu" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}} onBlur={event=>{if(!(event.relatedTarget instanceof Node)||!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}>
-              <summary aria-label="Switch Mymio app" title="Switch Mymio app"><LayoutGrid size={15}/><span aria-hidden="true">Apps</span></summary>
-              <nav aria-label="Choose Mymio app">
-                <a href={application==='workspace'?`${API}/studio/editor/`:appUrl('studio','/editor/')} aria-current={application==='studio'?'true':undefined}><AudioLines size={16}/><span>Mymio Studio</span>{application==='studio'&&<Check size={15} aria-hidden="true"/>}</a>
-                <a href={application==='workspace'?`${API}/live/voices/`:appUrl('live')} aria-current={application==='live'?'true':undefined}><Radio size={16}/><span>Mymio Live</span>{application==='live'&&<Check size={15} aria-hidden="true"/>}</a>
-              </nav>
-            </details>
             <button className="icon-button" aria-label="Refresh connection" title="Refresh connection" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={15} className={refreshing ? 'spin' : undefined}/></button>
             <button className="icon-button mobile-help" aria-label="Help and getting started" title="Help and getting started" disabled={!navReady} onClick={() => setHelp(true)}><CircleHelp size={15}/></button>
             <Link href="/settings/" className="icon-button" aria-label="Workspace settings"><Settings2 size={15}/></Link>
@@ -160,6 +155,15 @@ function WorkspaceContent({view}:{view:View}) {
           {view === 'sandbox' && <SpeechSandbox/>}{view === 'studio' && <Studio/>}{isStreamer && <Streamer initialTab={view === 'connections' ? 'connections' : 'dashboard'} queuePanelOpen={queueOpen}/>}{view === 'voices' && <VoiceLibrary onMediaActive={setMediaActive}/>}{(view === 'models'||view === 'training')&&<VoiceModelWorkspace initialSection={view==='models'?'models':'training'}/>}{view === 'settings' && <Settings/>}
           {view === 'observability' && <ObservabilityPage/>}
           {view === 'launchpad' && <Launchpad embedded/>}
+          {view === 'addons' && <div className="addons-workspace">
+            <header className="tool-page-heading">
+              <div>
+                <h1>Add-ons</h1>
+                <p>Open installed tools or add something new to your workspace.</p>
+              </div>
+            </header>
+            <ExtensionsSettings/>
+          </div>}
         </main>
         <ObservabilityFooterSlot/>
       </div>

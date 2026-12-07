@@ -143,8 +143,9 @@ class LiveChatbot:
             overlay = self.app.state.chat_overlay
             automation = self.app.state.stream_automation
             overlay_twitch = overlay.request_chat('twitch')
+            trivioza = getattr(self.app.state, 'trivioza', None)
             from .avatar_interactions import wants_rewards
-            await self.provider('twitch').set_event_handler(self.direct_events, chat=twitch or overlay_twitch,
+            await self.provider('twitch').set_event_handler(self.direct_events, chat=twitch or overlay_twitch or bool(trivioza and trivioza.wants_chat),
                                                           redemptions=(twitch and bool(settings.twitch_reward_id)) or automation.wants_rewards('twitch') or wants_rewards(self.store),
                                                           moderation=twitch or overlay_twitch)
             await self.provider('youtube').set_event_handler(self.direct_events, enabled=youtube or overlay.request_chat('youtube'))
@@ -253,6 +254,10 @@ class LiveChatbot:
             return
         if kind == 'chat' and self._bound(event):
             provider = event['platform']
+            if provider == 'twitch':
+                trivioza = getattr(self.app.state, 'trivioza', None)
+                if trivioza is not None:
+                    trivioza.offer_chat(event)
             channel = self.provider(provider).status()['channel']
             feed = self.app.state.integrations.launchpad_feed
             feed.receive_chat({'data': {'v': 1, 'provider': provider, 'event': 'message', 'id': event['id'],

@@ -34,7 +34,7 @@ from .observability import get_observer, observe
 from .request_receipts import owned_thread
 from .schemas import Emotion, SpeechType
 from .storage import new_id, safe_id
-from .voice_import_models import import_language
+from .voice_import_models import VOCAL_REFERENCE_MAX_SECONDS, import_language
 from .voice_import_source import (MAX_UPLOAD, ImportCancelled, acquire_master, atomic_json,
     check_range, contained, cut_wav, inspect_media, inspect_youtube, inspected_channels, now, pcm_quality, run_process,
     MediaToolError, refresh_local_track, reusable_master, select_source_audio, youtube_start, youtube_url)
@@ -79,7 +79,7 @@ class Options(Strict):
     asr_model: Literal['tiny', 'base', 'small'] = 'base'
     music_sensitivity: float = Field(default=.35, ge=0, le=1, allow_inf_nan=False)
     contamination_margin: float = Field(default=.15, ge=0, le=1, allow_inf_nan=False)
-    reference_seconds: float = Field(default=8, ge=3, le=10, allow_inf_nan=False)
+    reference_seconds: float = Field(default=8, ge=3, le=VOCAL_REFERENCE_MAX_SECONDS, allow_inf_nan=False)
     sentence_seconds: float = Field(default=10, ge=8, le=12, allow_inf_nan=False)
     speaker_backend: Literal['sherpa', 'pyannote'] = 'sherpa'
     allow_voice_effects: bool = True
@@ -1469,8 +1469,9 @@ class VoiceImportManager:
                 row = deepcopy(original[edit.id])
                 if edit.persona_id is not None and edit.persona_id not in persona_ids:
                     raise HTTPException(422, 'Assign each sample to a listed persona, or leave it unassigned.')
-                if edit.end > record['duration']+.001 or not .3 <= edit.end-edit.start <= 30:
-                    raise HTTPException(422, 'Each sample must stay inside the source and be 0.3–30 seconds long.')
+                limit = VOCAL_REFERENCE_MAX_SECONDS if row.get('vocal_reference') else 30
+                if edit.end > record['duration']+.001 or not .3 <= edit.end-edit.start <= limit:
+                    raise HTTPException(422, f'Each sample must stay inside the source and be 0.3–{limit} seconds long.')
                 changed_bounds = abs(edit.start-row['start']) > .0001 or abs(edit.end-row['end']) > .0001
                 semantic_change = changed_bounds or any(getattr(edit, field) != row.get(field, 'original' if field == 'variant' else None)
                     for field in ('transcript', 'language_id', 'persona_id', 'variant'))
@@ -1486,6 +1487,8 @@ class VoiceImportManager:
                     first, last = cut_wav(record['master_path'], destination, edit.start, edit.end, channel=selected_channel)
                     staged.append(destination)
                     row.update(start=first, end=last, duration=last-first, source_start=record['source_offset']+first, source_end=record['source_offset']+last)
+                    if last-first <= 10.05:
+                        row.pop('vocal_reference', None)
                     row['path'] = str(destination.resolve())
                     row.pop('enhanced_path', None)
                     row.pop('enhanced_url', None)
@@ -1651,7 +1654,8 @@ async def config(request: Request):
     from .voice_import_runtime import status
     runtime = await asyncio.to_thread(status, request.app.state.store)
     return {'limits': {'recommended_seconds': 90, 'max_seconds': 360, 'max_upload_bytes': MAX_UPLOAD,
-                       'reference_min_seconds': 3, 'reference_max_seconds': 10, 'max_source_seconds': 1800},
+                       'reference_min_seconds': 3, 'reference_max_seconds': 10,
+                       'vocal_reference_max_seconds': VOCAL_REFERENCE_MAX_SECONDS, 'max_source_seconds': 1800},
             'languages': LANGUAGES, 'runtime': runtime, 'defaults': Options().model_dump()}
 
 

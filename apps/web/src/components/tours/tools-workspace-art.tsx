@@ -1,5 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {Activity, ArrowRight, AudioLines, Captions, Check, CircleAlert, CirclePlay, Cpu, FileAudio, FileText, FolderOpen, HardDrive, Layers3, ListFilter, Microchip, Monitor, Package, Search, Sparkles, Wifi, type LucideIcon} from 'lucide-react';
+import {Activity, ArrowRight, AudioLines, Captions, Check, ChevronDown, ChevronRight, CircleAlert, CirclePlay, Clapperboard, Cpu, FileAudio, FileText, FolderOpen, HardDrive, Layers3, ListFilter, Microchip, Monitor, Music, Package, Puzzle, Search, Sparkles, Wifi, type LucideIcon} from 'lucide-react';
 import type {TourStep} from '@/lib/tours/types';
 import type {ScreenDemo} from './screen-demo-types';
 import type {WorkspaceArtPhase} from './workspace-art-phase';
@@ -167,6 +167,61 @@ function PackageArt({id,demo,phase}:Props) {
   </figure>;
 }
 
+function AddOnsArt({demo,step,phase}:Props) {
+  if(step.title==='Open it from the sidebar'){
+    const expanded=phase!=='input';
+    const Chevron=expanded?ChevronDown:ChevronRight;
+    return <figure className="tool-art-packages" data-tool-art="addon-shortcuts">
+      <Pane icon={Monitor} title="Mymio sidebar">
+        <div className="tool-art-filter"><Puzzle size={15}/>Add-ons<Chevron size={16}/></div>
+        {expanded&&<Status label="Studio" value={phase==='result'?'Open':'Ready'} tone="ready"/>}
+        <Moment demo={demo} phase={phase}/>
+      </Pane>
+      <SignalPath>{expanded?'Choose Studio':'Show shortcuts'}</SignalPath>
+      <Pane icon={Clapperboard} title="Studio">
+        <div className="tool-art-file" data-wait={phase!=='result'}>
+          <Clapperboard size={32}/>
+          <b>Video editor</b>
+          <span>{phase==='result'?'Studio is open':'Ready to open from Add-ons'}</span>
+        </div>
+      </Pane>
+    </figure>;
+  }
+
+  if(step.title==='Install and check its status'){
+    const status=phase==='input'?'Available':phase==='action'?'Installing':'Restart required';
+    return <figure className="tool-art-packages" data-tool-art="addon-install">
+      <Pane icon={Package} title="Available to install">
+        <Status label="Akustia" value={status} tone={phase==='action'?'active':'wait'}/>
+        <Moment demo={demo} phase={phase}/>
+      </Pane>
+      <SignalPath>{phase==='result'?'Reopen Mymio':'Install add-on'}</SignalPath>
+      <Pane icon={Music} title="Akustia">
+        <div className="tool-art-file" data-wait>
+          <Music size={32}/>
+          <b>{phase==='input'?'Install':phase==='action'?'Installing…':'Open after restart'}</b>
+          <span>{phase==='input'?'Start the download from Add-ons':phase==='action'?'Mymio checks the downloaded files':'Restart when the card asks for it'}</span>
+        </div>
+      </Pane>
+    </figure>;
+  }
+
+  return <figure className="tool-art-packages" data-tool-art="addon-directory">
+    <Pane icon={Puzzle} title="Add-ons">
+      <div className="tool-art-models">
+        <div data-picked={phase==='input'}><Clapperboard size={25}/><b>Studio</b><small>Your add-ons</small></div>
+        <div data-picked={phase!=='input'}><Music size={25}/><b>Akustia</b><small>Available to install</small></div>
+      </div>
+      <Moment demo={demo} phase={phase}/>
+    </Pane>
+    <SignalPath>{phase==='input'?'Open a ready tool':'Find more tools'}</SignalPath>
+    <Pane icon={phase==='input'?Clapperboard:Music} title={phase==='input'?'Studio':'Akustia'}>
+      {phase==='input'?<Status label="Installed" value="Open" tone="ready"/>:<Status label="Available" value="Install" tone="active"/>}
+      <div className="tool-art-guide-preview">{phase==='input'?'Edit recordings and voiceovers.':'Create music and singing.'}</div>
+    </Pane>
+  </figure>;
+}
+
 function TrainingArt({id,demo,step,phase}:Props) {
   const compare=id==='training-evaluate'||id==='settings-experiment'||step.title==='Check training readiness'&&phase==='result';
   const prepare=id==='training-setup'||id==='training-sessions';
@@ -210,6 +265,7 @@ function TimingArt({id,demo,phase}:Props) {
 
 export function renderToolsWorkspaceArt(id:string,demo:ScreenDemo,step:TourStep,phase:WorkspaceArtPhase) {
   const props={id,demo,step,phase};
+  if(id==='menu-addons')return <AddOnsArt {...props}/>;
   if(id==='settings-status'&&step.title==='Set your guide preference')return <WelcomePreference {...props}/>;
   if(id==='observability'||id==='menu-observability'||id==='settings-logs')return <LogArt {...props}/>;
   if(id==='settings-memory'||id==='settings-data')return <StorageArt {...props}/>;

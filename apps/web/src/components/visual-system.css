@@ -156,12 +156,7 @@
  .workspace.application-live main{padding-block-start:24px}
  .workspace.application-live .interface-view-bar{min-height:48px;margin-bottom:20px;padding-bottom:8px}
  .workspace.application-live .topbar-right{gap:8px}
- .workspace.application-live .topbar-right>.icon-button,.workspace.application-live .workspace-app-menu>summary{width:40px;height:40px}
- .workspace.application-live .workspace-app-menu{position:relative}
- .workspace.application-live .workspace-app-menu nav{top:calc(100% + 8px);background:var(--panel-raised);border-color:var(--ui-field-border)}
- .workspace.application-live .workspace-app-menu nav a{font-size:14px}
- .workspace.application-live .workspace-app-menu nav a>span{flex:1}
- .workspace.application-live .workspace-app-menu nav a[aria-current=true]{background:#44312a;color:#ffe0d3}
+ .workspace.application-live .topbar-right>.icon-button{width:40px;height:40px}
  .workspace.application-live .interface-view-help[open] summary{background:var(--ui-hover);color:var(--text)}
  .workspace.application-live .interface-view-help>p{top:calc(100% + 6px);background:var(--panel-raised);border-color:var(--ui-field-border)}
  .workspace.application-live dialog.help-dialog{width:min(660px,calc(100vw - 48px));max-width:660px;background:var(--panel);border-color:var(--ui-field-border)}

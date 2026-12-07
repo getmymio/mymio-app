@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect, useRef, useState} from 'react';
-import {API} from '@/lib/api';
+import {mediaUrl} from '@/lib/api';
 
 const reasons:Record<string,string> = {
   already_clear: 'The strongest speech is already loud enough for this adjustment.',
@@ -34,7 +34,7 @@ export function ReferenceLevelAudition({file, endpoint='/api/references/loudness
     try{
       const body=file?new FormData():undefined;
       if(file)body?.append('file',file);
-      const response=await fetch(`${API}${endpoint}`,{method:'POST',body,signal:request.signal});
+      const response=await fetch(mediaUrl(endpoint),{method:'POST',body,signal:request.signal});
       if(!response.ok){
         const issue=await response.json().catch(()=>null);
         throw new Error(typeof issue?.detail==='string'?issue.detail:'The level check failed. Try again or save the recording at its original level.');

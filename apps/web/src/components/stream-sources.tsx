@@ -1,10 +1,11 @@
 'use client';
 import {useRef,useState} from 'react';
 import {Copy,ExternalLink} from 'lucide-react';
-import {API,type StreamerDashboard} from '@/lib/api';
+import type {StreamerDashboard} from '@/lib/api';
 import {appUrl} from '@/lib/application';
 import {StreamStatGraphic,type StreamStat} from './stream-stat-overlay';
 import {useStreamWidget} from '@/lib/stream-widget';
+import {useHeartOrigin} from '@/lib/use-heart-origin';
 
 export function StreamSources({snapshot}:{snapshot:StreamerDashboard|null}){
   const currencies=Array.from(new Set(['GBP','EUR','PLN','SEK','USD',...(snapshot?.totals??[]).map(row=>row.currency)]));
@@ -18,7 +19,8 @@ function StatSource({kind,currencies}:{kind:StreamStat;currencies:string[]}){
   const [currency,setCurrency]=useState('GBP'),[message,setMessage]=useState(''),[open,setOpen]=useState(false);
   const field=useRef<HTMLInputElement>(null);
   const value=useStreamWidget(kind==='recent'?{kind:'recent'}:{kind:'total',currency},open);
-  const url=`${API.replace(/\/$/,'')}${appUrl('live','/overlay/')}?widget=${kind}${kind==='total'?`&currency=${encodeURIComponent(currency)}`:''}`;
+  const origin=useHeartOrigin();
+  const url=`${origin.replace(/\/$/,'')}${appUrl('live','/overlay/')}?widget=${kind}${kind==='total'?`&currency=${encodeURIComponent(currency)}`:''}`;
   const label=kind==='recent'?'Latest supporter':'Contribution total';
   async function copy(){
     try{await navigator.clipboard.writeText(url);setMessage(label+' URL copied.');}

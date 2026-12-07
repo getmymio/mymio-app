@@ -3,6 +3,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Check,Copy,ExternalLink,Trophy} from 'lucide-react';
 import {API,api,websocket} from '@/lib/api';
+import {useHeartOrigin} from '@/lib/use-heart-origin';
 import {appUrl} from '@/lib/application';
 import './facecast-scoreboard.css';
 
@@ -122,7 +123,8 @@ function BotScoreboardLink(){
   const [user,setUser]=useState('');
   const count=Number(limit);
   const validLimit=Number.isInteger(count)&&count>=1&&count<=100;
-  const url=new URL(gamePath+'/leaderboard',API);
+  const origin=useHeartOrigin();
+  const url=new URL(gamePath+'/leaderboard',origin);
   if(validLimit)url.searchParams.set('limit',String(count));
   const username=user.trim();
   if(username)url.searchParams.set('user',username);

@@ -2,11 +2,11 @@
 
 import {useEffect,useRef,useState} from 'react';
 import {Download,LoaderCircle,Pause,Play,Square} from 'lucide-react';
-import {API,mediaUrl,type Synthesis} from '@/lib/api';
+import {heartOrigin,mediaUrl,type Synthesis} from '@/lib/api';
 
 export function localPreviewAudio(value:string|undefined){
   if(!value)return null;
-  try{const url=new URL(mediaUrl(value),API);return url.origin===new URL(API).origin&&url.pathname.startsWith('/api/')&&!url.username&&!url.password&&!url.hash?url.href:null;}catch{return null;}
+  try{const heart=new URL(heartOrigin()),url=new URL(mediaUrl(value),heart);return url.origin===heart.origin&&url.pathname.startsWith('/api/')&&!url.username&&!url.password&&!url.hash?url.href:null;}catch{return null;}
 }
 
 function playbackProblem(error:MediaError|null,cause?:unknown){

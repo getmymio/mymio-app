@@ -16,7 +16,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.requests import ClientDisconnect
 
-from .donation_webhooks import PROVIDERS, WebhookError, parse_webhook
+from .donation_webhooks import PROVIDERS, TIPPED_KEY, WebhookError, parse_webhook
 from .launchpad_network import PadServer, desktop_request
 
 
@@ -25,6 +25,7 @@ DEFAULT_PORT = 8772
 MAX_WEBHOOK_BYTES = 64 * 1024
 MAX_SETTINGS_BYTES = 4096
 MAX_TEST_IDS = 128
+DEFAULT_TEST_PROVIDERS = frozenset({'kofi', 'streampay', 'tipped'})
 START_TIMEOUT = 3
 READ_TIMEOUT = 5
 STOP_TIMEOUT = 4
@@ -96,6 +97,12 @@ class ProviderSession:
     last_test_at: str | None = None
     test_ids: OrderedDict[str, None] = field(default_factory=OrderedDict, repr=False)
 
+    def public_url(self, provider: str) -> str | None:
+        if not self.base_url:
+            return None
+        endpoint = f'{self.base_url}/webhooks/{provider}'
+        return f'{endpoint}/{self.secret}' if provider == 'tipped' else endpoint
+
     def record_test(self, event_id: str | None):
         self.last_test_at = datetime.now(timezone.utc).isoformat()
         if event_id is None:
@@ -132,10 +139,10 @@ class DonationWebhookService:
                 'id': provider,
                 'enabled': session is not None,
                 'status': 'disabled' if session is None else 'ready' if session.last_event_at or session.last_test_at else 'waiting',
-                'test_mode': session.test_mode if session else provider == 'kofi',
+                'test_mode': session.test_mode if session else provider in DEFAULT_TEST_PROVIDERS,
                 'last_event_at': session.last_event_at if session else None,
                 'last_test_at': session.last_test_at if session else None,
-                'public_url': f'{session.base_url}/webhooks/{provider}' if session and session.base_url else None,
+                'public_url': session.public_url(provider) if session else None,
             })
         return {'port': self.port, 'listener': listener, 'message': message, 'providers': providers}
 
@@ -150,7 +157,7 @@ class DonationWebhookService:
             if previous and previous.secret == secret:
                 previous.base_url = base_url
             else:
-                self._providers[provider] = ProviderSession(secret, base_url, test_mode=provider == 'kofi')
+                self._providers[provider] = ProviderSession(secret, base_url, test_mode=provider in DEFAULT_TEST_PROVIDERS)
             return self.status()
 
     async def change_mode(self, provider: str, test_mode: bool):
@@ -236,9 +243,13 @@ class DonationWebhookService:
         app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
 
         @app.post('/webhooks/{provider}')
+        @app.post('/webhooks/{provider}/{key}')
         async def receive(provider: str, request: Request):
             session = self._providers.get(provider)
-            if session is None:
+            key = request.path_params.get('key', '')
+            if session is None or (provider == 'tipped') != bool(key):
+                raise HTTPException(404, 'This donation receiver is unavailable.')
+            if key and not TIPPED_KEY.fullmatch(key):
                 raise HTTPException(404, 'This donation receiver is unavailable.')
             test_mode = session.test_mode
             header = PROVIDERS[provider]
@@ -249,7 +260,9 @@ class DonationWebhookService:
             if self._providers.get(provider) is not session:
                 raise HTTPException(503, 'The donation receiver was updated. Please retry.')
             try:
-                event = parse_webhook(provider, raw, request.headers.get('content-type', ''), signature, session.secret)
+                event = parse_webhook(
+                    provider, raw, request.headers.get('content-type', ''), signature, session.secret, endpoint_key=key,
+                )
             except WebhookError as error:
                 raise HTTPException(error.status_code, error.detail) from None
             if event is not None:
@@ -310,6 +323,8 @@ async def save_provider(provider: str, request: Request):
     if (data.keys() - {'secret', 'public_base_url'} or not isinstance(secret, str)
             or not 8 <= len(secret) <= 1024 or not all(32 <= ord(symbol) < 127 for symbol in secret)):
         raise HTTPException(400, 'Enter the verification token or signing secret from your provider dashboard.')
+    if provider == 'tipped' and not TIPPED_KEY.fullmatch(secret):
+        raise HTTPException(400, 'Generate a private Tipped webhook key or enter the one you used before.')
     base_url = public_origin(data.get('public_base_url'))
     return status_response(await manager.configure(provider, secret, base_url))
 

@@ -8,6 +8,7 @@ import {SpeechBackendSettings} from './speech-backend-settings';
 import {OpenVinoTrialSettings} from './openvino-trial-settings';
 import {SpeechExpressionSettings} from './speech-expression-settings';
 import {ObservabilitySettings} from './observability-settings';
+import {ExtensionsSettings} from './extensions-settings';
 import {GuidePreferenceSwitch} from './tours/tour-preference-switch';
 import './settings-workflow.css';
 import {AdvancedViewNotice,useInterfaceMode} from './interface-mode';
@@ -19,7 +20,7 @@ const sections=[
   {id:'local-data',label:'Data & privacy',description:'Understand what stays in your local workspace and what is stored in this browser.'},
   {id:'observability-settings',label:'Logs & progress',description:'Choose the optional live log drawer and local history preferences.'},
 ] as const;
-type SectionId=typeof sections[number]['id'];
+type SectionId=typeof sections[number]['id']|'extensions';
 type Destination={section:SectionId;fragment:string};
 const aliases:Record<string,SectionId>={'setup-help':'workspace-status','screen-guides':'workspace-status','model-memory':'processing','speech-backend':'processing','runtime-experiments':'processing','expression-private-preview':'voice-expression','word-timing':'voice-expression'};
 const performancePanels=[
@@ -31,6 +32,7 @@ const performancePanels=[
 type PerformancePanel=typeof performancePanels[number]['id'];
 
 function destination(fragment:string):Destination{
+  if(fragment==='extensions')return{section:'extensions',fragment};
   const direct=sections.find(section=>section.id===fragment)?.id;
   const owner=document.getElementById(fragment)?.closest<HTMLElement>('[data-settings-section]')?.dataset.settingsSection;
   const alias=Object.prototype.hasOwnProperty.call(aliases,fragment)?aliases[fragment]:undefined;
@@ -109,7 +111,7 @@ export function SettingsSections({connection,data,setup}:{connection:ReactNode;d
     if(window.location.hash!==`#${fragment}`)window.history.pushState(null,'',`#${fragment}`);
     focusAfterNavigation.current=fragment;setLocation(destination(fragment));
   }
-  const content:Record<SectionId,ReactNode>={
+  const content:Record<Exclude<SectionId,'extensions'>,ReactNode>={
     'workspace-status':<>{connection}<section id="screen-guides" className="panel">
       <div className="panel-header"><h2>Screen guides</h2></div>
       <div className="panel-content"><GuidePreferenceSwitch/></div>
@@ -126,5 +128,9 @@ export function SettingsSections({connection,data,setup}:{connection:ReactNode;d
   return <div className="settings-workspace">
     <nav id="settings-sections" className="settings-navigation" aria-label="Settings sections">{sections.map(section=><a key={section.id} href={`#${section.id}`} onClick={event=>navigate(event,section.id)} aria-current={location.section===section.id?'location':undefined}>{section.label}</a>)}</nav><NavigationOverflow target="settings-sections" label="settings sections"/>
     {sections.map(section=><div className="settings-section" data-settings-section={section.id} key={section.id} hidden={location.section!==section.id}>{(visited.has(section.id)||location.section===section.id)&&<><header className="settings-category-heading"><h2 id={`settings-category-${section.id}`} tabIndex={-1}>{section.label}</h2><p>{section.description}</p></header>{content[section.id]}</>}</div>)}
+    {location.section==='extensions'&&<div id="extensions" className="settings-section" data-settings-section="extensions">
+      <header className="settings-category-heading"><h2 tabIndex={-1}>Add-ons</h2></header>
+      <ExtensionsSettings/>
+    </div>}
   </div>;
 }

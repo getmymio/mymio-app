@@ -17,7 +17,8 @@ import re
 import time
 
 from .language_codes import whisper_language_id
-from .voice_import_models import DEFAULT_OPTIONS, MODELS, asset_paths, import_language, model_directory, model_ready, required_models
+from .voice_import_models import (DEFAULT_OPTIONS, MODELS, VOCAL_REFERENCE_MAX_SECONDS, VOCAL_REFERENCE_MIN_SECONDS,
+                                  asset_paths, import_language, model_directory, model_ready, required_models)
 from .voice_import_quality import (candidate_evidence, check_repeated_recordings, extraction_summary, reference_preference,
                                    speaker_support, strong_language_disagreement, transcript_errors, unfinished_range_end, word_boundary)
 from .voice_import_delivery import EVENT_CLASSES, SCENE_ONLY_CLASSES, measure_delivery, source_delivery_scenes, spatial_residual
@@ -308,6 +309,25 @@ def sentence_groups(words, target, maximum, *, minimum=3.):
 def text_from_words(words):
     text = ''.join(word['word'] for word in words)
     return text.strip() if any(word['word'].startswith(' ') for word in words) else ' '.join(word['word'].strip() for word in words).strip()
+
+
+def vocal_reference_group(words, target):
+    """One continuous, fully bounded passage near the requested duration."""
+    if not words:
+        return None
+    boundaries = [0, *(i for i in range(1, len(words)) if word_boundary(words[i-1], words[i]) != 'duration_cut'), len(words)]
+    closest = None
+    for offset, start in enumerate(boundaries[:-1]):
+        for position in range(offset + 1, len(boundaries)):
+            stop = boundaries[position]
+            seconds = words[stop-1]['end'] - words[start]['start']
+            if seconds > VOCAL_REFERENCE_MAX_SECONDS - .08:
+                break
+            if seconds >= VOCAL_REFERENCE_MIN_SECONDS:
+                key = (abs(seconds - target), start)
+                if closest is None or key < closest[0]:
+                    closest = key, start, stop
+    return words[closest[1]:closest[2]] if closest else None
 
 
 def _emit(callback, stage, **values):
@@ -923,7 +943,11 @@ def analyse(root, source_path, work_dir, options=None, *, source_offset=0., sour
     support = speaker_support(speakers, speech, exclusive_speech=exclusive_speech)
     speakers['speakers'] = [{**row, **support.get(row['id'], {}), 'provisional': True} for row in speakers['speakers']]
     clean_regions, passages = build_passages(duration, speech, speakers['turns'], events, overlaps)
-    candidates, recovered_candidates, sentences, unreferenced_fragments, warnings = [], [], [], [], list(source_quality['warnings'])
+    candidates, vocal_references, recovered_candidates, sentences, unreferenced_fragments = [], [], [], [], []
+    warnings = list(source_quality['warnings'])
+    target_seconds = options['reference_seconds']
+    include_vocal = target_seconds > 10
+    short_target = DEFAULT_OPTIONS['reference_seconds'] if include_vocal else target_seconds
     if channel.get('warning'):
         warnings.append(channel['warning'])
     if not speech:
@@ -952,13 +976,20 @@ def analyse(root, source_path, work_dir, options=None, *, source_offset=0., sour
         for group in sentence_groups(words, float(options['sentence_seconds']), 15., minimum=3.):
             sentences.append({'id': f'sentence-{len(sentences) + 1}', 'passage_id': passage['id'],
                 'start': group[0]['start'], 'end': group[-1]['end'], 'speaker_id': passage['speaker_id'], 'text': text_from_words(group)})
-        groups = sentence_groups(words, float(options['reference_seconds']), 10., minimum=3.)
+        groups = sentence_groups(words, float(short_target), 10., minimum=3.)
         if not groups and not words and passage['end'] - passage['start'] > 10:
             warnings.append('Speech was retained without word timings. Choose an excerpt from the passage to retry transcription or enter its words.')
         if not groups and 0.3 <= passage['end'] - passage['start'] <= 10:
             groups = [[]]
+        vocal_group = None
+        if (include_vocal and passage['status'] == 'suggested_clean' and passage['speaker_id']
+                and speakers['overlap_available'] and callable(getattr(models, 'reference_speakers', None))):
+            vocal_group = vocal_reference_group(words, target_seconds)
+            if vocal_group:
+                groups.append(vocal_group)
         group_queue = [(group, None) for group in groups]
         for group, recovered_from in group_queue:
+            vocal_reference = group is vocal_group
             boundaries = {}
             if group:
                 first, last = positions[id(group[0])], positions[id(group[-1])]
@@ -1076,6 +1107,8 @@ def analyse(root, source_path, work_dir, options=None, *, source_offset=0., sour
                 reasons.append('This excerpt is shorter than the recommended 3–10 second cloning reference.')
             if not speakers['overlap_available']:
                 reasons.append('Overlapping voices could not be checked. Listen before accepting this sample.')
+            if vocal_reference:
+                reasons.append('Longer vocal take for music. Listen to the full passage before saving.')
             # Review evidence belongs to the actual excerpt. An uncertain
             # sound at the start of a long master must not demote every later
             # clean child; intersecting event reasons were collected above.
@@ -1083,7 +1116,12 @@ def analyse(root, source_path, work_dir, options=None, *, source_offset=0., sour
             if intersects(start, end, overlaps):
                 state = 'mixed'
                 reasons.append('Simultaneous voices remain mixed and cannot be used as one voice.')
-            item_id = f'recovered-{len(recovered_candidates) + 1}' if recovered_from else f'sample-{len(candidates) + 1}'
+            if recovered_from:
+                item_id = f'recovered-{len(recovered_candidates) + 1}'
+            elif vocal_reference:
+                item_id = f'vocal-reference-{len(vocal_references) + 1}'
+            else:
+                item_id = f'sample-{len(candidates) + 1}'
             item = {'id': item_id, 'passage_id': passage['id'],
                 'parent_start': passage['start'], 'parent_end': passage['end'], 'start': start, 'end': end,
                 'source_start': source_offset + start, 'source_end': source_offset + end,
@@ -1106,7 +1144,8 @@ def analyse(root, source_path, work_dir, options=None, *, source_offset=0., sour
                    if hypothesis is not None else {}),
                 'status': state, 'reasons': list(dict.fromkeys(reasons)), 'quality': clip_quality,
                 'recommended': False, 'variant': 'original', 'selected': False,
-                **({'recovered_from_candidate_id': recovered_from} if recovered_from else {})}
+                **({'recovered_from_candidate_id': recovered_from} if recovered_from else {}),
+                **({'vocal_reference': True} if vocal_reference else {})}
             check_speakers = getattr(models, 'reference_speakers', None)
             if callable(check_speakers):
                 # Global persona clustering and no-overlap are insufficient:
@@ -1123,7 +1162,7 @@ def analyse(root, source_path, work_dir, options=None, *, source_offset=0., sour
                 purity_seconds += time.perf_counter() - purity_started
                 item['speaker_purity'] = purity
                 if purity['status'] != 'single_speaker':
-                    if recovered_from:
+                    if recovered_from or vocal_reference:
                         continue
                     # Retain the clip and source timestamps for review, but do
                     # not recommend a mixed or unverified cloning reference.
@@ -1155,13 +1194,20 @@ def analyse(root, source_path, work_dir, options=None, *, source_offset=0., sour
                 item['reasons'] = list(dict.fromkeys([*item['reasons'], *(flag['reason'] for flag in evidence['flags'])]))
                 if item['status'] == 'suggested_clean':
                     item['status'] = 'needs_review'
+            target = target_seconds if vocal_reference else short_target
             item['rank'] = round((100 if item['status'] == 'suggested_clean' else 20) + 10 * probability
-                                 - abs(end - start - options['reference_seconds']) - 100 * clip_quality['clipped_fraction'], 3)
+                                 - abs(end - start - target) - 100 * clip_quality['clipped_fraction'], 3)
             if recovered_from:
                 recovered_candidates.append(item)
+            elif vocal_reference:
+                if item['status'] != 'mixed' and clip_quality['clipped_fraction'] < .005 and evidence['checks']['phrase_boundary']:
+                    vocal_references.append(item)
             else:
                 candidates.append(item)
+    candidates.extend(vocal_references[:max(0, 256 - len(candidates))])
     candidates.extend(recovered_candidates[:max(0, 256 - len(candidates))])
+    if include_vocal and not any(item.get('vocal_reference') for item in candidates):
+        warnings.append('No longer clean single-speaker take was found. Shorter samples are still available when detected. Try a longer uninterrupted passage from one person.')
     check_repeated_recordings(candidates, audio, RATE, cancelled)
     verification_started = time.perf_counter()
     verification = (_verify_finalist_transcripts(root, cache, signature, audio, candidates, models, options, progress, cancelled)

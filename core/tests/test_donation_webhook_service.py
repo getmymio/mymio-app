@@ -112,6 +112,44 @@ def test_isolated_listener_can_enable_test_mode_and_receive_real_donations():
     assert not manager._providers and manager._socket is None
 
 
+def test_tipped_requires_the_private_path_and_supports_rotation():
+    integrations = Integrations()
+    manager = DonationWebhookService(integrations, port=0)
+    key = 'ab' * 24
+    changed_key = 'cd' * 24
+    path = '/webhooks/tipped'
+    relay = 'https://tips.example.test'
+    event = {
+        'settled_at': '2025-12-30T21:56:10.000Z', 'order_id': 'settlement-1', 'amount': 625,
+        'currency': 'PLN', 'payer_name': 'Anna', 'message': 'Dzięki!',
+    }
+    with setup_client(manager) as client:
+        settings_url = SETUP + '/tipped'
+        data = client.put(settings_url, headers=HEADERS, json={'secret': 'weak credential'}).json()
+        assert 'private Tipped webhook key' in data['detail']
+        data = client.put(settings_url, headers=HEADERS, json={'secret': key, 'public_base_url': relay}).raise_for_status().json()
+        assert session(data, 'tipped')['public_url'] == f'{relay}{path}/{key}'
+        assert client.get(SETUP).status_code == 403
+        client.put(settings_url + '/mode', headers=HEADERS, json={'test_mode': False}).raise_for_status()
+        with httpx.Client(base_url=f'http://127.0.0.1:{data["port"]}', trust_env=False) as receiver:
+            assert receiver.post(path, json=event).status_code == 404
+            assert receiver.post(path, params={'key': key}, json=event).status_code == 404
+            assert receiver.post(f'{path}/short', json=event).status_code == 404
+            assert receiver.post(f'{path}/{changed_key}', json=event).status_code == 401
+            for invalid in ({'amount': True}, {'amount': 6.25}, {'amount': -1}, {'currency': 'EUR'}, {'settled_at': ''}):
+                assert receiver.post(f'{path}/{key}', json={**event, **invalid}).status_code == 400
+            assert not integrations.accepted
+            assert receiver.post(f'{path}/{key}', json=event).status_code == 200
+            assert integrations.accepted['tipped', 'settlement-1']['amount'] == 6.25
+            data = client.put(settings_url, headers=HEADERS, json={
+                'secret': changed_key, 'public_base_url': relay,
+            }).raise_for_status().json()
+            assert session(data, 'tipped')['test_mode'] is True
+            assert receiver.post(f'{path}/{key}', json=event).status_code == 401
+            assert receiver.post(f'{path}/{changed_key}', json={**event, 'order_id': 'settlement-2'}).status_code == 200
+            assert list(integrations.accepted) == [('tipped', 'settlement-1')]
+
+
 def test_signed_test_event_stays_private_in_live_mode():
     integrations = Integrations()
     manager = DonationWebhookService(integrations, port=0)

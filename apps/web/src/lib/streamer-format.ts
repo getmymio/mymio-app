@@ -10,5 +10,5 @@ export function when(value:string){
 
 export const donationProviderNames:Record<string,string>={
   streamelements:'StreamElements',streamlabs:'Streamlabs',kofi:'Ko-fi',
-  buymeacoffee:'Buy Me a Coffee',fourthwall:'Fourthwall',
+  buymeacoffee:'Buy Me a Coffee',fourthwall:'Fourthwall',streampay:'StreamPay',tipped:'Tipped',
 };

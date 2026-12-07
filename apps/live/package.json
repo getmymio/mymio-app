@@ -3,8 +3,12 @@
   "version": "0.2.2",
   "private": true,
   "scripts": {
+    "prepare:facecast-v2": "node scripts/prepare-facecast-v2.mjs",
+    "predev": "npm run prepare:facecast-v2",
+    "prebuild": "npm run prepare:facecast-v2",
     "dev": "next dev --hostname 127.0.0.1 --port 3002",
     "build": "next build",
+    "build:desktop": "node scripts/build-desktop.mjs",
     "postbuild": "node ../web/scripts/normalize-export.mjs out",
     "typecheck": "tsc --noEmit"
   },

@@ -3,7 +3,8 @@
 import Link from '@/components/app-link';
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { ArrowDownToLine, ArrowRight, AudioLines, Check, CheckCircle2, ChevronLeft, Copy, Cpu, ExternalLink, FolderOpen, Globe2, GraduationCap, HardDrive, LoaderCircle, Mic2, Plus, RefreshCw, ShieldCheck, Square, Trash2, Upload } from 'lucide-react';
-import { API, api, mediaUrl, type Checkpoint, type Job, type Reference } from '@/lib/api';
+import { api, mediaUrl, type Checkpoint, type Job, type Reference } from '@/lib/api';
+import { useHeartOrigin } from '@/lib/use-heart-origin';
 import {MYMIO_RELEASE_TAG} from '@/lib/release';
 import { startRecording } from '@/lib/audio';
 import { useLeaveWarning } from '@/lib/use-leave-warning';
@@ -585,6 +586,7 @@ export function Training({onTabBusyChange}:{onTabBusyChange?:(busy:boolean)=>voi
 
 export function Settings() {
   const { health, checkpoints, refresh, notify } = useHeart();
+  const origin = useHeartOrigin();
   const [refreshing, setRefreshing] = useState(false);
   const reconnect = async () => { setRefreshing(true); try { await refresh(); notify('Connection check finished.'); } finally { setRefreshing(false); } };
   const readyModels = checkpoints.filter(item => item.status === 'ready').length;
@@ -597,7 +599,7 @@ export function Settings() {
         {health?.message && <p className="notice" role="alert">{health.message}</p>}
         {!health && <p className="notice">Start Mymio from the desktop shortcut to reconnect. Saved recordings and models stay in your workspace.</p>}
         {health && (!health.engine_available || health.ffmpeg_available === false) && <div className="notice"><strong>Repair speech setup</strong><p>You can keep managing your workspace. To repair speech: quit Mymio from its tray icon, open the Mymio desktop launcher, then choose Setup / repair. Keep your chosen processing device or select CPU if GPU acceleration is unavailable.</p></div>}
-        <button className="button" disabled={refreshing} onClick={() => void reconnect()}><RefreshCw size={15} className={refreshing ? 'spin' : ''}/>Check connection</button><details data-advanced className="settings-technical"><summary>Technical connection details</summary><p>Local address: <code>{API}</code></p><a className="button small" href={`${API}/docs`} target="_blank" rel="noreferrer">API reference <ExternalLink size={14}/></a></details>
+        <button className="button" disabled={refreshing} onClick={() => void reconnect()}><RefreshCw size={15} className={refreshing ? 'spin' : ''}/>Check connection</button><details data-advanced className="settings-technical"><summary>Technical connection details</summary><p>Local address: <code>{origin}</code></p><a className="button small" href={`${origin}/docs`} target="_blank" rel="noreferrer">API reference <ExternalLink size={14}/></a></details>
       </div></section></>
     } data={
       <section id="local-data" className="panel"><div className="panel-header"><h2>Your local data</h2><ShieldCheck size={18}/></div><div className="panel-content"><p>Reference audio, generated speech, and trained checkpoints are saved in your local <code>data/</code> folder. The shared engine listens on your computer’s loopback address.</p><p>Setup downloads software and model files. After the required models are cached, synthesis runs on your device. No cloud speech account is required.</p><p>Unfinished My Voices recordings are kept separately in this browser for up to 7 days. Download the WAV if you need a portable backup. Training setup choices are kept in this browser; add pending clips to save their audio in the workspace.</p><p className="muted">Mymio {MYMIO_RELEASE_TAG} - A local creative workspace</p></div></section>

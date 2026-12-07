@@ -2,13 +2,14 @@
 
 import dynamic from 'next/dynamic';
 import {useCallback, useEffect, useState} from 'react';
-import {Clapperboard, Radio, AudioLines} from 'lucide-react';
+import {BookOpen, Clapperboard, Radio, AudioLines} from 'lucide-react';
 import {application} from '@/lib/application';
 import type {VideoSource} from '@/lib/studio-video';
 import type {StudioSourceCue} from '@/lib/studio-markers';
 import {useStudioCaptureEvents} from '@/lib/use-studio-capture-events';
 import type {StudioNarrationVideo} from './studio-narration-handoff';
 import {StudioEditAssistant} from './studio-edit-assistant';
+import {StudioSetup} from './studio-setup';
 import './studio-workspace.css';
 
 const Voiceover = dynamic(()=>import('./studio').then(m=>m.Studio),{loading:()=> <p className="workspace-loading" role="status">Opening voiceover…</p>});
@@ -38,6 +39,8 @@ export function StudioWorkspace() {
   const [file,setFile] = useState<File|null>(null);
   const [replay,setReplay] = useState<VideoSource|null>(null);
   const [obsRequest,setObsRequest] = useState(0);
+  const [captionSetupRequested,setCaptionSetupRequested] = useState(false);
+  const [showSetup,setShowSetup] = useState(false);
   const [narration,setNarration] = useState('');
   const [narrationVideo,setNarrationVideo] = useState<StudioNarrationVideo|null>(null);
   const show = useCallback((next:Tool)=>{
@@ -65,15 +68,21 @@ export function StudioWorkspace() {
   const finishReplay = useCallback(()=>setReplay(null),[]);
   const clearNarration = useCallback(()=>setNarration(''),[]);
   const clearNarrationVideo = useCallback(()=>setNarrationVideo(null),[]);
+  const finishCaptionSetupRequest = useCallback(()=>setCaptionSetupRequested(false),[]);
+  function openSetupDestination(next:Tool) {
+    setShowSetup(false);
+    open(next);
+  }
   return <>
     <header className="studio-room-heading"><h1>Studio</h1>
     <nav className="studio-room-tabs" aria-label="Studio workspaces" data-room={tool}>
       {tools.map(({id,label,icon:Icon})=><button key={id} type="button" aria-pressed={tool===id} disabled={tool===null} onClick={()=>open(id)}><Icon size={17}/>{label}</button>)}
-    </nav></header>
+    </nav><button type="button" className="button studio-guide-button" onClick={()=>setShowSetup(true)}><BookOpen size={17}/>Setup &amp; guide</button></header>
     {!tool&&<p className="workspace-loading" role="status">Opening your editor…</p>}
     {visited.has('video')&&<section className="studio-room-panel" aria-label="Video editor" hidden={tool!=='video'}>
       <VideoEditor active={tool==='video'} sourceCue={cue} onDismissCue={()=>setCue(null)} incomingFile={file} onIncomingFileHandled={finishFile}
         replay={replay} onReplayHandled={finishReplay} onOpenObs={()=>{setObsRequest(value=>value+1);open('sources');}}
+        captionSetupRequested={captionSetupRequested} onCaptionSetupHandled={finishCaptionSetupRequest}
         onWriteVoiceover={text=>{setNarration(text);open('voiceover');}}
         onNarrateEdit={edit=>{setNarrationVideo(edit);setNarration(edit.script??'');open('voiceover');}}
         renderEditAssistant={(cues,addRanges,language)=><StudioEditAssistant cues={cues} language={language} onApply={addRanges}/>}/>
@@ -88,5 +97,10 @@ export function StudioWorkspace() {
       <Voiceover active={tool==='voiceover'} proposedScript={narration} onScriptHandled={clearNarration}
         proposedVideo={narrationVideo} onVideoHandled={clearNarrationVideo}/>
     </section>}
+    {showSetup&&<StudioSetup tool={tool} onClose={()=>setShowSetup(false)}
+      onEditor={()=>openSetupDestination('video')}
+      onCaptions={()=>{setCaptionSetupRequested(true);openSetupDestination('video');}}
+      onReplay={()=>{setObsRequest(value=>value+1);openSetupDestination('sources');}}
+      onVoiceover={()=>openSetupDestination('voiceover')}/>}
   </>;
 }

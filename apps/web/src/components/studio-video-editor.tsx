@@ -24,7 +24,7 @@ import './studio-video-editor.css';
 
 import type {StudioSourceCue} from '@/lib/studio-markers';
 import {StudioMarkerTools,manualMarkerClock} from './studio-marker-tools';
-type Props={sourceCue?:StudioSourceCue|null;onDismissCue?:()=>void;incomingFile?:File|null;onIncomingFileHandled?:()=>void;replay?:VideoSource|null;onReplayHandled?:()=>void;onOpenObs?:()=>void;onWriteVoiceover?:(text:string)=>void;onNarrateEdit?:(video:StudioNarrationVideo)=>void;renderEditAssistant?:EditAssistantRenderer;active?:boolean};
+type Props={sourceCue?:StudioSourceCue|null;onDismissCue?:()=>void;incomingFile?:File|null;onIncomingFileHandled?:()=>void;replay?:VideoSource|null;onReplayHandled?:()=>void;onOpenObs?:()=>void;onWriteVoiceover?:(text:string)=>void;onNarrateEdit?:(video:StudioNarrationVideo)=>void;renderEditAssistant?:EditAssistantRenderer;active?:boolean;captionSetupRequested?:boolean;onCaptionSetupHandled?:()=>void};
 const base='/api/studio/video/sources';
 const errorText=(failure:unknown)=>failure instanceof Error?failure.message:'Studio could not complete this action. Try again.';
 const statusCode=(failure:unknown)=>(failure as {status?:number}|null)?.status;
@@ -42,7 +42,7 @@ function ImportGraphic(){
   return <svg className="sve-import-art" viewBox="0 0 270 100" fill="none" aria-hidden="true"><rect x="1" y="14" width="268" height="72" rx="6" stroke="currentColor"/><path d="M1 34h268M1 67h268" stroke="currentColor"/>{Array.from({length:19},(_,i)=><path key={i} d={'M'+(11+i*14)+' 21v6m0 47v5'} stroke="currentColor" strokeWidth="4"/>)}<rect x="58" y="35" width="72" height="31" fill="var(--accent)" opacity=".24"/><rect x="162" y="35" width="45" height="31" fill="var(--accent)" opacity=".15"/><path d="M59 31v39m70-39v39m33-39v39m45-39v39" stroke="var(--accent)" strokeWidth="2"/><path d="M10 51h22l4-8 5 15 5-12 5 5h16l4-9 4 17 6-13 5 5h16l5-7 5 12 5-14 6 10h32l8-10 4 17 5-13 4 4h23l6-6 4 12 4-9 5 5h35" stroke="currentColor"/></svg>;
 }
 
-export function StudioVideoEditor({sourceCue,onDismissCue,incomingFile,onIncomingFileHandled,replay,onReplayHandled,onOpenObs,onWriteVoiceover,onNarrateEdit,renderEditAssistant,active=true}:Props){
+export function StudioVideoEditor({sourceCue,onDismissCue,incomingFile,onIncomingFileHandled,replay,onReplayHandled,onOpenObs,onWriteVoiceover,onNarrateEdit,renderEditAssistant,active=true,captionSetupRequested,onCaptionSetupHandled}:Props){
   const [source,setSource]=useState<VideoSource|null>(null),[draft,setDraft]=useState<VideoDraft|null>(null);
   const [focusSource,setFocusSource]=useState(false);
   useLayoutEffect(()=>{
@@ -58,6 +58,11 @@ export function StudioVideoEditor({sourceCue,onDismissCue,incomingFile,onIncomin
   const [job,setJob]=useState<Job|null>(null),[connectionIssue,setConnectionIssue]=useState(''),[cancelling,setCancelling]=useState(false);
   const [recovery,setRecovery]=useState<'checking'|'missing'|'unavailable'|'unsupported'>('checking'),[receiptCheck,setReceiptCheck]=useState(0);
   const [speechSetup,setSpeechSetup]=useState(false);
+  useEffect(()=>{
+    if(!active||!captionSetupRequested)return;
+    setSpeechSetup(true);
+    onCaptionSetupHandled?.();
+  },[active,captionSetupRequested,onCaptionSetupHandled]);
   const transcriptReview=useRef<TranscriptReview>(null);
   const playingMedia=useRef<HTMLMediaElement|null>(null);
   useEffect(()=>()=>{playingMedia.current=null;},[source?.id]);

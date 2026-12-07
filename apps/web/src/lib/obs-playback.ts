@@ -1,4 +1,4 @@
-import {API,api} from './api';
+import {api,mediaUrl} from './api';
 import type {SourcePlayback} from './live-queue';
 
 type MediaState = 'playing'|'blocked'|'ended'|'failed';
@@ -63,7 +63,7 @@ export function createPlaybackReporter() {
     if (next === signature) return;
     signature = next;
     const body = JSON.stringify({alert_id:delivery.id, delivery:delivery.delivered_at, instance, sequence:++sequence, state, muted,...(reason?{reason}:{}),...(introSkipped?{intro_skipped:true}:{})});
-    const send = () => fetch(API + '/api/live/playback/receipts', {
+    const send = () => fetch(mediaUrl('/api/live/playback/receipts'), {
       method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer ' + token}, body,
       credentials:'omit', cache:'no-store', keepalive:true,
     });

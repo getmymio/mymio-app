@@ -1,6 +1,9 @@
 """Own the local server lifecycle from a system tray, without a console."""
 from __future__ import annotations
 
+from contextlib import closing
+from http.client import HTTPSConnection, HTTPException
+import ipaddress
 import json
 import os
 import socket
@@ -20,17 +23,58 @@ sys.path.insert(0, str(ROOT / "bootstrap"))
 from setup_gui import CREATE_NO_WINDOW, runtime_env, show_error, stop_process_tree, local_port_in_use  # noqa: E402
 
 BASE = "http://127.0.0.1:8765"
+NAMED_ORIGIN = "http://mymio.localhost:8765"
+FRIENDLY_ORIGIN = "https://mymio.local"
 HOME = BASE + "/live/voices/"
 LOG = ROOT / ".runtime" / "logs" / "heart.log"
 
 
-def healthy() -> bool:
+def read_health(response) -> dict | None:
+    if response.status != 200:
+        return None
+    report = json.load(response)
+    if (isinstance(report, dict) and report.get("status") == "ok"
+            and isinstance(report.get("engine_available"), bool)
+            and isinstance(report.get("training_available"), bool)
+            and isinstance(report.get("version"), str)):
+        return report
+    return None
+
+
+def health_report() -> dict | None:
     try:
         with urlopen(BASE + "/api/health", timeout=1) as response:
-            report = json.load(response)
-            return response.status == 200 and isinstance(report, dict) and report.get("status") == "ok" and isinstance(report.get("engine_available"), bool) and isinstance(report.get("training_available"), bool) and isinstance(report.get("version"), str)
-    except (URLError, OSError, ValueError):
+            return read_health(response)
+    except (URLError, OSError, ValueError, HTTPException):
+        return None
+
+
+def healthy() -> bool:
+    return health_report() is not None
+
+
+def trusted_friendly_origin() -> bool:
+    hostname = "mymio.local"
+    try:
+        addresses = socket.getaddrinfo(hostname, 443, type=socket.SOCK_STREAM)
+        if not addresses or any(not ipaddress.ip_address(address[4][0]).is_loopback for address in addresses):
+            return False
+        with closing(HTTPSConnection(hostname, timeout=2)) as connection:
+            connection.request("GET", "/api/health")
+            with connection.getresponse() as response:
+                report = read_health(response)
+        return bool(report and report.get("desktop_browser_origin") == FRIENDLY_ORIGIN)
+    except (OSError, ValueError, HTTPException):
         return False
+
+
+def browser_origin() -> str:
+    reported = (health_report() or {}).get("desktop_browser_origin")
+    if reported == FRIENDLY_ORIGIN and trusted_friendly_origin():
+        return FRIENDLY_ORIGIN
+    if reported in (NAMED_ORIGIN, FRIENDLY_ORIGIN):
+        return NAMED_ORIGIN
+    return BASE
 
 
 def heart_port_in_use() -> bool:
@@ -44,7 +88,7 @@ def heart_port_in_use() -> bool:
 
 class MymioTray:
     def __init__(self) -> None:
-        self.home = BASE + ("/studio/voices/" if os.getenv("MYMIO_LAUNCH_APP") == "studio" else "/live/voices/")
+        self.home_path = "/studio/voices/" if os.getenv("MYMIO_LAUNCH_APP") == "studio" else "/live/voices/"
         self.server: subprocess.Popen[bytes] | None = None
         self.stopping = threading.Event()
         self.ready = threading.Event()
@@ -67,7 +111,7 @@ class MymioTray:
             return True
         except OSError:
             if healthy():
-                webbrowser.open(self.home)
+                self.open_page(self.home_path)
             else:
                 show_error("Mymio is already starting, or its local control port is busy. Wait a moment and open Mymio again.")
             self.lock.close()
@@ -80,7 +124,7 @@ class MymioTray:
                     return
                 if healthy():
                     self.ready.set()
-                    webbrowser.open(self.home)
+                    self.open_voices()
                     return
                 LOG.parent.mkdir(parents=True, exist_ok=True)
                 self.log_file = LOG.open("ab", buffering=0)
@@ -91,7 +135,7 @@ class MymioTray:
                     self.ready.set()
                     if self.icon:
                         self.icon.title = "Mymio · Ready"
-                    webbrowser.open(self.home)
+                    self.open_voices()
                     return
                 if self.server.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError("The local Heart server could not start.\n\nOpen setup to repair the installation.\nDetails: " + str(LOG))
@@ -102,17 +146,24 @@ class MymioTray:
             show_error(str(error))
             self.stop()
 
+    def open_page(self, path: str) -> None:
+        webbrowser.open(browser_origin() + path)
+
     def open_voices(self, *args) -> None:
         if self.ready.is_set():
-            webbrowser.open(self.home)
+            self.open_page(self.home_path)
 
     def open_studio(self, *args) -> None:
         if self.ready.is_set():
-            webbrowser.open(BASE + "/studio/editor/")
+            self.open_page("/studio/editor/")
 
     def open_live(self, *args) -> None:
         if self.ready.is_set():
-            webbrowser.open(BASE + "/live/streamer/")
+            self.open_page("/live/streamer/")
+
+    def open_extensions(self, *args) -> None:
+        if self.ready.is_set():
+            self.open_page("/live/settings/#extensions")
 
     def open_setup(self, *args) -> None:
         # Menu callbacks may run on a native event thread. Queue the handoff;
@@ -200,7 +251,16 @@ class MymioTray:
             brush = ImageDraw.Draw(artwork)
             for x, height in ((12, 19), (22, 32), (32, 44), (42, 27), (52, 17)):
                 brush.rounded_rectangle((x - 3, (64 - height) / 2, x + 3, (64 + height) / 2), radius=3, fill="#ef957f")
-            self.icon = pystray.Icon("mymio", artwork, "Mymio · Starting", pystray.Menu(pystray.MenuItem("Open My Voices", self.open_voices, default=True), pystray.MenuItem("Open Mymio Studio", self.open_studio), pystray.MenuItem("Open Mymio Live", self.open_live), pystray.MenuItem("Setup / repair", self.open_setup), pystray.MenuItem("Open logs", self.open_logs), pystray.Menu.SEPARATOR, pystray.MenuItem("Quit Mymio", self.stop)))
+            self.icon = pystray.Icon("mymio", artwork, "Mymio · Starting", pystray.Menu(
+                pystray.MenuItem("Open My Voices", self.open_voices, default=True),
+                pystray.MenuItem("Open Mymio Studio", self.open_studio),
+                pystray.MenuItem("Open Mymio Live", self.open_live),
+                pystray.MenuItem("Manage extensions", self.open_extensions),
+                pystray.MenuItem("Setup / repair", self.open_setup),
+                pystray.MenuItem("Open logs", self.open_logs),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem("Quit Mymio", self.stop),
+            ))
             self.startup_started = True
             threading.Thread(target=self.start_server, daemon=True).start()
             self.icon.run()
@@ -212,9 +272,10 @@ class MymioTray:
                 return
             self.fallback_window = tk.Tk()
             self.fallback_window.title("Mymio · Local engine")
-            self.fallback_window.geometry("350x190")
+            self.fallback_window.geometry("350x230")
             tk.Label(self.fallback_window, text="Mymio is running locally", font=("Arial", 16)).pack(pady=22)
             tk.Button(self.fallback_window, text="Open My Voices", command=self.open_voices).pack()
+            tk.Button(self.fallback_window, text="Manage extensions", command=self.open_extensions).pack(pady=(8, 0))
             tk.Button(self.fallback_window, text="Quit Mymio", command=self.stop).pack(pady=12)
             self.fallback_window.protocol("WM_DELETE_WINDOW", self.stop)
             if not self.startup_started:

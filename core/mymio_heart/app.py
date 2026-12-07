@@ -63,6 +63,11 @@ from .speech_expression import router as speech_expression_router
 from .expressive_speech import router as expressive_speech_router
 from .reference_details import router as reference_details_router
 from .response_compression import CatalogCompressionMiddleware
+from .extensions import Extensions, router as extensions_router
+from .trivioza_extension import TriviozaExtension, accepts_overlay_origin, overlay_origin, router as trivioza_router
+from .akustia_extension import AkustiaExtension, router as akustia_router
+from .desktop_address import LOCAL_HOST, LOCAL_ORIGIN, TLS_ORIGIN, desktop_https
+from .launchpad_discovery import HOSTNAME as MYMIO_LOCAL_HOST
 from .sandbox import router as sandbox_router
 from .processing_presets import capture_alert, live_options, router as processing_presets_router
 from .voice_import import VoiceImportManager, router as voice_import_router
@@ -76,7 +81,13 @@ from .observability_integration import ProjectLogHandler, WorkspaceActivity, rou
 
 APP_VERSION = "0.2.2"
 MAX_UPLOAD = 25 * 1024 * 1024
-DEFAULT_ORIGINS = {"http://localhost:3001", "http://127.0.0.1:3001", "http://localhost:3002", "http://127.0.0.1:3002", "http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8765", "http://127.0.0.1:8765", "http://mymio.localhost", "tauri://localhost"}
+DEFAULT_ORIGINS = {
+    "http://localhost:3000", "http://127.0.0.1:3000",
+    "http://localhost:3001", "http://127.0.0.1:3001",
+    "http://localhost:3002", "http://127.0.0.1:3002",
+    "http://localhost:8765", "http://127.0.0.1:8765",
+    "http://mymio.localhost", "tauri://localhost", LOCAL_ORIGIN,
+}
 
 
 def now() -> str:
@@ -193,7 +204,8 @@ class Events:
         if self.store is not None and kind in labels:
             observe(self.store, category='stream', event=kind, message=labels[kind])
         # Slow consumers cannot block or grow the server's memory indefinitely.
-        version_two_only = kind in ('avatar_interaction_settings', 'avatar_interaction_preview', 'facecast_output_changed', 'facecast_game_changed')
+        version_two_only = kind in ('avatar_interaction_settings', 'avatar_interaction_preview', 'facecast_output_changed',
+                                    'facecast_game_changed', 'facecast_effect_style_changed', 'facecast_effect_assets_changed')
         subscribers = self.atomic_queues if version_two_only else self.queues
         for queue in list(subscribers):
             if queue not in self.atomic_queues or kind not in ('donation', 'donation_audio', 'donation_error'):
@@ -216,8 +228,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         with observer_scope(observer):
             try:
                 await initialize(application)
-                observer.emit(category='system', event='app_started', message='Mymio Heart is ready.')
-                yield
+                async with desktop_https(application):
+                    observer.emit(category='system', event='app_started', message='Mymio Heart is ready.')
+                    yield
             finally:
                 try:
                     await shutdown(application)
@@ -228,6 +241,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     await asyncio.to_thread(observer.close)
 
     async def initialize(application):
+        application.state.extensions = Extensions(application.state.store.root / 'extensions')
+        await asyncio.to_thread(application.state.extensions.load)
         if application.state.store.data.get('seven_tv_cache'):
             from .seven_tv import warm_reading_index
             await asyncio.to_thread(warm_reading_index, application.state.store)
@@ -294,8 +309,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         application.state.chatbot_tools = ChatbotTools(application.state.store)
         application.state.chat_overlay = ChatOverlay(application, application.state.integrations.launchpad_feed)
         application.state.chatbot_live = LiveChatbot(application)
+        application.state.trivioza = TriviozaExtension(application)
+        application.state.akustia = AkustiaExtension(application)
         application.state.integrations.chat_handler = application.state.chatbot_live.receive_astro
         application.state.chatbot_tools.start(application.state.chatbot_live.send)
+        await application.state.trivioza.initialize()
         await application.state.chatbot_live.start()
         application.state.integrations.start()
 
@@ -313,7 +331,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                         message='A background component could not close normally.',
                         details={'module': name, 'error_type': type(error).__name__})
 
-        for name in ('launchpad_connection', 'stream_automation', 'launchpad', 'chat_overlay', 'chatbot_tools', 'chatbot_live', 'donation_webhooks', 'integrations', 'chat_triggers', 'obs', 'live_queue', 'voice_import', 'voice_packages', 'audio_review'):
+        for name in ('extensions', 'trivioza', 'akustia', 'launchpad_connection', 'stream_automation', 'launchpad', 'chat_overlay', 'chatbot_tools', 'chatbot_live', 'donation_webhooks', 'integrations', 'chat_triggers', 'obs', 'live_queue', 'voice_import', 'voice_packages', 'audio_review'):
             component = getattr(application.state, name, None)
             if component is not None:
                 await release(name, component.close)
@@ -341,13 +359,19 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     application = FastAPI(title="Mymio Heart", version=APP_VERSION, lifespan=lifespan)
     # WebSocket routes do not pass through the HTTP Origin middleware.
     application.state.allowed_origins = frozenset(origins)
+    application.state.trivioza_overlay_origin = overlay_origin()
     application.add_middleware(CatalogCompressionMiddleware)
-    application.add_middleware(CORSMiddleware, allow_origins=sorted(origins), allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Mymio-Webhook-Key", "Authorization", "X-Mymio-Launchpad", "X-Mymio-Request-Id"])
-    application.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]", "testserver"])
+    application.add_middleware(CORSMiddleware, allow_origins=sorted(origins | {TLS_ORIGIN}), allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Mymio-Webhook-Key", "Authorization", "X-Mymio-Launchpad", "X-Mymio-Request-Id"])
+    application.add_middleware(TrustedHostMiddleware, allowed_hosts=[
+        "localhost", "127.0.0.1", "[::1]", "testserver", LOCAL_HOST, MYMIO_LOCAL_HOST,
+    ])
 
     @application.middleware("http")
     async def local_browser_only(request: Request, call_next):
-        if request.headers.get("origin") and request.headers["origin"] not in origins:
+        if request.url.hostname == MYMIO_LOCAL_HOST and request.url.scheme != 'https':
+            return JSONResponse({"detail": "Use https://mymio.local or http://mymio.localhost:8765 to open Mymio."}, status_code=400)
+        if (request.headers.get("origin") and request.headers["origin"] not in request.app.state.allowed_origins
+                and not accepts_overlay_origin(request)):
             return JSONResponse({"detail": "This browser origin cannot access Mymio Heart."}, status_code=403)
         observer = getattr(request.app.state, 'observability', None)
         started = time.monotonic()
@@ -491,7 +515,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         elif reason := application.state.engine.pytorch_fallback(capabilities['device']):
             capabilities = {**capabilities, 'device': 'cpu', 'message': 'Speech is temporarily using CPU. '+reason}
         return {"status": "ok", **capabilities, "speech_backend_requested": backend,
-                "version": APP_VERSION, "ffmpeg_available": shutil.which("ffmpeg") is not None}
+                "version": APP_VERSION, "ffmpeg_available": shutil.which("ffmpeg") is not None,
+                "desktop_browser_origin": application.state.desktop_browser_origin}
 
     @application.get("/api/checkpoints")
     async def checkpoints():
@@ -1597,14 +1622,20 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     from .avatar_interactions import settings as avatar_interaction_settings
     from .facecast_output import router as facecast_output_router
     from .facecast_tracking import FacecastTrackingRelay, router as facecast_tracking_router
+    from .facecast_v2_effect_assets import router as facecast_v2_effect_assets_router
     from .facecast_game import FacecastGame, router as facecast_game_router
     for stream_chat_router in (kick_chat_router, youtube_chat_router, chatbot_live_router, chatbot_tools_router, chat_overlay_router,
                                stream_automation_router, stream_counters_router, countdown_router, viewer_loyalty_router, avatar_interactions_router):
         application.include_router(stream_chat_router)
     application.include_router(facecast_output_router)
     application.state.facecast_tracking = FacecastTrackingRelay()
+    application.state.facecast_v2_tracking = FacecastTrackingRelay()
     application.include_router(facecast_tracking_router)
+    application.include_router(facecast_v2_effect_assets_router)
     application.include_router(facecast_game_router)
+    application.include_router(extensions_router)
+    application.include_router(trivioza_router)
+    application.include_router(akustia_router)
     from .applications import mount_applications
     mount_applications(application)
     return application

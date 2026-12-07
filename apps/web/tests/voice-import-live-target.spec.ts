@@ -6,6 +6,30 @@ const pagePath=`${process.env.MYMIO_LIVE_TEST_PREFIX??''}/voices/import/`;
 const rangeLabel='Choose a different range (optional)';
 const headers={'Access-Control-Allow-Origin':'*'};
 
+test('long vocal take analysis is opt-in in Add voice',async({page})=>{
+  const fixture=await mockVoiceImport(page);
+  fixture.record.candidates.push({
+    ...fixture.record.candidates[0],id:'vocal-long',start:.25,end:20.25,duration:20,parent_end:22,
+    classification:'needs_review',vocal_reference:true,selected:false,
+    speaker_purity:{version:1,status:'single_speaker',verified_file_sha256:'a'.repeat(64)},
+  });
+  await page.goto(pagePath);
+  await page.getByLabel('YouTube video link').fill(fixture.source.url);
+  const longer=page.getByRole('checkbox',{name:'Find a longer take for vocal swaps'});
+  await expect(longer).not.toBeChecked();
+  await longer.check();
+  await expect(page.getByText('Looks for 12–25 seconds',{exact:false})).toBeVisible();
+  await page.getByRole('button',{name:'Find and create voices',exact:true}).click();
+  await expect.poll(()=>fixture.requests.find(row=>row.path.endsWith('/prepare'))?.body).toMatchObject({
+    options:{reference_seconds:20,sentence_seconds:10},
+  });
+  expect(fixture.record.publication?.candidate_ids).toEqual(['clip-a']);
+  await page.getByRole('button',{name:'Review longer vocal take',exact:true}).click();
+  const take=page.getByRole('article',{name:'Imported sample vocal-long',exact:true});
+  await expect(take).toContainText('Longer vocal take');
+  await expect(take.getByRole('checkbox',{name:'Select sample vocal-long',exact:true})).not.toBeChecked();
+});
+
 test('a delayed track uses its own start and end for the default, audition and final clip',async({page})=>{
   const fixture=await mockVoiceImport(page);
   Object.assign(fixture.source,{duration:23.4,audio_tracks:[

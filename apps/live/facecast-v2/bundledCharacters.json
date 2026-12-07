@@ -1,0 +1,98 @@
+[
+  {
+    "id": "HANA",
+    "name": "Hana",
+    "style": "ANIME_LIVE2D",
+    "pet": "cat",
+    "description": "Shōjo-style idol with peach-pink hair, rose eyes, and a cherry blossom hair clip.",
+    "anchors": [424, 93, 553, 176, 50]
+  },
+  {
+    "id": "REN",
+    "name": "Ren",
+    "style": "ANIME_LIVE2D",
+    "pet": "cat",
+    "description": "Shōnen-style hero with black-and-copper hair, jade eyes, and a red flight jacket.",
+    "anchors": [418, 84, 562, 204, 33]
+  },
+  {
+    "id": "MOCHI",
+    "name": "Mochi",
+    "style": "KAWAII_JAPANESE",
+    "pet": "rabbit",
+    "description": "A bunny pastry chef with rounded cheeks, strawberry tones, and a matching rabbit companion.",
+    "anchors": [482, 88, 564, 156, 48]
+  },
+  {
+    "id": "KOMUGI",
+    "name": "Komugi",
+    "style": "KAWAII_JAPANESE",
+    "pet": "fox",
+    "description": "A fox stationery explorer with a rounded silhouette, warm colours, and a matching fox companion.",
+    "anchors": [482, 89, 570, 165, 122]
+  },
+  {
+    "id": "YUZU",
+    "name": "Yuzu",
+    "style": "KAWAII_JAPANESE",
+    "pet": "otter",
+    "description": "A citrus raincoat explorer with rounded otter ears and a little otter companion.",
+    "anchors": [489, 110, 576, 178, 82]
+  },
+  {
+    "id": "MAME",
+    "name": "Mame",
+    "style": "KAWAII_JAPANESE",
+    "pet": "panda",
+    "description": "A panda tea keeper with soft round cheeks and a little panda companion.",
+    "anchors": [483, 119, 568, 178, 82]
+  },
+  {
+    "id": "BORI",
+    "name": "Bori",
+    "style": "KAWAII_KOREAN",
+    "pet": "dog",
+    "description": "A puppy bread artist with floppy ears, pastry details, and a matching dog companion.",
+    "anchors": [494, 121, 593, 229, 39]
+  },
+  {
+    "id": "DALKOM",
+    "name": "Dalkom",
+    "style": "KAWAII_KOREAN",
+    "pet": "bear",
+    "description": "A cloud café host with soft bear ears and a sleepy little bear companion.",
+    "anchors": [476, 98, 541, 247, 65]
+  },
+  {
+    "id": "NORI",
+    "name": "Nori",
+    "style": "STYLIZED_3D",
+    "pet": "coal-sprite",
+    "description": "Ivory ceramic robot with brushed teal metal, a glass visor, and a glowing companion orb.",
+    "anchors": [428, 127, 529, 260, 192]
+  },
+  {
+    "id": "YUNA",
+    "name": "Yuna",
+    "style": "MANHWA_WEBTOON",
+    "pet": "dog",
+    "description": "Purple-haired host with a luminous webtoon portrait, gold jewelry, and a cream dog.",
+    "anchors": [424, 74, 555, 180, 192]
+  },
+  {
+    "id": "BASIL",
+    "name": "Basil",
+    "style": "CARTOON_EMOTE",
+    "pet": "possum",
+    "description": "Auburn-haired baker in a honey-yellow apron with a possum companion.",
+    "anchors": [416, 144, 560, 304, 48]
+  },
+  {
+    "id": "ODI",
+    "name": "Odi",
+    "style": "CHIBI_PIXEL",
+    "pet": "coal-sprite",
+    "description": "Pixel explorer with an oversized purple helmet, bright eyes, and a hovering drone.",
+    "anchors": [416, 136, 560, 336, 64]
+  }
+]

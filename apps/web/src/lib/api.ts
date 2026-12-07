@@ -1,5 +1,13 @@
 import type { OverlayBlockAppearance } from './overlay-blocks';
-export const API = process.env.NEXT_PUBLIC_HEART_URL ?? 'http://127.0.0.1:8765';
+
+const configuredOrigin = process.env.NEXT_PUBLIC_HEART_URL;
+export const API = configuredOrigin ?? 'http://127.0.0.1:8765';
+const desktopAliases = new Set(['https://mymio.local', 'http://mymio.localhost:8765']);
+
+// Keep API stable for existing browser draft keys and prerendered pages.
+export function heartOrigin(origin = typeof window === 'undefined' ? '' : window.location.origin) {
+  return configuredOrigin ?? (desktopAliases.has(origin) ? origin : API);
+}
 export type ModelProfile = {
   parameter_count: number | null; parameter_label: string | null;
   parameter_source: 'config'|'tensor-header'|'model-card'|'architecture'|null;
@@ -74,7 +82,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     const headers=new Headers(init?.headers);
     if(init?.body!=null&&!(init.body instanceof FormData)&&!headers.has('Content-Type'))headers.set('Content-Type','application/json');
-    response = await fetch(`${API}${path}`, { ...init, headers });
+    response = await fetch(`${heartOrigin()}${path}`, { ...init, headers });
   } catch (error) {
     if (init?.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error;
     throw new Error('Mymio Heart is unreachable. Start Mymio from the desktop launcher and try again.');
@@ -95,6 +103,6 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     throw new SyntaxError(explanation);
   }
 }
-export function mediaUrl(path: string) { return path.startsWith('/') ? `${API}${path}` : path; }
-export function websocket(path: string) { return `${API.replace(/^http/, 'ws')}${path}`; }
+export function mediaUrl(path: string) { return path.startsWith('/') ? `${heartOrigin()}${path}` : path; }
+export function websocket(path: string) { return `${heartOrigin().replace(/^http/, 'ws')}${path}`; }
 export function saveFile(name: string, content: string, type = 'text/plain') { const url = URL.createObjectURL(new Blob([content], { type })); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }

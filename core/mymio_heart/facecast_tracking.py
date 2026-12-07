@@ -5,6 +5,7 @@ from contextlib import suppress
 import time
 from typing import Annotated, Literal
 
+import anyio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -65,6 +66,26 @@ class PoseFrame(BaseModel):
     pose: Pose
 
 
+class V2Hand(Hand):
+    """Optional palm-relative motion, ordered from thumb to pinky."""
+
+    curl: tuple[Unit, Unit, Unit, Unit, Unit] | None = None
+    spread: tuple[Signed, Signed, Signed, Signed, Signed] | None = None
+    palmWidth: Annotated[float, Field(ge=.34, le=1)] | None = None
+
+
+class V2Pose(Pose):
+    hands: list[V2Hand] = Field(max_length=2)
+    gazeX: Signed | None = None
+    gazeY: Signed | None = None
+    mouthWide: Unit | None = None
+    lipPress: Unit | None = None
+
+
+class V2PoseFrame(PoseFrame):
+    pose: V2Pose
+
+
 def _status(active):
     return {'type': 'tracking_status', 'active': active}
 
@@ -88,7 +109,7 @@ class FacecastTrackingRelay:
         for wake in self.outputs:
             wake.set()
 
-    async def serve_sender(self, socket):
+    async def serve_sender(self, socket, frame_type: type[PoseFrame]):
         if self.sender is not None:
             await socket.accept()
             await socket.close(code=1008, reason='Another Facecast window is already sharing tracking.')
@@ -100,7 +121,10 @@ class FacecastTrackingRelay:
         received = 0
         try:
             await socket.accept()
-            await socket.send_json(_status(True))
+            status = _status(True)
+            if frame_type is V2PoseFrame:
+                status.update(gaze=True, mouth=True, handDetail=True, palmWidth=True)
+            await socket.send_json(status)
             while True:
                 message = await socket.receive()
                 if message['type'] == 'websocket.disconnect':
@@ -122,7 +146,7 @@ class FacecastTrackingRelay:
                 if moment < next_pose_at:
                     continue
                 try:
-                    pose = PoseFrame.model_validate_json(raw)
+                    pose = frame_type.model_validate_json(raw)
                 except ValidationError:
                     await socket.close(code=1008, reason='The Facecast pose frame is invalid.')
                     return
@@ -176,19 +200,24 @@ class FacecastTrackingRelay:
             self.outputs.discard(wake)
             for task in tasks:
                 task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            # Disconnect and ASGI cancellation can arrive in the same event-loop
+            # turn. Join the cancelled reader and writer under either shutdown.
+            with anyio.CancelScope(shield=True):
+                await asyncio.gather(*tasks, return_exceptions=True)
 
 
 @router.websocket('/ws/facecast/tracking')
+@router.websocket('/ws/facecast/v2/tracking')
 async def tracking_stream(socket: WebSocket):
     role = socket.query_params.get('role')
     if not _authorized(socket) or role not in ('sender', 'output'):
         await socket.close(code=1008)
         return
-    relay = socket.app.state.facecast_tracking
+    is_v2 = socket.url.path.endswith('/v2/tracking')
+    relay = socket.app.state.facecast_v2_tracking if is_v2 else socket.app.state.facecast_tracking
     try:
         if role == 'sender':
-            await relay.serve_sender(socket)
+            await relay.serve_sender(socket, V2PoseFrame if is_v2 else PoseFrame)
         else:
             await relay.serve_output(socket)
     except (WebSocketDisconnect, RuntimeError):

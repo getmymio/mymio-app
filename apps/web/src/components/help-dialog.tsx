@@ -3,7 +3,6 @@
 import Link from '@/components/app-link';
 import { useEffect, useRef } from 'react';
 import { ArrowRight, X } from 'lucide-react';
-import {application,appUrl} from '@/lib/application';
 import {MYMIO_RELEASE_URL,MYMIO_SOURCE_ZIP_URL} from '@/lib/release';
 import {useInterfaceMode} from './interface-mode';
 import {keepDialogTabInside,keepWorkspaceDialogFocus,lockWorkspaceScroll,restoreWorkspaceDialogFocus} from './workspace-dialog-focus';
@@ -80,15 +79,14 @@ export function HelpDialog({ onClose, onSetup }: { onClose: () => void; onSetup:
     <details className="help-destinations"><summary>Where do I do each step?</summary><dl>
       <div><dt><Link href="/voices/" onClick={onClose}>My Voices</Link></dt><dd>Manage saved voices. In <Link href="/voices/?section=create" onClick={onClose}>Add a voice</Link>, use your microphone, upload a WAV, or find a speaker in YouTube or local media.</dd></div>
       <div><dt><Link href="/sandbox/?tab=tts" onClick={onClose}>Speech sandbox</Link></dt><dd>Try a message and listen privately.</dd></div>
-      {application!=='studio'&&<div><dt><Link href="/streamer/" onClick={onClose}>Streamer dashboard</Link></dt><dd>Choose the voice for your alerts and connect your overlay to OBS.</dd></div>}
-      <div><dt><Link href="/studio/?tool=video" onClick={onClose}>Studio</Link></dt><dd>Edit a recording, find stream highlights or add a voiceover.</dd></div>
-      {application!=='studio'&&<div><dt><Link href="/streamer/?tab=queue" onClick={onClose}>Review queue</Link></dt><dd>Review held messages and manage playback.</dd></div>}
+      <div><dt><Link href="/streamer/" onClick={onClose}>Streamer dashboard</Link></dt><dd>Choose the voice for your alerts and connect your overlay to OBS.</dd></div>
+      <div><dt><Link href="/addons/" onClick={onClose}>Add-ons</Link></dt><dd>Find optional tools for video editing, avatars and stream controls.</dd></div>
+      <div><dt><Link href="/streamer/?tab=queue" onClick={onClose}>Review queue</Link></dt><dd>Review held messages and manage playback.</dd></div>
       <div><dt><Link href="/settings/#workspace-status" onClick={onClose}>Status &amp; setup</Link></dt><dd>Check the local connection and repair missing tools.</dd></div>
       <div><dt><Link href="/settings/#processing" onClick={onClose}>Performance</Link></dt><dd>Choose how Mymio uses your computer.</dd></div>
       <div><dt><Link href="/settings/#voice-expression" onClick={onClose}>Speech defaults</Link></dt><dd>Adjust how messages are read.</dd></div>
     </dl></details>
     {advanced&&<p><Link href="/fine-tuning/" onClick={onClose}>Fine-tuning</Link> lets you train a voice with a larger set of recordings.</p>}
     <button className="button" onClick={onClose}>Got it <ArrowRight size={16}/></button>
-    {application!=='workspace'&&<div><a className="help-app-link" href={appUrl(application==='studio'?'live':'studio')}>Open {application==='studio'?'Mymio Live':'Mymio Studio'} <ArrowRight size={14}/></a></div>}
   </dialog>;
 }

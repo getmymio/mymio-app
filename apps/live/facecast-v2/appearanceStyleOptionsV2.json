@@ -1,0 +1,322 @@
+{
+  "ANIME_LIVE2D": {
+    "finishes": [
+      { "id": "default", "label": "Classic anime", "description": "Crisp cel shadows and satin highlights." },
+      { "id": "soft-cel", "label": "Soft cel", "description": "Gentle transitions and soft highlights." },
+      { "id": "hard-cel", "label": "Hard cel", "description": "Sharper shadow shapes with stronger light and dark separation." }
+    ],
+    "details": [
+      { "id": "default", "label": "Plain costume" },
+      { "id": "star-clip", "label": "Star charm" },
+      { "id": "petal-pin", "label": "Petal pin" }
+    ],
+    "lighting": [
+      { "id": "default", "label": "Classic cel light" },
+      { "id": "side-light", "label": "Side-lit stage" },
+      { "id": "back-light", "label": "Backlit entrance" },
+      { "id": "flat-light", "label": "Soft daylight" }
+    ],
+    "patterns": [
+      { "id": "default", "label": "Solid fabric" },
+      { "id": "sakura-scatter", "label": "Scattered blossoms" },
+      { "id": "sailor-stripes", "label": "Sailor stripes" },
+      { "id": "shoji-lattice", "label": "Shōji lattice" }
+    ],
+    "palettes": [
+      { "label": "Cherry dusk", "outfit": "#563759", "trim": "#efadbe" },
+      { "label": "Sailor indigo", "outfit": "#23466e", "trim": "#f2d9a2" },
+      { "label": "Festival vermilion", "outfit": "#a83848", "trim": "#f5c46d" },
+      { "label": "Jade and silver", "outfit": "#23695a", "trim": "#d2e9ec" },
+      { "label": "Blossom silk", "outfit": "#e393aa", "trim": "#622e4c" }
+    ],
+    "accentLabel": "Cel shading"
+  },
+  "KAWAII_JAPANESE": {
+    "finishes": [
+      { "id": "default", "label": "Candy stationery", "description": "Rounded shapes with coloured ink and candy tones." },
+      { "id": "pastel-cel", "label": "Pastel cel", "description": "Soft pastel blocks with clear edges." },
+      { "id": "gouache", "label": "Painted gouache", "description": "Matte shading and softly painted highlights." }
+    ],
+    "details": [
+      { "id": "default", "label": "Plain outfit" },
+      { "id": "blossom", "label": "Cherry blossom" },
+      { "id": "strawberry", "label": "Strawberry patch" }
+    ],
+    "lighting": [
+      { "id": "default", "label": "Candy daylight" },
+      { "id": "side-light", "label": "Bakery window" },
+      { "id": "back-light", "label": "Sugar-glazed rim" },
+      { "id": "flat-light", "label": "Pastel paper" }
+    ],
+    "patterns": [
+      { "id": "default", "label": "Solid fabric" },
+      { "id": "ichigo-print", "label": "Strawberry print" },
+      { "id": "star-sprinkle", "label": "Star sprinkles" },
+      { "id": "ribbon-clusters", "label": "Little bows" }
+    ],
+    "palettes": [
+      { "label": "Ichigo milk", "outfit": "#ce627f", "trim": "#ffebc5" },
+      { "label": "Matcha cream", "outfit": "#709458", "trim": "#f4d78d" },
+      { "label": "Ramune pop", "outfit": "#568ab3", "trim": "#caf0eb" },
+      { "label": "Ube icing", "outfit": "#9073ac", "trim": "#fad5e9" },
+      { "label": "Pudding yellow", "outfit": "#e9b94f", "trim": "#864257" }
+    ],
+    "accentLabel": "Pastel shading"
+  },
+  "KAWAII_KOREAN": {
+    "finishes": [
+      { "id": "default", "label": "Diary illustration", "description": "Soft colour and rounded diary-decoration shapes." },
+      { "id": "soft-plush", "label": "Soft plush", "description": "Diffuse light and gentle, padded forms." },
+      { "id": "diary-sticker", "label": "Diary sticker", "description": "Clean colour blocks and a visible paper-cut sticker edge." }
+    ],
+    "details": [
+      { "id": "default", "label": "Plain outfit" },
+      { "id": "cloud", "label": "Cloud patch" },
+      { "id": "peach-heart", "label": "Candy heart" }
+    ],
+    "lighting": [
+      { "id": "default", "label": "Diary daylight" },
+      { "id": "side-light", "label": "Café window" },
+      { "id": "back-light", "label": "Sticker rim" },
+      { "id": "flat-light", "label": "Soft paper light" }
+    ],
+    "patterns": [
+      { "id": "default", "label": "Solid fabric" },
+      { "id": "gingham", "label": "Gingham checks" },
+      { "id": "peach-dots", "label": "Peach dots" },
+      { "id": "cloud-stitch", "label": "Stitched clouds" }
+    ],
+    "palettes": [
+      { "label": "Taro diary", "outfit": "#78619a", "trim": "#f2c9df" },
+      { "label": "Peach café", "outfit": "#c67764", "trim": "#ffe7b8" },
+      { "label": "Mint journal", "outfit": "#559882", "trim": "#e6f5d7" },
+      { "label": "Blueberry cream", "outfit": "#566ca4", "trim": "#fbecce" },
+      { "label": "Buttercup note", "outfit": "#e4bd65", "trim": "#765076" }
+    ],
+    "accentLabel": "Sticker shading"
+  },
+  "MANGA_INK": {
+    "finishes": [
+      { "id": "default", "label": "Classic black ink", "description": "Tapered ink lines and monochrome shadows." },
+      { "id": "crosshatch", "label": "Crosshatch", "description": "Layered diagonal lines build the darker areas." },
+      { "id": "screentone", "label": "Screentone dots", "description": "Printed dots shade the portrait like a manga panel." }
+    ],
+    "details": [
+      { "id": "default", "label": "Plain ink outfit" },
+      { "id": "ink-spark", "label": "Ink spark" },
+      { "id": "pen-nib", "label": "Pen nib" }
+    ],
+    "lighting": [
+      { "id": "default", "label": "Classic panel light" },
+      { "id": "side-light", "label": "Dramatic side ink" },
+      { "id": "back-light", "label": "Silhouette rim" },
+      { "id": "flat-light", "label": "Even inking" }
+    ],
+    "patterns": [
+      { "id": "default", "label": "Solid fabric" },
+      { "id": "panel-hatch", "label": "Crosshatched weave" },
+      { "id": "ink-speed-lines", "label": "Speed lines" },
+      { "id": "print-diamonds", "label": "Printed diamonds" }
+    ],
+    "palettes": [
+      { "label": "Newsprint", "outfit": "#33313c", "trim": "#f2ebdb" },
+      { "label": "Sepia page", "outfit": "#6c4d45", "trim": "#ecd2a5" },
+      { "label": "Riso ink", "outfit": "#2b4059", "trim": "#e3827e" },
+      { "label": "Sumi wash", "outfit": "#24232a", "trim": "#958a82" },
+      { "label": "Ivory proof", "outfit": "#cfc5ae", "trim": "#332a34" }
+    ],
+    "accentLabel": "Ink density"
+  },
+  "MANHWA_WEBTOON": {
+    "finishes": [
+      { "id": "default", "label": "Classic webtoon", "description": "Soft light and fine linework." },
+      { "id": "warm-rim", "label": "Warm rim light", "description": "A rosy light follows one edge of the portrait." },
+      { "id": "cool-rim", "label": "Cool rim light", "description": "An icy rim light frames the portrait and hair." }
+    ],
+    "details": [
+      { "id": "default", "label": "Plain clothes" },
+      { "id": "leaf-pin", "label": "Leaf pin" },
+      { "id": "double-bar", "label": "Twin-bar brooch" }
+    ],
+    "lighting": [
+      { "id": "default", "label": "Soft panel light" },
+      { "id": "side-light", "label": "Window portrait" },
+      { "id": "back-light", "label": "Cinematic edge light" },
+      { "id": "flat-light", "label": "Overcast daylight" }
+    ],
+    "patterns": [
+      { "id": "default", "label": "Solid fabric" },
+      { "id": "ribbon-weave", "label": "Ribbon weave" },
+      { "id": "window-check", "label": "Windowpane check" },
+      { "id": "fine-pinstripe", "label": "Fine pinstripes" }
+    ],
+    "palettes": [
+      { "label": "Rainy boulevard", "outfit": "#405873", "trim": "#aac6d7" },
+      { "label": "Plum at dusk", "outfit": "#5b3d58", "trim": "#d9a9bd" },
+      { "label": "Olive silk", "outfit": "#4d674e", "trim": "#d8c58f" },
+      { "label": "Rosewood and pearl", "outfit": "#a85e62", "trim": "#f5ddc7" },
+      { "label": "Midnight jade", "outfit": "#1e4c49", "trim": "#afe1d3" }
+    ],
+    "accentLabel": "Rim light"
+  },
+  "CARTOON_EMOTE": {
+    "finishes": [
+      { "id": "default", "label": "Warm cartoon", "description": "Bold outlines with warm, readable shapes." },
+      { "id": "flat-fill", "label": "Flat colour", "description": "Solid fills keep the character clear in small overlays." },
+      { "id": "comic-ink", "label": "Heavy comic ink", "description": "Thick contours and deep shadow blocks." }
+    ],
+    "details": [
+      { "id": "default", "label": "Plain outfit" },
+      { "id": "speech-bubble", "label": "Speech bubble" },
+      { "id": "lightning", "label": "Lightning bolt" }
+    ],
+    "lighting": [
+      { "id": "default", "label": "Warm comic light" },
+      { "id": "side-light", "label": "Side-lit panel" },
+      { "id": "back-light", "label": "Pop rim light" },
+      { "id": "flat-light", "label": "Sticker light" }
+    ],
+    "patterns": [
+      { "id": "default", "label": "Solid fabric" },
+      { "id": "bubble-dots", "label": "Bubble dots" },
+      { "id": "zigzag-pop", "label": "Pop zigzags" },
+      { "id": "confetti-print", "label": "Confetti print" }
+    ],
+    "palettes": [
+      { "label": "Marigold pop", "outfit": "#d28b39", "trim": "#463748" },
+      { "label": "Punch and lime", "outfit": "#b84c59", "trim": "#dced83" },
+      { "label": "Pool party", "outfit": "#278a8d", "trim": "#fee0ab" },
+      { "label": "Grape soda", "outfit": "#694dcc", "trim": "#ffcf4e" },
+      { "label": "Tangerine crush", "outfit": "#e97535", "trim": "#24314d" }
+    ],
+    "accentLabel": "Comic shadows"
+  },
+  "SEMI_REALISTIC": {
+    "finishes": [
+      { "id": "default", "label": "Editorial portrait", "description": "Natural facial shading and warm studio light." },
+      { "id": "soft-studio", "label": "Soft studio", "description": "Broad light and gentle portrait contrast." },
+      { "id": "warm-portrait", "label": "Warm spotlight", "description": "A warmer key light and deeper portrait shadows." }
+    ],
+    "details": [
+      { "id": "default", "label": "Plain wardrobe" },
+      { "id": "lapel-pin", "label": "Lapel pin" },
+      { "id": "stitching", "label": "Contrast stitching" }
+    ],
+    "lighting": [
+      { "id": "default", "label": "Editorial key light" },
+      { "id": "side-light", "label": "Split portrait light" },
+      { "id": "back-light", "label": "Backlit portrait" },
+      { "id": "flat-light", "label": "Diffuse softbox" }
+    ],
+    "patterns": [
+      { "id": "default", "label": "Solid fabric" },
+      { "id": "wool-herringbone", "label": "Wool herringbone" },
+      { "id": "tailored-stripe", "label": "Tailored stripes" },
+      { "id": "linen-crossweave", "label": "Linen crossweave" }
+    ],
+    "palettes": [
+      { "label": "Tobacco and brass", "outfit": "#644943", "trim": "#c6a873" },
+      { "label": "Charcoal and ivory", "outfit": "#41434b", "trim": "#eee2cf" },
+      { "label": "Forest linen", "outfit": "#425746", "trim": "#c7b18b" },
+      { "label": "Oat and espresso", "outfit": "#b69d81", "trim": "#513930" },
+      { "label": "Slate and silver", "outfit": "#40556e", "trim": "#b5c2c8" }
+    ],
+    "accentLabel": "Portrait lighting"
+  },
+  "MASCOT_BADGE": {
+    "finishes": [
+      { "id": "default", "label": "Team mascot", "description": "Strong outlines and sharp emblem shapes." },
+      { "id": "bold-outline", "label": "Double outline", "description": "A prominent outer border around the silhouette." },
+      { "id": "sharp-contrast", "label": "Hard shadow", "description": "Deep blocks of shadow make the logo treatment more graphic." }
+    ],
+    "details": [
+      { "id": "default", "label": "Plain uniform" },
+      { "id": "chevrons", "label": "Double chevron" },
+      { "id": "shield", "label": "Shield patch" }
+    ],
+    "lighting": [
+      { "id": "default", "label": "Classic emblem light" },
+      { "id": "side-light", "label": "Stadium side light" },
+      { "id": "back-light", "label": "Arena rim light" },
+      { "id": "flat-light", "label": "Screen-print light" }
+    ],
+    "patterns": [
+      { "id": "default", "label": "Solid uniform" },
+      { "id": "team-chevrons", "label": "Team chevrons" },
+      { "id": "hex-panels", "label": "Hex panels" },
+      { "id": "racing-stripe", "label": "Racing stripes" }
+    ],
+    "palettes": [
+      { "label": "Varsity gold", "outfit": "#423960", "trim": "#f2c04c" },
+      { "label": "Home scarlet", "outfit": "#a8323d", "trim": "#fff0cf" },
+      { "label": "Away jade", "outfit": "#1f6058", "trim": "#afebbd" },
+      { "label": "Track cobalt", "outfit": "#244e9c", "trim": "#f5c656" },
+      { "label": "Championship ink", "outfit": "#242a36", "trim": "#a3dce4" }
+    ],
+    "accentLabel": "Badge contrast"
+  },
+  "STYLIZED_3D": {
+    "finishes": [
+      { "id": "default", "label": "Studio render", "description": "Balanced soft light with natural surface highlights." },
+      { "id": "matte", "label": "Matte material", "description": "Broad diffuse light and subdued reflections." },
+      { "id": "glossy", "label": "Glossy material", "description": "Bright highlights and a defined edge light." }
+    ],
+    "details": [
+      { "id": "default", "label": "Plain outfit" },
+      { "id": "orbit", "label": "Orbit pin" },
+      { "id": "facet", "label": "Faceted jewel" }
+    ],
+    "lighting": [
+      { "id": "default", "label": "Studio key light" },
+      { "id": "side-light", "label": "Side-lit material" },
+      { "id": "back-light", "label": "Bright edge light" },
+      { "id": "flat-light", "label": "Diffuse fill light" }
+    ],
+    "patterns": [
+      { "id": "default", "label": "Solid material" },
+      { "id": "ceramic-panels", "label": "Ceramic panels" },
+      { "id": "circuit-trace", "label": "Circuit traces" },
+      { "id": "knit-rib", "label": "Ribbed knit" }
+    ],
+    "palettes": [
+      { "label": "Petrol ceramic", "outfit": "#316870", "trim": "#d7e0c5" },
+      { "label": "Copper enamel", "outfit": "#9e563c", "trim": "#f7c48a" },
+      { "label": "Graphite signal", "outfit": "#48515b", "trim": "#a4dfd3" },
+      { "label": "Porcelain blue", "outfit": "#9cc5d2", "trim": "#305477" },
+      { "label": "Terracotta wool", "outfit": "#a95441", "trim": "#f1d8ac" }
+    ],
+    "accentLabel": "Material sheen"
+  },
+  "CHIBI_PIXEL": {
+    "finishes": [
+      { "id": "default", "label": "Classic pixel grid", "description": "A crisp retro grid with stepped details." },
+      { "id": "chunky-pixels", "label": "Chunky pixels", "description": "A coarser grid with larger pixel steps." },
+      { "id": "fine-pixels", "label": "Fine pixels", "description": "A tighter grid that preserves smaller features." }
+    ],
+    "details": [
+      { "id": "default", "label": "Plain outfit" },
+      { "id": "pixel-heart", "label": "Pixel heart" },
+      { "id": "pixel-gem", "label": "Pixel gem" }
+    ],
+    "lighting": [
+      { "id": "default", "label": "Classic sprite light" },
+      { "id": "side-light", "label": "Torchlit sprite" },
+      { "id": "back-light", "label": "Backlit arcade" },
+      { "id": "flat-light", "label": "Handheld display light" }
+    ],
+    "patterns": [
+      { "id": "default", "label": "Solid pixels" },
+      { "id": "pixel-check", "label": "Pixel checkerboard" },
+      { "id": "pixel-signal", "label": "Signal blocks" },
+      { "id": "pixel-diamonds", "label": "Pixel diamonds" }
+    ],
+    "palettes": [
+      { "label": "Pocket moss", "outfit": "#456947", "trim": "#cee785" },
+      { "label": "Arcade plum", "outfit": "#594074", "trim": "#f0a65f" },
+      { "label": "Ocean cartridge", "outfit": "#315a80", "trim": "#9ce7dc" },
+      { "label": "Torchlight amber", "outfit": "#b56c35", "trim": "#ffe3a3" },
+      { "label": "Gem cave", "outfit": "#423997", "trim": "#85dcc3" }
+    ],
+    "accentLabel": "Dither strength"
+  }
+}

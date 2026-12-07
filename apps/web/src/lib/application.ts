@@ -9,8 +9,10 @@ export function appUrl(app: 'studio' | 'live', path = '/voices/') {
 }
 export function applicationLink(href: string): { href: string; external: boolean } {
   if (application === 'workspace' || !href.startsWith('/')) return { href, external: false };
+  if (application === 'live' && /^\/studio\/(?:[?#]|$)/.test(href))
+    return { href: href.replace(/^\/studio\//, '/studio/editor/'), external: true };
   if (application === 'studio' && /^\/studio\/(?:[?#]|$)/.test(href))
     return { href: href.replace(/^\/studio\//, '/editor/'), external: false };
-  if (/^\/(streamer|connections|overlay|launchpad)\//.test(href) && application === 'studio') return { href: `/live${href}`, external: true };
+  if (/^\/(streamer|connections|overlay|launchpad|addons)\//.test(href) && application === 'studio') return { href: `/live${href}`, external: true };
   return { href, external: false };
 }

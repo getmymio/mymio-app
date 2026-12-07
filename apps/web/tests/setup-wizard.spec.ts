@@ -26,6 +26,7 @@ test('Live keeps a first-run task accessible and opens setup on My Voices',async
   await expect(dialog).toHaveCount(0);
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'My voices',exact:true}).click();
   await expectStepArt(dialog,0);
+  await expect(dialog.getByRole('link',{name:'Browse Add-ons and their setup guides'})).toHaveAttribute('href',setupBase+'/addons/');
   await page.mouse.click(6,6);
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');

@@ -43,4 +43,19 @@ Assert-Mymio ($openedAddress -eq 'http://127.0.0.1:8765/live/voices/') 'The defa
 $Application = 'Studio'
 Open-MymioVoices
 Assert-Mymio ($openedAddress -eq 'http://127.0.0.1:8765/studio/voices/') 'The Studio shortcut must open its own My Voices screen.'
-Write-Output 'PowerShell launcher checks passed: quoted shortcuts, redirected directories, conflict preservation, execution policy, native icon, Heart identification, and My Voices default.'
+$script:MymioHealthReport = [pscustomobject]@{ desktop_browser_origin = 'http://mymio.localhost:8765' }
+Open-MymioPage '/live/streamer/'
+Assert-Mymio ($openedAddress -ceq 'http://mymio.localhost:8765/live/streamer/') 'New Heart must open the supported named loopback address.'
+Open-MymioPage '/live/settings/#extensions'
+Assert-Mymio ($openedAddress -ceq 'http://mymio.localhost:8765/live/settings/#extensions') 'The Extensions action must open its manager on the same address.'
+$script:MymioHealthReport.desktop_browser_origin = 'https://mymio.local'
+function Test-MymioFriendlyOrigin { return $false }
+Open-MymioVoices
+Assert-Mymio ($openedAddress -ceq 'http://mymio.localhost:8765/studio/voices/') 'Untrusted HTTPS must fall back to the named loopback.'
+function Test-MymioFriendlyOrigin { return $true }
+Open-MymioVoices
+Assert-Mymio ($openedAddress -ceq 'https://mymio.local/studio/voices/') 'Trusted HTTPS must open the short address.'
+$script:MymioHealthReport.desktop_browser_origin = 'https://mymio.local.example'
+Open-MymioVoices
+Assert-Mymio ($openedAddress -ceq 'http://127.0.0.1:8765/studio/voices/') 'Unknown origins reported by Heart must use numeric loopback.'
+Write-Output 'PowerShell launcher checks passed: shortcuts, Heart identification, My Voices default, named addresses, and fallback.'

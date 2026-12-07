@@ -41,6 +41,8 @@ test('still Facecast sleeps and a new capture stream receives its first frame', 
   await page.goto(facecast);
   await expect(page.getByRole('heading',{name:'Facecast',exact:true})).toBeVisible();
   const idle = await page.evaluate(async () => {
+    // The document can become visible before the initial stage frame is delivered.
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const work = Reflect.get(window, 'facecastWork');
     const before = [work.frames, work.stagePaints];
     await new Promise(resolve => setTimeout(resolve, 350));

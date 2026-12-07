@@ -1,6 +1,6 @@
 import {streamControlApi} from './stream-control-api';
 
-export type WebhookProvider='kofi'|'buymeacoffee'|'fourthwall';
+export type WebhookProvider='kofi'|'buymeacoffee'|'fourthwall'|'streampay'|'tipped';
 export type WebhookConnection={
   id:WebhookProvider;
   enabled:boolean;

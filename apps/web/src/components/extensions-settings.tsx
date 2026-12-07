@@ -1,0 +1,162 @@
+'use client';
+
+import {useEffect, useRef, useState} from 'react';
+import {ArrowDownToLine, ArrowUpRight} from 'lucide-react';
+import {addOnIcons, canOpenAddOn, type Extension} from '@/lib/add-ons';
+import {api} from '@/lib/api';
+import {useAddOns} from './add-ons-context';
+import './extensions-settings.css';
+
+const statusLabels = {
+  available: 'Available', bundled: 'Built in', installing: 'Installing', installed: 'Installed', error: 'Install failed',
+};
+const installLabels = {
+  available: 'Install', bundled: 'Install from GitHub', installing: 'Installing…', installed: 'Check for update', error: 'Try again',
+};
+type InstallFocus = {id: string; trigger: HTMLButtonElement};
+
+function AddOnRow({extension, submitting, install, installError}: {
+  extension: Extension;
+  submitting: string | null;
+  install: (extension: Extension, trigger: HTMLButtonElement) => void;
+  installError?: string;
+}) {
+  const Icon = addOnIcons(extension.id);
+  const open = canOpenAddOn(extension);
+  const working = submitting === extension.id || extension.status === 'installing';
+  const status = working ? 'Installing'
+    : extension.restart_required ? 'Restart required'
+    : extension.status === 'error' && open ? 'Update failed'
+    : statusLabels[extension.status];
+  const label = working ? 'Installing…' : installLabels[extension.status];
+  const message = installError || extension.message || (extension.restart_required ? 'Restart Mymio to open this add-on.' : null);
+  const headingId = `extension-${extension.id}`;
+  const installButton = <button type="button" className={`button small${open ? '' : ' primary'}`}
+      aria-label={`${label} ${extension.name}`} aria-disabled={working || Boolean(submitting)}
+      onClick={event => install(extension, event.currentTarget)}>
+    {!open && !working && <ArrowDownToLine size={15} aria-hidden="true"/>}{label}
+  </button>;
+
+  return <li className="extension-row" aria-labelledby={headingId}>
+    <div className="extension-icon"><Icon size={21} aria-hidden="true"/></div>
+    <div className="extension-content">
+      <div className="extension-heading">
+        <h3 id={headingId} tabIndex={-1}>{extension.name}</h3>
+        <span className="extension-status" role="status">{status}{extension.version && !working ? ` · ${extension.version}` : ''}</span>
+      </div>
+      <p>{extension.description}</p>
+      {message && <p className="extension-message" role={installError || extension.status === 'error' ? 'alert' : undefined}>{message}</p>}
+    </div>
+    <div className="extension-actions">
+      {open && <a className="button primary small" href={extension.open_path} aria-label={`Open ${extension.name}`} data-add-on-open>Open</a>}
+      {!open && !extension.restart_required && installButton}
+    </div>
+    <details className="extension-details">
+      <summary aria-label={`Details for ${extension.name}`}>Details</summary>
+      <div className="extension-options">
+        {open && installButton}
+        <a href={extension.website} aria-label={`About ${extension.name}`} target="_blank" rel="noreferrer">Website <ArrowUpRight size={13} aria-hidden="true"/></a>
+        <a href={extension.repository} aria-label={`${extension.name} on GitHub`} target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={13} aria-hidden="true"/></a>
+      </div>
+    </details>
+  </li>;
+}
+
+export function ExtensionsSettings() {
+  const {extensions, loadError, refresh, markInstalling} = useAddOns();
+  const [installErrors, setInstallErrors] = useState<Partial<Record<string, string>>>({});
+  const [submitting, setSubmitting] = useState<string | null>(null);
+  const installRequest = useRef<AbortController | null>(null);
+  const installFocus = useRef<InstallFocus | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  const lastFragment = useRef('');
+
+  useEffect(() => () => installRequest.current?.abort(), []);
+
+  useEffect(() => {
+    if (!extensions) return;
+    function followFragment() {
+      let fragment = '';
+      try { fragment = decodeURIComponent(window.location.hash.slice(1)); } catch {}
+      if (lastFragment.current === fragment) return;
+      const heading = document.getElementById(fragment);
+      if (!heading?.matches('.extension-heading h3') || !panel.current?.contains(heading)) {
+        lastFragment.current = '';
+        return;
+      }
+      lastFragment.current = fragment;
+      heading.scrollIntoView({block: 'nearest'});
+      heading.focus({preventScroll: true});
+    }
+    followFragment();
+    window.addEventListener('hashchange', followFragment);
+    return () => window.removeEventListener('hashchange', followFragment);
+  }, [extensions]);
+
+  useEffect(() => {
+    const pending = installFocus.current;
+    const extension = pending && extensions?.find(entry => entry.id === pending.id);
+    if (!pending || !extension || submitting || extension.status === 'installing') return;
+    installFocus.current = null;
+    if (pending.trigger.isConnected || document.activeElement !== document.body) return;
+    const heading = document.getElementById(`extension-${pending.id}`);
+    const openButton = heading?.closest('li')?.querySelector<HTMLAnchorElement>('[data-add-on-open]');
+    (openButton ?? heading)?.focus({preventScroll: true});
+  }, [extensions, submitting]);
+
+  async function install(extension: Extension, trigger: HTMLButtonElement) {
+    if (installRequest.current || extension.status === 'installing' || extension.restart_required) return;
+    const controller = new AbortController();
+    installRequest.current = controller;
+    if (document.activeElement === trigger) installFocus.current = {id: extension.id, trigger};
+    setSubmitting(extension.id);
+    setInstallErrors(previous => ({...previous, [extension.id]: undefined}));
+    try {
+      await api(`/api/extensions/${encodeURIComponent(extension.id)}/install`, {
+        method: 'POST',
+        headers: {'X-Mymio-Launchpad': '1'},
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) {
+        markInstalling(extension.id);
+        await refresh();
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setInstallErrors(previous => ({
+          ...previous, [extension.id]: error instanceof Error ? error.message : 'Could not start the installation. Try again.',
+        }));
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        installRequest.current = null;
+        setSubmitting(null);
+      }
+    }
+  }
+
+  const yours = extensions?.filter(extension => canOpenAddOn(extension) || extension.restart_required) ?? [];
+  const available = extensions?.filter(extension => !canOpenAddOn(extension) && !extension.restart_required) ?? [];
+  const row = (extension: Extension) => <AddOnRow key={extension.id} extension={extension}
+    submitting={submitting} install={install} installError={installErrors[extension.id]}/>;
+
+  return <section ref={panel} className="extensions-panel" aria-label="Manage add-ons">
+    {loadError && <div className="panel extensions-notice">
+      <p role="alert">{loadError}</p>
+      <button type="button" className="button small" onClick={() => void refresh()}>Try again</button>
+    </div>}
+    {!extensions && !loadError && <p className="panel extensions-notice" role="status">Checking your add-ons…</p>}
+    {extensions?.length === 0 && <p className="panel extensions-notice" role="status">No add-ons are available.</p>}
+    {Boolean(extensions?.length) && <div className="extensions-groups">
+      <section className="extensions-group" aria-label="Your add-ons">
+        <h2>Your add-ons</h2>
+        {yours.length ? <ul className="panel extensions-list">{yours.map(row)}</ul>
+          : <p className="panel extensions-notice">Add-ons appear in the sidebar after you install them.</p>}
+      </section>
+      {Boolean(available.length) && <section className="extensions-group" aria-label="Available to install">
+        <h2>Available to install</h2>
+        <ul className="panel extensions-list">{available.map(row)}</ul>
+      </section>}
+    </div>}
+  </section>;
+}

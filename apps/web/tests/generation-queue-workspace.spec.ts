@@ -21,6 +21,7 @@ test('the Live workspace opens the generation queue on demand and shows speech e
   const open=page.getByRole('button',{name:'Open generation queue',exact:true});
   const dialog=page.locator('#live-queue-side-panel');
   await expect(open).toHaveAccessibleDescription('3 alerts need attention');
+  await expect(open).toHaveText('3');
   expect(reads).toEqual(['summary']);
   expect(await sourceState(page)).toEqual([]);
   await open.click();

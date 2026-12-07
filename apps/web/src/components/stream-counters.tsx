@@ -2,8 +2,9 @@
 
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {Copy,Hash,Minus,Plus,RefreshCw,SquareArrowOutUpRight} from 'lucide-react';
-import {API,api} from '@/lib/api';
+import {api} from '@/lib/api';
 import {appUrl} from '@/lib/application';
+import {useHeartOrigin} from '@/lib/use-heart-origin';
 import {pollWhileVisible} from '@/lib/visible-polling';
 import {ChatDialog} from './chat-dialog';
 import {CounterGraphic} from './stream-counter-overlay';
@@ -18,14 +19,11 @@ type Feedback={message:string;error?:boolean};
 type Adjustment={operation:'add'|'set'|'reset';amount?:number;expected_value?:number};
 type Change={counter?:Counter;message:string};
 
-function sourceUrl(counter:Counter){
-  return `${API.replace(/\/$/,'')}${appUrl('live','/counter-overlay/')}?id=${encodeURIComponent(counter.id)}`;
-}
-
 function CounterSource({counter}:{counter:Counter}){
   const input=useRef<HTMLInputElement>(null);
   const [feedback,setFeedback]=useState('');
-  const url=sourceUrl(counter);
+  const origin=useHeartOrigin();
+  const url=`${origin.replace(/\/$/,'')}${appUrl('live','/counter-overlay/')}?id=${encodeURIComponent(counter.id)}`;
   async function copy(){
     try{await navigator.clipboard.writeText(url);setFeedback('Counter URL copied.');}
     catch{input.current?.focus();input.current?.select();setFeedback('Copy the selected URL manually.');}

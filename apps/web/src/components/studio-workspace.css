@@ -1,5 +1,6 @@
 .studio-room-heading{display:flex;align-items:center;gap:clamp(24px,4vw,56px);flex-wrap:wrap;margin:0 0 16px;border-bottom:1px solid var(--border)}
 .studio-room-heading h1{margin:0;padding:4px 0 8px;font-size:clamp(26px,3vw,37px);font-weight:650;letter-spacing:-.045em;line-height:1.13}
+.studio-room-heading .studio-guide-button{margin:0 0 7px auto;white-space:nowrap}
 .studio-room-tabs{display:flex;align-self:stretch;gap:6px;flex-wrap:wrap}
 .studio-room-tabs button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 13px;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;font-weight:600}
 .studio-room-tabs button:hover{color:var(--text);background:var(--panel)}

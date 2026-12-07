@@ -17,40 +17,31 @@ async function expectTour(page:Page,id:string){
 }
 const dismiss=(page:Page)=>guide(page).getByRole('button',{name:'Close walkthrough'}).click();
 
-test('short desktop Live keeps the app menu anchored and the sidebar footer in view',async({page})=>{
+test('short desktop Live keeps workspace navigation and the sidebar footer reachable',async({page})=>{
   test.skip(!process.env.MYMIO_TEST_PACKAGED_LIVE,'The desktop layout belongs to the packaged Live workspace.');
   await page.setViewportSize({width:1024,height:768});
   await mockHeart(page,{interfaceMode:'advanced'});
   await page.goto(app+'/settings/');
-  const trigger=page.getByLabel('Switch Mymio app',{exact:true});
-  await trigger.click();
-  const menu=page.getByRole('navigation',{name:'Choose Mymio app'});
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole('link',{name:'Mymio Live'})).toHaveAttribute('aria-current','true');
-  const triggerBounds=(await trigger.boundingBox())!;
-  const menuBounds=(await menu.boundingBox())!;
-  expect(Math.abs(triggerBounds.x+triggerBounds.width-menuBounds.x-menuBounds.width)).toBeLessThanOrEqual(1);
-  expect(menuBounds.y).toBeGreaterThanOrEqual(triggerBounds.y+triggerBounds.height);
-  const footerBounds=(await page.locator('.sidebar-footer').boundingBox())!;
+  await expect(page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Add-ons',exact:true})).toBeInViewport();
+  await expect(page.getByLabel('Switch Mymio app',{exact:true})).toHaveCount(0);
+  const footer=page.locator('.sidebar-footer');
+  await footer.scrollIntoViewIfNeeded();
+  const footerBounds=(await footer.boundingBox())!;
   expect(footerBounds.y+footerBounds.height).toBeLessThanOrEqual(768);
 });
 
-test('each desktop sidebar destination has a distinct illustrated overview that can be replayed',async({page})=>{
+test('each built-in desktop destination has a distinct illustrated overview that can be replayed',async({page})=>{
   test.setTimeout(70000);
   const heart=await mockHeart(page,{interfaceMode:'advanced'});
   await page.goto(app+'/settings/');
   const nav=page.getByRole('navigation',{name:'Main navigation'});
-  const parents=[['My voices','voices'],['Speech sandbox','sandbox'],['Streamer','streamer'],['Launchpad','launchpad'],['Voice models & training','models'],['Observability','observability'],['Video editor','studio']];
-  const visibleNames=await nav.getByRole('link').evaluateAll(links=>links.map(link=>link.getAttribute('aria-label')).sort());
-  expect(visibleNames).toEqual(parents.filter(([,id])=>!(app&&['studio','observability'].includes(id))).map(([label])=>label).sort());
+  const parents=[['My voices','voices'],['Speech sandbox','sandbox'],['Streamer','streamer'],['Voice models & training','models'],['Observability','observability']];
+  await expect(nav.getByRole('link',{name:'Add-ons',exact:true})).toHaveAttribute('href',app+'/addons/');
+  await expect(nav.getByRole('link',{name:'Studio',exact:true})).toHaveAttribute('href','/studio/editor/');
+  await expect(nav.getByRole('link',{name:'Launchpad',exact:true})).toHaveAttribute('href','/live/launchpad/board/');
   for(const [label,id] of parents){
-    if(app&&id==='studio'){
-      await page.goto('/studio/settings/');
-      await expect(nav.getByRole('link',{name:'Launchpad',exact:true})).toHaveCount(0);
-    }
     const destination=(app&&id==='observability'?page.locator('.sidebar-bottom'):nav).getByRole('link',{name:label,exact:true});
     await destination.click();
-    if(id==='launchpad')await expect(page).toHaveURL(/\/launchpad\/board\/$/);
     await expect(destination).toHaveAttribute('aria-current','page');
     await page.getByRole('button',{name:'Show me how',exact:true}).click();
     await expectTour(page,'menu-'+id);

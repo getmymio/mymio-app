@@ -1,11 +1,11 @@
 'use client';
 
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from 'react';
-import {Activity,ArrowDown,ArrowUp,Check,ChevronDown,ChevronRight,CircleAlert,Clapperboard,Ellipsis,ExternalLink,LayoutGrid,ListOrdered,LoaderCircle,Lock,LockOpen,Maximize2,MessageCircle,Minimize2,MonitorSmartphone,Pause,Pencil,Play,Plus,Radio,Settings2,ShieldCheck,SkipForward,Smartphone,Volume2,VolumeX,Wifi,WifiOff,X} from 'lucide-react';
+import {Activity,ArrowDown,ArrowUp,BookOpen,Check,ChevronDown,ChevronRight,CircleAlert,Clapperboard,Ellipsis,ExternalLink,LayoutGrid,ListOrdered,LoaderCircle,Lock,LockOpen,Maximize2,MessageCircle,Minimize2,MonitorSmartphone,Pause,Pencil,Play,Plus,Radio,Settings2,ShieldCheck,SkipForward,Smartphone,Volume2,VolumeX,Wifi,WifiOff,X} from 'lucide-react';
 import {appUrl} from '@/lib/application';
-import Link from './app-link';
 import {useLaunchpadConnection} from './launchpad-connection';
 import {LaunchpadDialog,LaunchpadDisplayOptions,useLaunchpadDisplay} from './launchpad-device';
+import {LaunchpadSetup} from './launchpad-setup';
 import {LaunchpadEditor} from './launchpad-editor';
 import {LaunchpadPresetPicker} from './launchpad-preset-picker';
 import type {PadPresetStarter} from './launchpad-presets';
@@ -97,7 +97,7 @@ function BoardMonitor({state,ready,onQueue}:{state:PadState;ready:boolean;onQueu
     {ready&&queue.message&&<p className="lp-monitor-note">{queue.message}</p>}
     <div className="lp-monitor-actions">
       <button type="button" className="lp-button" onClick={()=>onQueue(held>0)}>{held>0?'Review alerts':'Open queue'} <ChevronRight size={15}/></button>
-      {obs.status==='disconnected'&&<Link className="lp-link" href="/streamer/?tab=connections">Connect OBS</Link>}
+      {obs.status==='disconnected'&&<a className="lp-link" href={appUrl('live','/streamer/?tab=connections')}>Connect OBS</a>}
     </div>
   </aside>;
 }
@@ -110,6 +110,7 @@ export function Launchpad({embedded=false}:{embedded?:boolean}={}){
   const display=useLaunchpadDisplay(embedded?deck:undefined);
   const [active,setActive]=useState<Destination>('board'),[edit,setEdit]=useState(false);
   const [panel,setPanel]=useState<'options'|'devices'|'boards'|null>(null);
+  const [showSetup,setShowSetup]=useState(false);
   const [popup,setPopup]=useState(false),[queueFilter,setQueueFilter]=useState<QueueFilter>('waiting');
   const [boardId,setBoardId]=useState('');
   useEffect(()=>{setPopup(new URL(location.href).searchParams.get('window')==='1');},[]);
@@ -329,6 +330,7 @@ export function Launchpad({embedded=false}:{embedded?:boolean}={}){
       <h1 id="lp-heading">Launchpad</h1>
       <div className="lp-top-tools lp-deck-tools">
         <span className={'lp-connection lp-'+connection}>{ready?<Wifi size={15}/>:connection==='offline'?<WifiOff size={15}/>:<Radio size={15}/>}<span>{ready?'Connected':connection==='offline'?'Disconnected':connection==='pair'?'Pair device':'Connecting'}</span></span>
+        {remote!==true&&<button type="button" className="lp-button" onClick={()=>setShowSetup(true)}><BookOpen size={17}/>Setup &amp; guide</button>}
         {remote===false&&!popup&&<button type="button" className="lp-button lp-popout" onClick={popOut} aria-label="Pop out Launchpad" title="Pop out Launchpad"><ExternalLink size={16}/><span>Pop out</span></button>}
         {display.canFull&&<button type="button" className="lp-icon" aria-label={display.full?'Exit full screen':'Enter full screen'} title={display.full?'Exit full screen':'Enter full screen'} onClick={()=>void display.toggleFullscreen()}><Maximize2 size={18}/></button>}
         <button type="button" className="lp-button" onClick={()=>setPanel('devices')}><MonitorSmartphone size={18}/>Devices</button>
@@ -365,6 +367,11 @@ export function Launchpad({embedded=false}:{embedded?:boolean}={}){
       {display.notice&&panel!=='devices'&&<p role="status" className="lp-notice">{display.notice}</p>}
     </div>
     {feedback&&<div className={'lp-feedback'+(feedback.error?' lp-error':'')} role={feedback.error?'alert':'status'}>{feedback.error?<CircleAlert size={18}/>:<Check size={18}/>}<span>{feedback.message}</span><button type="button" className="lp-icon" aria-label="Dismiss feedback" onClick={()=>setFeedback(null)}><X size={15}/></button></div>}
+    {embedded&&showSetup&&remote!==true&&<LaunchpadSetup ready={ready} obsConnected={state?.obs.status==='connected'} canEditBoard={canEditBoard}
+      onClose={()=>setShowSetup(false)}
+      onBoard={()=>{setShowSetup(false);if(canEditBoard)setEditing(true);else navigate('board');}}
+      onDevices={()=>{setShowSetup(false);setPanel('devices');}}
+      onQueue={()=>{setShowSetup(false);openQueue(held>0);}}/>}
     {panel==='boards'&&selectedBoard&&<LaunchpadBoardManager compact={compact} available={Boolean(state?.boards)} online={canOperate}
       board={selectedBoard} count={boards.length} command={command} onClose={()=>setPanel(null)} onSaved={(board,message)=>{
         selectBoard(board.id);setPanel(null);setFeedback({message});
@@ -377,7 +384,7 @@ export function Launchpad({embedded=false}:{embedded?:boolean}={}){
           {display.full?<Minimize2 size={19}/>:<Maximize2 size={19}/>} {display.full?'Exit full screen':'Enter full screen'}
         </button>}
         {remote===false&&!popup&&<>
-          <Link className="lp-button" href="/launchpad/board/" prefetch={false}><LayoutGrid size={19}/>Open in Live</Link>
+          <a className="lp-button" href={appUrl('live','/launchpad/board/')}><LayoutGrid size={19}/>Open in Live</a>
           <button type="button" className="lp-button" onClick={()=>{setPanel(null);popOut();}}><ExternalLink size={19}/>Pop out</button>
         </>}
       </div>:<>

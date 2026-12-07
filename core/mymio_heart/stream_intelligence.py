@@ -71,7 +71,7 @@ class MemorySave(MemorySettings):
 
 
 class ViewerCreate(Strict):
-    provider: Literal['streamelements', 'streamlabs', 'kofi', 'buymeacoffee', 'fourthwall', 'local'] = 'streamelements'
+    provider: Literal['streamelements', 'streamlabs', 'kofi', 'buymeacoffee', 'fourthwall', 'streampay', 'tipped', 'local'] = 'streamelements'
     match: Literal['name', 'account'] = 'name'
     identity: str = Field(min_length=1, max_length=160)
     display_name: str = Field(min_length=1, max_length=80)

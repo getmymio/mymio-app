@@ -76,8 +76,11 @@ class InstallGuardTests(unittest.TestCase):
             if event[0] == 'done':
                 self.assertTrue(guard.closed, 'The GUI must be able to launch its tray immediately.')
             events.append(event)
-        def dependency_step(*args, **kwargs):
+        def dependency_step(command, env=None):
             self.assertFalse(guard.closed, 'Dependency changes must hold the exclusive lifecycle lock.')
+            if any('import imageio_ffmpeg' in str(argument) for argument in command):
+                return str(audio_tool)
+            self.assertNotIn('mymio_heart.prefetch', command)
             return ''
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -85,6 +88,8 @@ class InstallGuardTests(unittest.TestCase):
             runtime.mkdir()
             python = root / 'python'
             python.touch()
+            audio_tool = root / 'packaged-ffmpeg'
+            audio_tool.write_bytes(b'FFmpeg fixture')
             node = root / 'bin' / 'node'
             npm = node.parent / ('node_modules/npm/bin/npm-cli.js' if os.name == 'nt' else '../lib/node_modules/npm/bin/npm-cli.js')
             npm.parent.mkdir(parents=True)
@@ -100,6 +105,8 @@ class InstallGuardTests(unittest.TestCase):
             with patch('setup_gui.acquire_install_guard', return_value=guard), patch('setup_gui.ROOT', root), patch('setup_gui.RUNTIME', runtime), patch('setup_gui.PYTHON', python), patch('setup_gui.sys.version_info', (3, 11, 18)), patch('setup_gui.check_disk_space') as disk_check:
                 setup.install()
                 disk_check.assert_called_once_with(root, None)
+            installed_audio = runtime / 'bin' / ('ffmpeg.exe' if os.name == 'nt' else 'ffmpeg')
+            self.assertEqual(installed_audio.read_bytes(), audio_tool.read_bytes())
         self.assertEqual([kind for kind, _ in events], ['done'])
         self.assertTrue(guard.closed)
         self.assertIsNone(setup.install_guard)

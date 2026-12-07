@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "npm run dev --workspace @mymio/web",
     "build": "npm run build --workspace @mymio/web && npm run build --workspace @mymio/studio && npm run build --workspace @mymio/live",
+    "build:desktop": "npm run build:desktop --workspace @mymio/live --",
     "dev:studio": "npm run dev --workspace @mymio/studio",
     "dev:live": "npm run dev --workspace @mymio/live",
     "typecheck": "npm run typecheck --workspaces --if-present",

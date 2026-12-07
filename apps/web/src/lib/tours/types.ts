@@ -31,4 +31,4 @@ export type TourContext = {
   menuEntry?: WorkspaceMenu;
 };
 
-export type WorkspaceMenu = Extract<View,'voices'|'streamer'|'launchpad'|'studio'|'sandbox'|'models'|'observability'>;
+export type WorkspaceMenu = Extract<View,'voices'|'streamer'|'launchpad'|'studio'|'sandbox'|'models'|'observability'|'addons'>;

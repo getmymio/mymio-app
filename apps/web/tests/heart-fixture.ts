@@ -19,6 +19,21 @@ export const appearance = {
   width: 720, align: 'center', font_size: 28, custom_assets: [],
 };
 export const liveSettings = { patterns: [], banned_words: [], filter_mode: 'scrub', special_char_mode: 'allow_all', special_characters: '', rules: [], default_profile_id: null };
+export const bundledAddons = [
+  {id: 'facecast-v1', name: 'Facecast V1', open_path: '/live/facecast/index.html', description: 'Track an avatar and add it to OBS.'},
+  {id: 'facecast-v2', name: 'Facecast V2', open_path: '/live/facecast-v2/index.html', description: 'Build an illustrated avatar with reactions.'},
+  {id: 'launchpad', name: 'Launchpad', open_path: '/live/launchpad/board/', description: 'Run shortcuts from a button board.'},
+  {id: 'studio', name: 'Studio', open_path: '/studio/editor/', description: 'Edit clips and voiceovers.'},
+].map(addon => ({
+  ...addon,
+  status: 'bundled',
+  restart_required: false,
+  open_available: true,
+  message: null,
+  version: null,
+  repository: `https://github.com/getmymio/mymio-${addon.id}`,
+  website: `https://getmymio.github.io/addons/#${addon.id}`,
+}));
 
 /** A real PCM container lets the browser exercise media loading without loading speech weights. */
 export function silentWav(seconds = 1): Buffer {
@@ -98,6 +113,7 @@ export async function mockHeart(page: Page, options: {interfaceMode?:'simple'|'a
         '/api/settings/speech-backend':{requested:'pytorch',installed:false,available:false,supported_platform:true,hardware_available:false,state:'not_installed',message:'Optional Vulkan is not installed. PyTorch remains selected.',runtimes:{openvino:{prepared:false,available:false,selected_variant_id:null,variants:[],candidates:[],message:'No optimized CPU model is prepared in this browser fixture.'}}},
         '/api/speech-optimizations/openvino':{experimental:true,tools_ready:false,resources:{ready:false,issues:['The optional experiment is not prepared in this browser fixture.'],available_ram_bytes:0,required_ram_bytes:8589934592,free_disk_bytes:0,required_disk_bytes:10737418240},active:[],trials:[],calibration_prompts:{en:[],pl:[],sv:[],fr:[],it:[],es:[],de:[]},comparison_texts:{en:'',pl:'',sv:'',fr:'',it:'',es:'',de:''},source_url:'https://github.com/scottyeager/OmniVoice',packages:[],qualification:'No native experiment runs in browser fixtures.'},
         '/api/health': { status: 'ok', engine_available: true, device: 'cpu', training_available: false },
+        '/api/extensions': {extensions: bundledAddons},
         '/api/observability/settings': {show_live_logs:false,record_history:true},
         '/api/processing-presets': {presets:[],active:null,current:{language:'auto',profile_id:null,routing:true,analysis:defaultAnalysis,filters:currentSettings,review:{mode:'off',model_id:null},expression:{enabled:false,model_selection:'auto',model_id:'qwen3-0.6b-q8',donation_language:'auto',max_segments:4,timeout_seconds:8},speech:{mode:'natural',quality:'profile',speed:null,generation:null},appearance:currentAppearance,mapped_appearance:true,display_seconds:8}},
         '/api/settings/processing': processing,
@@ -117,7 +133,7 @@ export async function mockHeart(page: Page, options: {interfaceMode?:'simple'|'a
         '/api/streamer/intelligence/context':{settings:{enabled:false,game:'',topic:'',notes:'',include_recent:true,recent_limit:4},revision:0,recent_messages:[]},
         '/api/streamer/intelligence/viewers':{settings:{enabled:false,auto_remember:true},revision:0,viewers:[],limit:500,forgotten_count:0},
         '/api/integrations': ['streamelements', 'streamlabs'].map(provider => ({ provider, status: 'disconnected', message: 'Not connected. Enter your provider token to receive donations.', token_configured: false, credentials_persisted: false, dependencies_available: true, connected_at: null, last_event_at: null, accepted: 0, blocked: 0, duplicates: 0, dropped: 0, invalid: 0 })),
-        '/api/donation-webhooks': {port:8772,listener:'stopped',message:'Webhook receiver is off.',providers:['kofi','buymeacoffee','fourthwall'].map(id=>({id,enabled:false,status:'disabled',test_mode:false,last_event_at:null,last_test_at:null,public_url:null}))},
+        '/api/donation-webhooks': {port:8772,listener:'stopped',message:'Webhook receiver is off.',providers:['kofi','buymeacoffee','fourthwall','streampay','tipped'].map(id=>({id,enabled:false,status:'disabled',test_mode:false,last_event_at:null,last_test_at:null,public_url:null}))},
       };
       await json(values[path] ?? { detail: `Unexpected test request: ${path}` }, path in values ? 200 : 404);
       return;

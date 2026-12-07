@@ -9,6 +9,7 @@ import re
 from .training_data import inspect_wav
 from .training_checks import training_language
 from .voice_import_delivery import delivery_suggestions, everyday_preference, source_delivery_scenes
+from .voice_import_models import VOCAL_REFERENCE_MAX_SECONDS, VOCAL_REFERENCE_MIN_SECONDS
 from .voice_import_quality import (adequate_reference_speech, candidate_boundary_complete, cleanup_timing_uncertain,
                                    reference_classification, reference_rank, strong_language_disagreement, unfinished_range_end)
 
@@ -95,9 +96,11 @@ def _technical_assessment(store, record):
             metrics = inspect_wav(path, include_quality=True)
         except (ValueError, OSError):
             reasons.append('The candidate file is missing, silent or cannot be decoded completely.')
-        length_ok = bool(metrics and 3 <= metrics['duration'] <= 10.05)
+        vocal_reference = candidate.get('vocal_reference') is True
+        length_ok = bool(metrics and 3 <= metrics['duration'] <= 10.05 and not vocal_reference)
         if not length_ok:
-            reasons.append('Choose a complete 3–10 second reference.')
+            reasons.append('Listen and approve the longer vocal take before saving.' if vocal_reference
+                           else 'Choose a complete 3–10 second reference.')
         transcript = candidate.get('transcript')
         text_ok = isinstance(transcript, str) and bool(transcript.strip())
         if not text_ok:
@@ -343,7 +346,12 @@ def assess_import(store, record):
         if prepared_issue:
             add('prepared_audio_review', prepared_issue['message'], 'trim_reference' if prepared_issue['hard'] else 'compare_audio')
         duration = row.get('duration')
-        if duration is not None and not 3 <= duration <= 10.05:
+        vocal_reference = candidate.get('vocal_reference') is True
+        if vocal_reference and not candidate.get('reviewed'):
+            add('vocal_reference_review', 'Listen to the full vocal take and confirm that it contains one speaker.', 'compare_audio')
+        if vocal_reference and duration is not None and not VOCAL_REFERENCE_MIN_SECONDS <= duration <= VOCAL_REFERENCE_MAX_SECONDS:
+            add('reference_duration', f'Choose {VOCAL_REFERENCE_MIN_SECONDS}–{VOCAL_REFERENCE_MAX_SECONDS} seconds for a vocal take.', 'trim_reference', {'duration_seconds': duration})
+        if not vocal_reference and duration is not None and not 3 <= duration <= 10.05:
             add(*_CHECKS['duration_in_reference_range'], {'duration_seconds': duration})
         if not str(candidate.get('transcript') or '').strip():
             add('transcript_missing', 'The spoken transcript is missing.', 'edit_transcript')
@@ -482,7 +490,9 @@ def assess_import(store, record):
         row['manual_ready'] = bool(candidate.get('reviewed') and row['file_decoded'] and duration is not None and .3 <= duration <= 30
             and candidate.get('persona_id') and known_language and 1 <= len(str(candidate.get('transcript') or '').strip()) <= 5000
             and classification not in ('mixed', 'contaminated') and not cleanup_timing_uncertain(candidate) and row['speaker_purity_allowed']
-            and row['delivery_suggestion']['status'] != 'excluded')
+            and row['delivery_suggestion']['status'] != 'excluded'
+            and (not vocal_reference or (VOCAL_REFERENCE_MIN_SECONDS <= duration <= VOCAL_REFERENCE_MAX_SECONDS
+                                         and row['speaker_purity_passed'] is True)))
         row['ready_to_save_manually'] = row['manual_ready']
         if row['manual_ready']:
             row['automatic_reviewability'] = 'ready'

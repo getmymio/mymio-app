@@ -209,6 +209,28 @@ def run(tmp_path, models=None, seconds=20, options=None, **kwargs):
     return result
 
 
+@pytest.mark.parametrize('status,expected', [('single_speaker', 1), ('multiple_speakers', 0), ('uncertain', 0)])
+def test_long_vocal_reference_is_an_opt_in_continuous_verified_passage(tmp_path, status, expected):
+    class VocalModels(FakeModels):
+        def reference_speakers(self, audio, speech):
+            return {'status': status if len(audio) / 16000 > 10 else 'single_speaker', 'version': 1}
+
+    turns = [{'speaker_id': 'persona-1', 'confidence': .9, 'start': .05, 'end': 25.},
+             {'speaker_id': 'persona-2', 'confidence': .9, 'start': 26., 'end': 34.9}]
+    phrase = ' Cześć wszystkim, nagrywam próbkę. Kiedy mówię wolniej, materiał jest czytelny. To kolejna naturalna wypowiedź. Dziękuję za uwagę.'
+    longer = run(tmp_path, VocalModels(turns=turns, text=phrase), seconds=35, options={'reference_seconds': 20})
+    takes = [row for row in longer['candidates'] if row.get('vocal_reference')]
+    assert len(takes) == expected
+    for row in takes:
+        assert row['speaker_id'] == 'persona-1' and row['end'] <= 25.
+        assert 12 <= row['end'] - row['start'] <= 25
+        assert row['status'] == 'needs_review' and not row['recommended'] and not row['selected']
+        assert row['analysis_evidence']['checks']['duration_in_reference_range']
+    assert any(3 <= row['end']-row['start'] <= 10 for row in longer['candidates'] if not row.get('vocal_reference'))
+    default = run(tmp_path, VocalModels(turns=turns, text=phrase), seconds=35)
+    assert all(not row.get('vocal_reference') and row['end']-row['start'] <= 10.05 for row in default['candidates'])
+
+
 def test_interval_subtraction_never_stitches_contaminated_passages():
     assert subtract(0, 20, [(5, 7), (6, 8), (12, 13)]) == [[0, 5.], [8., 12.], [13., 20]]
     assert union([(4, 5), (1, 3), (2, 4)]) == [[1., 5.]]

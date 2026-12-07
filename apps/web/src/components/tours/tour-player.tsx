@@ -40,6 +40,7 @@ function resolveBaseTour(context:TourContext):Tour{
     }
     throw new Error('No guide for the current dialog.');
   }
+  if(context.view==='addons')return menuTour('addons');
   if(context.menuEntry&&context.menuEntry!=='streamer'&&context.menuEntry!=='launchpad')return menuTour(context.menuEntry);
   const studio=studioNavigationTour(context);
   if(studio)return studio;

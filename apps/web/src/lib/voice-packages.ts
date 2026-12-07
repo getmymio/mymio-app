@@ -1,4 +1,4 @@
-import {API,type Job} from './api';
+import {mediaUrl,type Job} from './api';
 
 export const MAX_VOICE_PACKAGE_BYTES=256*1024*1024;
 export type VoicePackageMode='export'|'import';
@@ -34,11 +34,11 @@ export function packageProblem(failure:unknown):string{
 
 /** The chosen file is committed only after the complete ZIP has been written. */
 export async function saveVoicePackage(job:Job,destination:VoicePackageDestination|null,onProgress:(value:number|null)=>void,signal:AbortSignal):Promise<'saved'|'started'>{
-  const path=`/api/voice-packages/exports/${encodeURIComponent(job.id)}`;
+  const address=mediaUrl(`/api/voice-packages/exports/${encodeURIComponent(job.id)}`);
   let writable:VoicePackageWritable|null=null;
   let response:Response|null=null;
   try{
-    response=await fetch(`${API}${path}`,{signal});
+    response=await fetch(address,{signal});
     if(!response.ok){
       const body=await response.json().catch(()=>null);
       throw Object.assign(new Error(typeof body?.detail==='string'?body.detail:'The ZIP is not available to download. Create the export again.'),{status:response.status});
@@ -48,7 +48,7 @@ export async function saveVoicePackage(job:Job,destination:VoicePackageDestinati
       // The browser then owns its normal attachment download and save dialog.
       await response.body?.cancel();
       if(signal.aborted)throw new DOMException('The file save was stopped.','AbortError');
-      const link=document.createElement('a');link.href=`${API}${path}`;link.download=packageResult(job).filename??packageFilename();
+      const link=document.createElement('a');link.href=address;link.download=packageResult(job).filename??packageFilename();
       document.body.appendChild(link);link.click();link.remove();return 'started';
     }
     writable=await destination.createWritable();

@@ -11,14 +11,6 @@ html:has(.workspace){scroll-padding-block:24px}
 .settings-technical{margin-top:18px;border-top:1px solid var(--border);padding-top:8px}
 .settings-technical p{overflow-wrap:anywhere}
 .workspace .topbar-right{position:relative}
-.workspace-app-menu{position:static;flex-shrink:0}
-.workspace-app-menu>summary{display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center;list-style:none;width:36px;height:36px;border:1px solid var(--border);border-radius:7px;color:var(--text);font-size:9px;line-height:1.1;cursor:pointer}
-.workspace-app-menu>summary::-webkit-details-marker{display:none}
-.workspace-app-menu[open]>summary{background:#ef957f16;border-color:var(--accent)}
-.workspace-app-menu nav{position:absolute;right:0;top:calc(100% + 10px);z-index:90;width:228px;max-width:calc(100vw - 32px);padding:8px;border:1px solid #57504a;border-radius:10px;background:#232529;box-shadow:0 16px 45px #0007}
-.workspace-app-menu nav a{display:flex;align-items:center;gap:9px;min-height:44px;padding:10px;border-radius:6px;font-size:13px;color:#eee9e4}
-.workspace-app-menu nav a:hover{background:#ef957f18}
-.help-app-link{margin-top:12px;display:inline-flex;align-items:center;gap:7px;color:var(--accent);font-size:13px;min-height:36px;text-decoration:underline;text-underline-offset:3px}
 .settings-workspace{min-width:0}
 .workspace .settings-navigation{position:sticky;top:0;z-index:14;padding-block:10px;background:var(--bg);border-bottom:1px solid var(--border)}
 .settings-navigation a[aria-current=location]{color:#ffd4c4;border-color:#bd8775;background:#342923;box-shadow:inset 0 -2px var(--accent)}
@@ -48,7 +40,6 @@ html:has(.workspace){scroll-padding-block:24px}
  html:has(.workspace){scroll-padding-bottom:calc(110px + env(safe-area-inset-bottom));scroll-padding-top:24px}
  .workspace main summary{min-height:44px;padding-block:10px}
  .workspace .topbar-right{max-width:184px;gap:4px}
- .workspace-app-menu>summary{width:40px;height:40px;min-width:40px}
  .settings-navigation a{min-height:44px;font-size:12px;padding:9px 11px;flex:1 1 130px;justify-content:center}
  .workspace .breadcrumbs{flex-direction:column;align-items:flex-start;gap:4px;line-height:1.4}
  .workspace .breadcrumbs>.workspace-app-name{display:block;color:#b2b7c1;font-size:12px}
