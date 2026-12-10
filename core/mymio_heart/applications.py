@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import MutableHeaders
 
 
 class ExtensionFiles:
@@ -31,6 +32,16 @@ class ExtensionFiles:
         if directory != self.selected:
             self.server = StaticFiles(directory=directory, html=True)
             self.selected = directory
+        if self.identifier == 'akustia':
+            # The same URLs serve each installed build. Revalidate HTML and
+            # imported modules together so the browser uses the active build.
+            async def send_revalidated(message):
+                if message['type'] == 'http.response.start':
+                    MutableHeaders(scope=message)['Cache-Control'] = 'no-cache'
+                await send(message)
+
+            await self.server(scope, receive, send_revalidated)
+            return
         await self.server(scope, receive, send)
 
 

@@ -85,7 +85,9 @@ CATALOG = {item.id: item for item in (
               ('backend/akustia_runtime.py', 'backend/adapters.py'),
               f'{GITHUB}/mymio-akustia#readme',
               ('backend/restoration_apollo.py', 'backend/restoration_storm.py', 'backend/vocal_gain.py',
-               'backend/quick_video.py')),
+               'backend/quick_video.py', 'backend/quick_video_reactive.py',
+               'backend/lyric_overlay.py', 'backend/lyric_timing.py',
+               'backend/mossformer.py', 'backend/mossformer_sources.py', 'backend/vocal_split.py', 'backend/pitch_shift.py')),
 )}
 
 
@@ -253,17 +255,22 @@ class Extensions:
 
     def load(self) -> None:
         for extension in CATALOG.values():
-            folder = self.directory / extension.id
-            try:
-                record = json.loads((folder / 'active.json').read_text(encoding='utf-8'))
-                version, digest = record['version'], record['digest']
-                if not VERSION.fullmatch(version) or not SHA256.fullmatch(digest):
-                    continue
+            if installed := self.published(extension.id):
+                self.active[extension.id] = installed
+
+    def published(self, identifier: str) -> tuple[str, Path] | None:
+        extension = CATALOG[identifier]
+        folder = self.directory / identifier
+        try:
+            record = json.loads((folder / 'active.json').read_text(encoding='utf-8'))
+            version, digest = record['version'], record['digest']
+            if VERSION.fullmatch(version) and SHA256.fullmatch(digest):
                 site = folder / f'{version}-{digest}' / 'site'
                 if site.resolve().is_relative_to(folder.resolve()) and extension.complete(site.parent):
-                    self.active[extension.id] = version, site
-            except (OSError, KeyError, TypeError, ValueError):
-                continue
+                    return version, site
+        except (OSError, KeyError, TypeError, ValueError):
+            pass
+        return None
 
     def site(self, identifier: str) -> Path | None:
         installed = self.active.get(identifier)
