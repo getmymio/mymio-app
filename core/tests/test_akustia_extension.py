@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from mymio_heart import akustia_extension
+from mymio_heart import akustia_extension, chat
 from mymio_heart.app import create_app
 
 
@@ -108,6 +108,86 @@ def install_fixture(app, root):
     (package / 'backend/akustia_runtime.py').write_text(STUB, encoding='utf-8')
     (package / 'backend/adapters.py').write_text('label = "fixture engine"', encoding='utf-8')
     app.state.extensions.active['akustia'] = ('0.1.0', package / 'site')
+
+
+def test_song_prompt_refinement_is_explicit_local_and_preserves_the_brief(tmp_path, monkeypatch):
+    model_id = 'qwen3-1.7b-q4'
+    payload = {'topic': 'Święta <pod Tatrami>', 'language': 'pl',
+               'genres': ['Carpathian folk', 'UK drill'], 'prompt': 'Raw white voice, no solo vocals'}
+    calls = []
+
+    async def infer(store, messages, mode, max_tokens, temperature, timeout, *, cancelled):
+        assert mode == 'music-reprompt'
+        assert (max_tokens, temperature, timeout) == (384, .2, 60)
+        assert not cancelled.is_set()
+        selection = chat._inference_selection.get()
+        assert selection['selected_model_id'] == model_id
+        assert selection['language'] == 'pl' and selection['explicit_user_request'] is True
+        assert messages[0]['role'] == 'system' and messages[1]['role'] == 'user'
+        assert '<' not in messages[1]['content']
+        assert json.loads(messages[1]['content']) == {**payload, 'language': 'Polish'}
+        calls.append(mode)
+        return {'text': json.dumps({'tags': ['drawn-out fiddle notes', 'subtle 808 slide',
+                                             'Close  female harmony', 'close female harmony']})}
+
+    monkeypatch.setattr(chat, '_runtime_installed', lambda: (True, '0.3.20'))
+    monkeypatch.setattr(chat, '_ready', lambda store, model: model['id'] == model_id)
+    monkeypatch.setattr(chat, '_infer', infer)
+    app = create_app(tmp_path)
+    endpoint = '/api/akustia/song-prompt/refine'
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        catalog = client.get('/api/akustia/catalog').json()
+        model = catalog['song_prompt_refinement']
+        assert model == {'ready': True, 'model': 'Qwen3 1.7B - Balanced', 'setup_url': '/live/streamer/?tab=chat'}
+        assert not calls
+        assert client.post(endpoint, json=payload).status_code == 403
+        assert client.post(endpoint, json=payload, headers={**AUTH, 'Origin': 'https://example.org'}).status_code == 403
+        response = client.post(endpoint, json=payload, headers=AUTH)
+        assert response.status_code == 200
+        assert response.json() == {'tags': ['drawn-out fiddle notes', 'subtle 808 slide', 'Close female harmony'],
+                                   'model': model['model']}
+        assert calls == ['music-reprompt']
+        assert client.get('/api/akustia/jobs').json() == {'jobs': []}
+
+
+def test_song_prompt_refinement_checks_inputs_model_and_bounded_output(tmp_path, monkeypatch):
+    payload = {'topic': 'A cold evening', 'language': 'en', 'genres': ['Folk'], 'prompt': 'close harmonies'}
+    model_ready, output = False, None
+    calls = []
+
+    async def infer(*args, **kwargs):
+        calls.append(1)
+        if isinstance(output, Exception):
+            raise output
+        return {'text': output}
+
+    monkeypatch.setattr(chat, '_runtime_installed', lambda: (True, '0.3.20'))
+    monkeypatch.setattr(chat, '_ready', lambda store, model: model_ready)
+    monkeypatch.setattr(chat, '_infer', infer)
+    app = create_app(tmp_path)
+    endpoint = '/api/akustia/song-prompt/refine'
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        assert client.get('/api/akustia/catalog').json()['song_prompt_refinement']['ready'] is False
+        assert client.post(endpoint, json=payload, headers=AUTH).status_code == 409
+        model_ready = True
+        for changes in ({'topic': ' '}, {'topic': 'x' * 361}, {'language': 'auto'}, {'genres': []},
+                        {'genres': ['Folk', ' folk ', 'Drill']}, {'genres': list('ABCDEF')},
+                        {'genres': ['a' * 121]}, {'prompt': 'x' * 1201}, {'model': 'other'}):
+            assert client.post(endpoint, json={**payload, **changes}, headers=AUTH).status_code == 422
+        assert not calls
+        for output in ('not JSON', '{"tags":["fiddle", "short reverb", "70 BPM"]}',
+                       json.dumps({'tags': ['fiddle', 'short reverb', 'x' * 61]}),
+                       json.dumps({'tags': [f'tag {i}' for i in range(9)]}),
+                       '{"tags":["fiddle", "reverb", "fiddle"]}'):
+            assert client.post(endpoint, json=payload, headers=AUTH).status_code == 502
+        output = RuntimeError('Internal runtime path')
+        response = client.post(endpoint, json=payload, headers=AUTH)
+        assert response.status_code == 409 and 'Internal runtime path' not in response.text
+        output = '{"tags":["fiddle", "short reverb", "open white voice"]}'
+        response = client.post(endpoint, json={**payload, 'genres': ['a' * 120]}, headers=AUTH)
+        assert response.status_code == 200
 
 
 def test_jobs_loads_older_renders_when_runtime_supports_pages(tmp_path):

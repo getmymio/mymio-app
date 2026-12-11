@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from starlette.datastructures import UploadFile
 
+from .akustia_song_prompt import SongLanguage, SongPromptRefinement, refine_song_prompt, refinement_status
 from .launchpad_network import desktop
 from .reference_comparison import speech_absent
 from .request_receipts import owned_thread
@@ -36,7 +37,7 @@ MAX_GENERATION_DURATION = 180
 Identifier = Annotated[str, Field(pattern=r'^[a-zA-Z0-9_-]{1,80}$')]
 Engine = Literal['ace-step', 'bs-roformer', 'frcrn', 'mossformer-cleanup', 'mel-band-dereverb', 'mossformer-se',
                  'apollo', 'mossformer-sr', 'storm', 'seed-vc', 'seed-vc-accent', 'singer-split', 'vocal-pitch']
-VocalLanguage = Literal['auto', 'en', 'pl', 'de', 'fr', 'it', 'sv', 'es']
+VocalLanguage = Literal['auto', SongLanguage]
 LegacyVideoPalette = Literal['ice', 'sunset', 'mint', 'white']
 VideoPalette = Literal[LegacyVideoPalette, 'spectrum', 'aurora', 'ember']
 
@@ -430,7 +431,14 @@ async def catalog(request: Request):
         'max_upload_duration': MAX_UPLOAD_DURATION, 'upload_limit': UPLOAD_LIMIT,
         'vocal_languages': [language for language in get_args(VocalLanguage) if language != 'auto'],
         **values, 'profiles': profiles, 'quick_video_palette_options': _video_palettes(runtime),
+        'song_prompt_refinement': refinement_status(request.app.state.store),
     }, headers={'Cache-Control': 'no-store'})
+
+
+@router.post('/song-prompt/refine')
+async def song_prompt_refine(payload: SongPromptRefinement, request: Request):
+    _authorized(request, changing=True)
+    return await refine_song_prompt(request, payload)
 
 
 @router.post('/uploads', status_code=201)

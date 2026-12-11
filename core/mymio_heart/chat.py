@@ -794,7 +794,7 @@ async def _infer(store: Store, messages: list[dict], mode: str, max_tokens: int,
               'persona-facts': 'Writing a companion reply with sources',
               'persona-improve': 'Improving persona answers', 'persona-guide': 'Building persona speaking guide',
               'audio-tune': 'Reviewing speech generation settings', 'studio-edit': 'Selecting passages for a video edit',
-              'studio-channel': 'Drafting clip and Shorts channel copy'}
+              'studio-channel': 'Drafting clip and Shorts channel copy', 'music-reprompt': 'Refining music generation tags'}
     safe_mode = mode if mode in labels else 'unknown'
     with operation(store, 'llm', labels.get(mode, 'Running local AI')):
         _report_stage(store, 'Waiting for local AI', details={'mode': safe_mode})
