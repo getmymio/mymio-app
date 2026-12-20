@@ -125,6 +125,7 @@ class LaunchpadFeed:
         self.deleted = OrderedDict()
         self.clear_cutoffs = OrderedDict()
         self.chat_changed = None
+        self.recap_chat = None
         self.activity_changed = None
         self._write_task = None
         self._dirty = False
@@ -235,16 +236,23 @@ class LaunchpadFeed:
         if not identifier or not body or not user:
             return
         key = (*room, identifier)
+        broadcast_id = _text(data.get('broadcast_id'), 100) if platform == source == 'youtube' else ''
         if key in self.chat:
             self.chat[key]['_sources'].add(source)
+            if broadcast_id and self.chat[key].get('_broadcast_id') != broadcast_id:
+                self.chat[key]['_broadcast_id'] = broadcast_id
+                self.notify_chat()
             return
         accounts = _chat_accounts(author)
         if key in self.deleted or any(stamp <= self.clear_cutoffs.get((*room, account), '')
                                                         for account in (None, *accounts)):
             return
         row = {'id': _key('chat', *key), 'platform': platform, 'channel': _text(channel.get('login'), 100) or channel_id,
-               'user': user, 'text': body, 'created_at': stamp, '_users': accounts, '_sources': {source}}
+               'user': user, 'text': body, 'created_at': stamp, '_users': accounts, '_sources': {source},
+               '_broadcast_id': broadcast_id or None}
         _remember(self.chat, key, row, CHAT_LIMIT)
+        if self.recap_chat:
+            self.recap_chat(row)
         self.notify_chat()
 
     def snapshot(self):

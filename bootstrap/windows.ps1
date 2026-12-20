@@ -37,7 +37,7 @@ try {
     }
     if (-not $pythonPath) {
         $progressForm = New-Object System.Windows.Forms.Form
-        $progressForm.Text = 'Mymio setup'
+        $progressForm.Text = 'Yap! by Mymio - Setup'
         $progressForm.Width = 470
         $progressForm.Height = 150
         $progressForm.StartPosition = 'CenterScreen'
@@ -96,10 +96,10 @@ try {
     $guiProcess = Start-Process -FilePath $pythonWindowless -ArgumentList @("`"$(Join-Path $PSScriptRoot $entryScript)`"") -WorkingDirectory $mymioRoot -WindowStyle Hidden -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog -PassThru
     Start-Sleep -Milliseconds 1000
     $guiProcess.Refresh()
-    if ($guiProcess.HasExited -and $guiProcess.ExitCode -ne 0) { throw "Mymio could not start. Details are saved in $stderrLog" }
+    if ($guiProcess.HasExited -and $guiProcess.ExitCode -ne 0) { throw "Yap! could not start. Details are saved in $stderrLog" }
 } catch {
     if ($progressForm) { $progressForm.Close() }
     $_ | Out-String | Set-Content -LiteralPath (Join-Path $runtimePath 'bootstrap-error.log')
-    [System.Windows.Forms.MessageBox]::Show("Mymio could not finish preparing Python.`n`n$($_.Exception.Message)`n`nDetails: .runtime\bootstrap-error.log", 'Mymio setup', 'OK', 'Error') | Out-Null
+    [System.Windows.Forms.MessageBox]::Show("Yap! could not finish preparing Python.`n`n$($_.Exception.Message)`n`nDetails: .runtime\bootstrap-error.log", 'Yap! setup', 'OK', 'Error') | Out-Null
     exit 1
 }

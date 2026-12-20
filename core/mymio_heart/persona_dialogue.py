@@ -4,7 +4,7 @@ import re
 from functools import lru_cache
 from unicodedata import normalize
 
-from .native_controls import NONVERBAL_TAGS
+from .native_controls import FISH_DIRECTOR_TAG, FISH_PHONEME_BLOCK, NONVERBAL_TAGS, phoneme_shorthand
 
 
 QUOTE_PAIRS = {('"', '"'), ('„', '”'), ('„', '“'), ('“', '”'), ('”', '”'), ('»', '«'), ('«', '»')}
@@ -36,8 +36,8 @@ _MATCHING_MARKERS = {'*': '*', '**': '**', '(': ')', '[': ']'}
 # These are common directions in model-written dialogue. Keep them separate
 # from the narrator grammar and from the speaker's authored questionnaire.
 _CUES = {
-    'en': ('laugh, laughs, laughter, chuckle, chuckles, bursts out laughing',
-           'sigh, sighs', 'smile, smiles, grins, snaps fingers, snaps their fingers, finger snap'),
+    'en': ('laugh, laughs, laughter, laughing, chuckle, chuckles, bursts out laughing',
+           'sigh, sighs, sighing', 'smile, smiles, grins, snaps fingers, snaps their fingers, finger snap'),
     'pl': ('śmiech, smiech, chichot, wybucham śmiechem, wybucham smiechem, śmieję się, smieje sie',
            'westchnienie, wzdycham',
            'uśmiech, usmiech, uśmiecham się, usmiecham sie, pstryknięcie palcami, pstrykniecie palcami, pstrykam palcami'),
@@ -58,6 +58,12 @@ _UNSUPPORTED_MOOD_LABELS = frozenset({
     'angry', 'calm', 'excited', 'happy', 'neutral', 'sad', 'surprised', 'tender', 'whisper', 'whispering',
     'gniew', 'radość', 'smutek', 'szept', 'szok', 'zaskoczenie', 'zdziwienie', 'złość',
 })
+_FISH_GENERATED_DIRECTION = re.compile(
+    r'(?:(?:speak(?:s|ing)?|say(?:s|ing)?|voice drops|pause(?:s)?|slow(?:s)? down|'
+    r'whisper(?:s|ing)?|shout(?:s|ing)?|breathes|takes a breath|mów(?:i)?|powiedz|pauza|szeptem)\b.*|'
+    r'(?:softly|quietly|slowly|quickly|seriously|sarcastically|excitedly|angrily|shakily|'
+    r'cicho|ciszej|głośno|wolno|szybko|ironicznie)(?:\s*[,.;:].*)?)', re.IGNORECASE)
+_FISH_MARKUP = re.compile(r'(?P<token><\|[^<>\r\n]*\|>)|</?emphasis>', re.IGNORECASE)
 _INCOMPLETE_CUE = re.compile(r'\*{0,3}\[([a-z-]{0,24})\s*$', re.IGNORECASE)
 _WRAPPED_CUE = re.compile(r'(?<!\w)(?:\[(?P<bracket>[^\[\]\r\n]{1,48})\]|'
                           r'\((?P<paren>[^()\r\n]{1,48})\)|'
@@ -77,11 +83,16 @@ def _cue_patterns(language):
     return cues, trailing
 
 
-def normalize_cues(text: str, language: str | None) -> str:
+def normalize_cues(text: str, language: str | None, *, fish=False) -> str:
     """Translate explicit performance cues while leaving spoken prose intact."""
     cues, trailing = _cue_patterns(language if language in _CUES else 'en')
     text = normalize('NFC', text)
     original = text
+    if fish:
+        text = _FISH_MARKUP.sub(lambda match: ' ' if match['token'] else '', FISH_PHONEME_BLOCK.sub(' ', text))
+        text = FISH_DIRECTOR_TAG.sub(
+            lambda match: ' ' if (phoneme_shorthand(match[1]) or
+                                  _FISH_GENERATED_DIRECTION.fullmatch(match[1].strip())) else match[0], text)
 
     def bracket_label(match):
         label = ' '.join(match['label'].casefold().split())

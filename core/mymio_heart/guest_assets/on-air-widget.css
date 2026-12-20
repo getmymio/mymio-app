@@ -1,0 +1,25 @@
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:transparent}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;min-height:100vh;background:transparent;display:flex;align-items:flex-end}
+.widget{--accent:#ef957f;--scale:1;display:grid;width:100%;padding:calc(16px * var(--scale)) calc(23px * var(--scale));gap:7px;max-height:calc(100vh - 24px);overflow:hidden;border:1px solid #a3a9bd4a;border-inline-start:5px solid var(--accent);border-radius:12px;background:#10141aee;color:#f8f9fb;line-height:1.2;text-align:left}
+.widget[hidden],.widget [hidden]{display:none}
+.widget.snow{background:#f7f5f0f5;color:#181c23;border-color:#626a7d56;border-inline-start-color:var(--accent)}
+.widget.clear{background:transparent;border-color:transparent;text-shadow:0 1px 5px #080b11}
+.widget.center{text-align:center;border-inline-start-width:1px;border-top:4px solid var(--accent)}
+.widget.right{text-align:right;border-inline-start-width:1px;border-inline-end:5px solid var(--accent)}
+.widget h1,.widget p{margin:0;overflow-wrap:anywhere}
+.widget h1{font-size:calc(37px * var(--scale));font-weight:760;line-height:1.06}
+.widget p{font-size:calc(20px * var(--scale));opacity:.85;line-height:1.26}
+.widget .clock{font-weight:760;line-height:1;letter-spacing:-.03em;font-size:calc(76px * var(--scale));font-variant-numeric:tabular-nums}
+.widget .viewer-list{display:flex;justify-content:space-between;gap:8px;margin:8px 0 0;padding:0;list-style:none}
+.widget .viewer-list li{display:grid;gap:1px;min-width:75px;flex:1;border-top:1px solid currentColor;padding-top:6px}
+.widget .viewer-list strong{font-size:calc(37px * var(--scale));font-variant-numeric:tabular-nums}
+.widget .viewer-list span{font-size:calc(17px * var(--scale));opacity:.8}
+.widget[data-kind="levels"] h1{font-size:calc(23px * var(--scale))}
+.meter{display:grid;grid-template-columns:8rem minmax(0,1fr) 5rem;gap:9px;align-items:center;text-align:left}
+.meter strong,.meter span{font-size:calc(16px * var(--scale));font-variant-numeric:tabular-nums}
+.meter span{text-align:right}
+.track{height:12px;border-radius:999px;background:#7c849d68;overflow:hidden}
+.fill{height:100%;background:var(--accent);border-radius:999px;transform:scaleX(0);transform-origin:left;transition:transform .18s linear}
+.trace{width:100%;height:25px;color:var(--accent)}
+@media(prefers-reduced-motion:reduce){.fill{transition:none}}

@@ -11,13 +11,14 @@ from .voice_import_files import atomic_json
 from .voice_import_source import ImportCancelled, MediaToolError, cooperative_media_pause, run_process
 
 
-def _run(manager, folder, generated, reference, text, language, cancel, progress):
+def _run(manager, folder, generated, reference, text, language, checkpoint_id, cancel, progress):
     path = Path(folder)
     request_file, result_file = path / 'request.json', path / 'result.json'
     with cooperative_media_pause(path, manager.application.state.engine_access.locked) as (pause, pause_status):
         atomic_json(request_file, {'action': 'evaluate_clone', 'store_root': str(manager.store.root),
             'generated_path': str(generated), 'reference_path': str(reference), 'expected_text': text,
-            'language': language, 'pause_file': pause, 'options': {'cpu_threads': threads_for(manager.store, import_limit=2)}})
+            'language': language, 'pause_file': pause, 'options': {
+                'cpu_threads': threads_for(manager.store, import_limit=2), 'checkpoint_id': checkpoint_id}})
         run_process([str(manager.python()), '-X', 'utf8', '-m', 'mymio_heart.voice_import_worker',
                      '--request', str(request_file), '--output', str(result_file)], timeout=150, cancel=cancel,
                     progress=progress, pause_status=pause_status)
@@ -52,7 +53,7 @@ async def measure_import_preview(manager, folder, result, reference, text, langu
                 if not all(model_ready(store.root, identifier) for identifier in ('silero-vad', 'whisper-base', 'sherpa-diarization')):
                     return {'status': 'unavailable', 'message': 'Install Whisper Base and the standard CPU import tools to check generated speech.'}
                 with TemporaryDirectory(prefix='measure-', dir=folder) as work:
-                    return await owned_thread(_run, manager, work, generated, reference, text, language, cancel,
+                    return await owned_thread(_run, manager, work, generated, reference, text, language, result.get('checkpoint_id'), cancel,
                         lambda event: observer.update(operation_id, stage=stages.get(event['stage'], 'Checking generated speech')))
     except ImportCancelled:
         raise

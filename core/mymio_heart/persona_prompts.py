@@ -4,6 +4,7 @@ import json
 import re
 
 from .native_controls import NONVERBAL_TAGS
+from .fish_assets import CHECKPOINT_ID as FISH_CHECKPOINT_ID
 from .persona_dialogue import spoken_words
 from .persona_assistance_schema import GUIDE_SECTIONS
 
@@ -179,7 +180,17 @@ def _axis_instructions(attitude: int, energy: int, polish: bool) -> list[str]:
 
 
 def spoken_format(language: str, *, include_sound_tags: bool = False, for_speech: bool = True,
-                  reaction_sounds: bool = True) -> str:
+                  reaction_sounds: bool = True, checkpoint_id: str | None = None) -> str:
+    fish_direction = ''
+    if checkpoint_id == FISH_CHECKPOINT_ID and for_speech:
+        if language == 'pl':
+            proximity = ' Znacznik reakcji umieść przy wypowiedzi, której dotyczy.' if reaction_sounds else ''
+            fish_direction = (' Buduj całe frazy z naturalnymi pauzami.' + proximity +
+                              ' Mymio nada sposób mówienia w Fish Audio Drama 3. Pomiń wskazówki aktorskie w nawiasach, znaczniki mówców i zapis wymowy.')
+        else:
+            proximity = ' Keep a reaction next to the words it belongs to.' if reaction_sounds else ''
+            fish_direction = (' Use complete phrases with natural pauses.' + proximity +
+                              ' Mymio directs delivery in Fish Audio Drama 3. Omit bracketed acting directions, speaker tokens and phoneme markup.')
     if language == 'pl':
         instructions = ('Mów do widza wprost i od sedna. Swoją opinię wyraź w pierwszej osobie. '
                         'Pisz zwykłym tekstem, bez narratora, podpisu postaci, cudzysłowu wokół wypowiedzi i uwag o tonie. ')
@@ -187,7 +198,7 @@ def spoken_format(language: str, *, include_sound_tags: bool = False, for_speech
             return instructions + 'Zwróć gotową wiadomość na czat. Pomiń znaczniki dźwięków i didaskalia.'
         if not reaction_sounds:
             return instructions + ('Odpowiedz słowami. Pomiń znaczniki dźwięków, emoji, emotikony tekstowe, kody emotek i didaskalia. '
-                                   'Emocje przekaż słowami i interpunkcją.')
+                                   'Emocje przekaż słowami i interpunkcją.') + fish_direction
         instructions += ('Odpowiedz słowami. Pomiń emoji, emotikony tekstowe i kody emotek, także z przykładów postaci lub widza. '
                          'Gdy pasuje słyszalna reakcja, dodaj najwyżej jeden znacznik w miejscu dźwięku, np. [laughter] przy śmiechu. '
                          'Zachowaj dokładną pisownię i nawiasy, bez gwiazdek i tłumaczenia. '
@@ -200,21 +211,21 @@ def spoken_format(language: str, *, include_sound_tags: bool = False, for_speech
             return instructions + 'Return a message ready to post in chat. Omit sound tags and stage directions.'
         if not reaction_sounds:
             return instructions + ('Answer in words. Omit sound tags, emoji, text emoticons, emote codes and stage directions. '
-                                   'Express feelings with wording and punctuation.')
+                                   'Express feelings with wording and punctuation.') + fish_direction
         instructions += ('Answer in words. Omit emoji, text emoticons and emote codes, even in persona or viewer examples. '
                          'Use at most one tag where a fitting reaction would be audible, such as [laughter] for a laugh. '
                          'Keep the exact spelling and brackets, without asterisks or translation. '
                          'Leave out stage directions such as “laughs”, “smiles” and “snaps fingers”. '
                          'Express other feelings with wording and punctuation.')
         label = 'Allowed sound tags'
-    return instructions + (f' {label}: {", ".join(NONVERBAL_TAGS)}.' if include_sound_tags else '')
+    return instructions + (f' {label}: {", ".join(NONVERBAL_TAGS)}.' if include_sound_tags else '') + fish_direction
 
 
 def build_prompt(persona: dict, controls: dict[str, int], language: str, language_name: str,
                  compact: bool, content_mode: str, action_id: str | None, character_brief: str | None, reply_task: str,
                  *, question: bool = False, viewer_text: str = '', custom_language: str | None = None,
                  detailed_characters: int | None = None, for_speech: bool = True, reaction_sounds: bool = True,
-                 donation_route: str | None = None) -> str:
+                 donation_route: str | None = None, checkpoint_id: str | None = None) -> str:
     from .persona_donations import STYLED_ROUTES, style_prompt
 
     polish = language == 'pl'
@@ -307,7 +318,7 @@ def build_prompt(persona: dict, controls: dict[str, int], language: str, languag
         delivery_cues.append('Stosuj formy zapisane dla postaci, gdy mówisz o sobie. Jeśli ich nie podano, wybierz naturalne neutralne sformułowanie.'
                              if polish and not custom_language else 'Follow explicit self-reference forms in the saved style. Otherwise prefer naturally neutral wording.')
     delivery_cues.extend((spoken_format('en' if custom_language else language, include_sound_tags=True, for_speech=for_speech,
-                                        reaction_sounds=reaction_sounds), closing))
+                                        reaction_sounds=reaction_sounds, checkpoint_id=checkpoint_id), closing))
     profile = ['<style_preferences>', 'name: ' + _quote(persona['name'])]
     for index, (label, keys) in enumerate(GROUPS):
         present = [key for key in keys if key in evidence]

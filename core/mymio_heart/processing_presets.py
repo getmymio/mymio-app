@@ -77,7 +77,9 @@ def _now():
 
 
 def _fingerprint(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest()
+    expression = {key: item for key, item in value['expression'].items() if key not in ('mood', 'mood_intensity')}
+    return hashlib.sha256(json.dumps({**value, 'expression': expression}, sort_keys=True,
+                                     ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest()
 
 
 def live_options(store):
@@ -171,7 +173,9 @@ def resource_issues(store, value, *, voice_cache=None):
     if not filters.get('default_profile_id') and not value['profile_id']:
         filters = {**filters, 'default_profile_id': (store.data.get('live_settings') or {}).get('default_profile_id')}
     routes = inspect_routes(store, filters=filters, profile_id=value['profile_id'], routing=value['routing'],
-                            language=value['language'], mode=value['speech']['mode'], cache=voice_cache)
+                            language=value['language'], mode=value['speech']['mode'],
+                            generation=value['speech'].get('generation'), cache=voice_cache,
+                            include_runtime=False)
     issues.extend(routes['issues'])
     sounds = {item['id'] for item in store.data.get('alert_sounds', [])}
     wanted_sounds = {identifier for identifier in [value['filters'].get('alert_sound_id'),
@@ -321,6 +325,8 @@ async def delete_preset(identifier: str, request: Request):
 
 @router.post('/{identifier}/apply')
 async def apply_preset(identifier: str, request: Request):
+    from .speech_mood import fish_mood_settings
+
     store = request.app.state.store
     with store.lock:
         preset = _find(store, identifier)
@@ -356,7 +362,8 @@ async def apply_preset(identifier: str, request: Request):
         queue = {**deepcopy(existing_queue), **timing, 'review_mode': value['review']['mode'],
                  'review_model_id': value['review']['model_id'], 'display_seconds': value['display_seconds']}
         changes = {donation_analysis.KEY: value['analysis'], 'live_settings': filters,
-                   'speech_expression_settings': value['expression'], 'live_appearance': value['appearance'],
+                   'speech_expression_settings': {**value['expression'], **fish_mood_settings(store)},
+                   'live_appearance': value['appearance'],
                    'live_queue_settings': queue, LIVE_KEY: options, 'live_alerts': alerts}
         # Fingerprint the effective package, including the retained default
         # voice, so null means keep the current voice rather than clear it.
@@ -373,7 +380,17 @@ async def apply_preset(identifier: str, request: Request):
 
 
 def capture_alert(store, item, *, force=False):
-    if POLICY_KEY in item or not force and LIVE_KEY not in store.data:
+    if POLICY_KEY in item:
+        return item
+    if not force and LIVE_KEY not in store.data:
+        # Legacy Live still uses global reading/mapping settings. Freeze just
+        # the optional Fish mood so an approved cue survives a mid-stream edit.
+        from .fish_assets import CHECKPOINT_ID
+        from .speech_mood import fish_mood_settings
+
+        profile = store.find('profiles', item['profile_id']) if item.get('profile_id') else None
+        if (profile or {}).get('checkpoint_id') == CHECKPOINT_ID and '_fish_mood' not in item:
+            return {**item, '_fish_mood': fish_mood_settings(store)}
         return item
     value = current_settings(store, for_alert=True)
     language = _language(store, value, item.get('profile_id'))

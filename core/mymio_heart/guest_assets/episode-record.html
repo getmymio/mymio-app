@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mymio episode recording</title>
+  <link rel="stylesheet" href="/record/episode-record.css">
+  <script src="/record/episode-record.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><p>Mymio</p><h1 id="title">Episode recording</h1><p id="guest"></p></header>
+    <p id="status" role="status" aria-live="polite">Checking your invitation…</p>
+    <section id="recorder" hidden aria-labelledby="recorder-title">
+      <h2 id="recorder-title">Your recording</h2>
+      <p id="range"></p>
+      <details id="prompt-guide" open hidden><summary>Talking points and script</summary><div id="prompt" tabindex="0"></div></details>
+      <p id="expectation"></p>
+      <label class="control"><input id="consent" type="checkbox"> I agree to record the selected sources for this episode.</label>
+      <fieldset id="sources">
+        <legend>Sources</legend>
+        <label class="control"><input id="mic" type="checkbox" checked> Microphone</label>
+        <label class="control"><input id="camera" type="checkbox" checked> Camera</label>
+        <label class="control"><input id="screen" type="checkbox"> Screen share</label>
+      </fieldset>
+      <div class="actions">
+        <button id="check" type="button" disabled>Check devices</button>
+        <button id="start" type="button" disabled>Record take</button>
+        <button id="stop" type="button" disabled>Finish take</button>
+      </div>
+      <video id="camera-preview" playsinline muted autoplay hidden aria-label="Your private camera preview"></video>
+      <output id="clock" aria-label="Recording elapsed time"></output>
+    </section>
+    <section id="take-list" hidden aria-labelledby="take-title">
+      <h2 id="take-title">Saved takes</h2>
+      <p>Keep this tab open until your take is received. On the same browser and address, the recording can resume sending after a connection drops.</p>
+      <ol id="takes"></ol>
+    </section>
+  </main>
+</body>
+</html>

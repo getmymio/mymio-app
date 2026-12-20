@@ -4,6 +4,7 @@ import json
 from threading import Event
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from mymio_heart import akustia_extension, chat
@@ -20,6 +21,7 @@ class Runtime:
     vocal_gain_modes = True
     mix_remix_available = True
     pre_swap_pitch_available = True
+    remix_available = True
 
     def __init__(self, home, ffmpeg):
         self.home = home
@@ -79,6 +81,9 @@ class Runtime:
         return {'kind': 'remix', 'parent_job_id': identifier, 'mix_settings': settings,
                 'stem': stem, 'version_name': version_name}
 
+    async def submit_transform(self, kind, sources, settings, version_name=''):
+        return {'id': 'transform', 'kind': kind, 'sources': sources, 'settings': settings, 'version_name': version_name}
+
     async def submit_pre_swap_pitch(self, identifier, adjustment, settings, version_name):
         return {'parent_job_id': identifier, 'pre_swap_pitch': adjustment, 'mix_settings': settings,
                 'version_name': version_name}
@@ -110,84 +115,467 @@ def install_fixture(app, root):
     app.state.extensions.active['akustia'] = ('0.1.0', package / 'site')
 
 
-def test_song_prompt_refinement_is_explicit_local_and_preserves_the_brief(tmp_path, monkeypatch):
-    model_id = 'qwen3-1.7b-q4'
-    payload = {'topic': 'Święta <pod Tatrami>', 'language': 'pl',
-               'genres': ['Carpathian folk', 'UK drill'], 'prompt': 'Raw white voice, no solo vocals'}
-    calls = []
-
-    async def infer(store, messages, mode, max_tokens, temperature, timeout, *, cancelled):
-        assert mode == 'music-reprompt'
-        assert (max_tokens, temperature, timeout) == (384, .2, 60)
-        assert not cancelled.is_set()
-        selection = chat._inference_selection.get()
-        assert selection['selected_model_id'] == model_id
-        assert selection['language'] == 'pl' and selection['explicit_user_request'] is True
-        assert messages[0]['role'] == 'system' and messages[1]['role'] == 'user'
-        assert '<' not in messages[1]['content']
-        assert json.loads(messages[1]['content']) == {**payload, 'language': 'Polish'}
-        calls.append(mode)
-        return {'text': json.dumps({'tags': ['drawn-out fiddle notes', 'subtle 808 slide',
-                                             'Close  female harmony', 'close female harmony']})}
-
-    monkeypatch.setattr(chat, '_runtime_installed', lambda: (True, '0.3.20'))
-    monkeypatch.setattr(chat, '_ready', lambda store, model: model['id'] == model_id)
-    monkeypatch.setattr(chat, '_infer', infer)
+def test_compatible_wav_download_uses_the_owned_artifact_and_cleans_temp_files(tmp_path, monkeypatch):
     app = create_app(tmp_path)
-    endpoint = '/api/akustia/song-prompt/refine'
+    url = '/api/akustia/jobs/job1/assets/mix.wav'
     with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
         install_fixture(app, tmp_path)
-        catalog = client.get('/api/akustia/catalog').json()
-        model = catalog['song_prompt_refinement']
-        assert model == {'ready': True, 'model': 'Qwen3 1.7B - Balanced', 'setup_url': '/live/streamer/?tab=chat'}
-        assert not calls
-        assert client.post(endpoint, json=payload).status_code == 403
-        assert client.post(endpoint, json=payload, headers={**AUTH, 'Origin': 'https://example.org'}).status_code == 403
-        response = client.post(endpoint, json=payload, headers=AUTH)
+        assert client.get('/api/akustia/catalog').status_code == 200
+        runtime = app.state.akustia.runtime
+        (runtime.home / 'mix.wav').write_bytes(b'original')
+        assert client.get(url + '?pcm=16').status_code == 422
+
+        def export(source, destination, stop):
+            assert source.read_bytes() == b'original'
+            assert not stop.is_set()
+            destination.write_bytes(b'converted')
+
+        monkeypatch.setattr(runtime, 'work', runtime.home, raising=False)
+        monkeypatch.setattr(runtime, 'export_pcm16', export, raising=False)
+        response = client.get(url + '?pcm=16')
         assert response.status_code == 200
-        assert response.json() == {'tags': ['drawn-out fiddle notes', 'subtle 808 slide', 'Close female harmony'],
-                                   'model': model['model']}
-        assert calls == ['music-reprompt']
-        assert client.get('/api/akustia/jobs').json() == {'jobs': []}
+        assert response.content == b'converted'
+        assert response.headers['content-disposition'] == 'attachment; filename="mix-16-bit.wav"'
+        assert not list(runtime.work.glob('pcm16-download-*'))
+        assert client.get(url).content == b'original'
+        assert client.get(url + '?pcm=20').status_code == 422
+        assert client.get('/api/akustia/jobs/unavailable/assets/mix.wav?pcm=16').status_code == 404
 
 
-def test_song_prompt_refinement_checks_inputs_model_and_bounded_output(tmp_path, monkeypatch):
-    payload = {'topic': 'A cold evening', 'language': 'en', 'genres': ['Folk'], 'prompt': 'close harmonies'}
-    model_ready, output = False, None
+def test_streamed_audio_upload_stops_at_the_body_limit(tmp_path, monkeypatch):
+    app = create_app(tmp_path)
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        monkeypatch.setattr(akustia_extension, 'UPLOAD_LIMIT', len(b'input recording'))
+        url = '/api/akustia/uploads?filename=song.wav'
+        headers = {**AUTH, 'Content-Type': 'application/octet-stream'}
+        assert client.post(url, content=iter([b'input ', b'recording']), headers=headers).json()['id'] == 'source'
+        assert client.post(url, content=iter([b'input ', b'recording', b'extra']), headers=headers).status_code == 413
+        assert not list(app.state.akustia.home.glob('input-*'))
+
+
+def test_youtube_audio_uses_the_owned_upload_and_preview_boundary(tmp_path, monkeypatch):
+    app = create_app(tmp_path)
+    path = '/api/akustia/uploads/youtube'
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        assert client.get('/api/akustia/catalog').json()['youtube_upload_available'] is False
+        runtime = app.state.akustia.runtime
+        runtime.youtube_upload_available = True
+        identifier = '1' * 32
+        audio = tmp_path / 'prepared.wav'
+        audio.write_bytes(b'RIFFtest')
+        calls = []
+
+        def youtube_loader(store, selection, *, keep_metadata=False):
+            assert keep_metadata and selection.start == 25 and selection.end == 32
+            assert selection.url == 'https://www.youtube.com/watch?v=DQ5WqbM6ybY'
+            return lambda *_: (audio, {'title': 'Example'})
+
+        def import_youtube(selection, load, stop):
+            calls.append(selection)
+            assert load(tmp_path, stop)[0] == audio
+            return {'id': identifier, 'name': 'Example', 'duration': 7}
+
+        def preview(requested):
+            if requested != identifier:
+                raise FileNotFoundError
+            return audio
+
+        monkeypatch.setattr(akustia_extension, '_youtube_loader', youtube_loader)
+        runtime.import_youtube_upload = import_youtube
+        runtime.uploaded_audio = preview
+        body = {'url': 'https://youtu.be/DQ5WqbM6ybY?t=25', 'end': 32}
+        assert client.post(path, json=body).status_code == 403
+        assert client.post(path, json={'url': 'https://example.com/listen'}, headers=AUTH).status_code == 422
+        assert not calls
+        prepared = client.post(path, json=body, headers=AUTH)
+        assert prepared.status_code == 201
+        assert len(calls) == 1
+        response = client.get(prepared.json()['url'], headers={'Range': 'bytes=0-3'})
+        assert response.status_code == 206 and response.content == b'RIFF'
+        assert response.headers['content-type'] == 'audio/wav'
+        assert client.get('/api/akustia/uploads/missing/audio').status_code == 404
+
+
+def test_music_conditioning_respects_the_local_boundary_and_passes_only_declared_controls(tmp_path, monkeypatch):
+    app = create_app(tmp_path)
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        assert client.get('/api/akustia/catalog').json()['conditioning_available'] is False
+        runtime = app.state.akustia.runtime
+        runtime.conditioning_available = True
+        runtime.lrc_available = True
+        calls = []
+        expanded = {'caption': 'Soft folk fiddle and close harmonies', 'tags': ['folk fiddle', 'harmony'],
+                    'lyrics': '[Chorus]\nStary las\nWita nas', 'provider': {'kind': 'ace_expand'}}
+
+        def expand_prompt(prompt, lyrics, musical, cancelled):
+            assert not cancelled.is_set()
+            assert musical['bpm'] == 117 and musical['language'] == 'pl'
+            assert musical['_workflow'] == 'music' and musical['_rewrite_seed'] == 0
+            calls.append(('expand', prompt, lyrics))
+            return expanded
+
+        def format_caption(prompt, lyrics, musical, cancelled):
+            calls.append(('format', prompt, lyrics))
+            return {'caption': 'Gentle folk strings', 'provider': {'kind': 'ace_format'}}
+
+        def preview(workflow, prompt, lyrics, options, *, rewrite_result=None, **kwargs):
+            rewrite = rewrite_result or {}
+            return {'caption': rewrite.get('caption', prompt), 'lyrics': rewrite.get('lyrics', lyrics),
+                    'tags': rewrite.get('tags', ['folk fiddle']), 'metadata': options['musical'],
+                    'rewrite_state': 'expanded' if 'lyrics' in rewrite else 'formatted'}
+
+        async def submit(spec, reference, **options):
+            return {'spec': spec, 'rewrite': options.get('rewrite_result')}
+
+        monkeypatch.setattr(chat, '_infer', lambda *a, **kw: pytest.fail('Unexpected chat inference'))
+        runtime.engines = SimpleNamespace(formatter_available=lambda: True, rewrite_music_caption=format_caption,
+                                          expand_music_prompt=expand_prompt)
+        runtime.preview_conditioning = preview
+        runtime.submit = submit
+        settings = {'rewrite_mode': 'creative_expand', 'musical': {'bpm': 117, 'language': 'pl'},
+                    'inference': {'seed': 0, 'guidance_scale': 1.5}}
+        path = '/api/akustia/conditioning/preview'
+        request = {'workflow': 'music', 'prompt': 'folk fiddle', 'lyrics': '[Chorus]\nStary las', 'conditioning': settings}
+        assert client.post(path, json=request).status_code == 403
+        assert not calls
+        previewed = client.post(path, json=request, headers=AUTH)
+        assert previewed.status_code == 200
+        assert previewed.json()['musical'] == {'bpm': 117, 'language': 'pl'}
+        assert previewed.json()['rewrite_status'] == 'expanded'
+        assert previewed.json()['rewritten'] == {key: expanded[key] for key in ('caption', 'lyrics', 'tags')}
+        assert calls == [('expand', request['prompt'], request['lyrics'])]
+        settings['rewrite_mode'] = 'ace_expand'
+        queued = client.post('/api/akustia/jobs',
+                             json={**{key: value for key, value in request.items() if key != 'workflow'},
+                                   'kind': 'music', 'lrc_granularity': 'word_level'}, headers=AUTH)
+        assert queued.status_code == 202
+        assert queued.json()['spec']['conditioning']['inference']['seed'] == 0
+        assert queued.json()['spec']['lrc_granularity'] == 'word_level'
+        assert queued.json()['spec']['lyrics'] == request['lyrics']
+        assert queued.json()['rewrite'] == expanded
+        assert calls == [('expand', request['prompt'], request['lyrics'])]
+        rejected = {**request, 'conditioning': {'inference': {'guidance_scale': 50}}}
+        assert client.post(path, json=rejected, headers=AUTH).status_code == 422
+
+        settings.update(rewrite_mode='ace_format', inference={'music_profile': 'xl-base', 'solver': 'dpm3m', 'seed': 0})
+        native_preview = client.post(path, json=request, headers=AUTH)
+        assert native_preview.status_code == 200
+        assert native_preview.json()['rewritten'] == {
+            'caption': 'Gentle folk strings', 'lyrics': request['lyrics'], 'tags': ['folk fiddle'],
+        }
+        assert calls[-1] == ('format', request['prompt'], request['lyrics'])
+
+        runtime.conditioning_preview_receipts = True
+
+        def record_preview(workflow, prompt, lyrics, options, *, remember=False, rewrite_result=None, **kwargs):
+            receipt = preview(workflow, prompt, lyrics, options, rewrite_result=rewrite_result)
+            return {**receipt, **({'preview_id': 'owned-preview'} if remember else {})}
+
+        runtime.preview_conditioning = record_preview
+        settings['rewrite_mode'] = 'ace_expand'
+        result = client.post(path, json=request, headers=AUTH).json()
+        count = len(calls)
+        assert result['preview_id'] == 'owned-preview'
+        queued = client.post('/api/akustia/jobs', json={
+            'kind': 'music', 'prompt': request['prompt'], 'lyrics': request['lyrics'],
+            'conditioning': {**settings, 'approved_preview': result['preview_id']},
+        }, headers=AUTH)
+        assert queued.status_code == 202
+        assert queued.json()['spec']['conditioning']['approved_preview'] == result['preview_id']
+        assert queued.json()['rewrite'] is None and len(calls) == count
+
+
+def test_saved_lyric_timing_uses_the_owned_audio_and_requires_local_write(tmp_path):
+    app = create_app(tmp_path)
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        assert client.get('/api/akustia/catalog').status_code == 200
+        runtime = app.state.akustia.runtime
+        runtime.saved_lyric_timing = lambda job, name, upload: {'found': False, 'target': [job, name, upload]}
+        runtime.save_lyric_timing = lambda job, name, upload, lines, style, mode, language, accept: {
+            'saved': 'draft1', 'lines': lines, 'style': style, 'target': [job, name, upload],
+            'granularity': mode, 'language': language, 'accepted': accept,
+        }
+        path = '/api/akustia/lyric-timing/saved'
+        reply = client.get(path, params={'job_id': 'audio1', 'name': 'vocal-stage-converted.flac'})
+        assert reply.json() == {'found': False, 'target': ['audio1', 'vocal-stage-converted.flac', None]}
+        body = {'upload_id': 'import1', 'lines': [{'text': 'Zażółć', 'start': 0, 'end': 1}],
+                'style': {'effect': 'fade'}, 'granularity': 'word_level', 'language': 'pl', 'accept_estimates': True}
+        assert client.post(path, json=body).status_code == 403
+        saved = client.post(path, headers=AUTH, json=body)
+        assert saved.status_code == 201
+        assert saved.json()['target'] == [None, 'mix.wav', 'import1']
+        assert saved.json()['language'] == 'pl' and saved.json()['accepted']
+
+
+def test_lrc_exchange_and_partial_timing_preserve_owned_source_and_error_codes(tmp_path, monkeypatch):
+    app = create_app(tmp_path)
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        client.get('/api/akustia/catalog').raise_for_status()
+        runtime = app.state.akustia.runtime
+        runtime.lrc_available = runtime.lyric_video_available = True
+        chart = {'duration': 12, 'lines': [{'text': 'Hello', 'start': 1, 'end': 2}]}
+        runtime.import_lrc = lambda raw, duration: {**chart, 'original': raw, 'duration': duration}
+        runtime.export_lrc = lambda lines, duration, granularity: {'lrc': '[00:01.00]Hello', 'granularity': granularity}
+        monkeypatch.setattr(akustia_extension, '_lyric_recognizer', lambda *_: (object(), 'local'))
+
+        async def timing(job_id, name, lyrics, language, recognize, model, **kwargs):
+            assert job_id is None
+            return kwargs
+
+        runtime.submit_lyric_timing = timing
+        base = '/api/akustia/lyric-timing'
+        body = {'text': '[00:01.00]Hello', 'duration': 12}
+        assert client.post(base + '/import', json=body).status_code == 403
+        imported = client.post(base + '/import', json=body, headers=AUTH)
+        assert imported.status_code == 200
+        assert imported.json()['lines'] == chart['lines']
+        exported = client.post(base + '/export', json={**chart, 'granularity': 'word_level'}, headers=AUTH)
+        assert exported.json()['granularity'] == 'word_level'
+        options = {'upload_id': 'recording', 'previous_job': 'earlier', 'granularity': 'word_level',
+                   'region': {'start_time': 3, 'end_time': 6}}
+        partial = client.post(base, json=options, headers=AUTH)
+        assert partial.status_code == 202 and partial.json() == options
+        assert client.post(base, json={**options, 'job_id': 'also-a-track'}, headers=AUTH).status_code == 422
+
+        class WrongChart(ValueError):
+            code = 'lrc_invalid'
+
+        def invalid(*_):
+            raise WrongChart('Choose an LRC with timestamped lyrics.')
+
+        runtime.import_lrc = invalid
+        failed = client.post(base + '/import', json=body, headers=AUTH)
+        assert failed.status_code == 422 and failed.headers['x-akustia-error'] == 'lrc_invalid'
+
+
+def test_song_prompt_refinement_is_explicit_local_and_preserves_the_brief(tmp_path, monkeypatch):
+    payload = {'topic': 'Święta pod Tatrami', 'language': 'pl', 'workflow': 'music',
+               'genres': ['Carpathian folk', 'UK drill'], 'prompt': 'Raw white voice, no solo vocals',
+               'lyrics': '[Chorus]\nNocą nad Tatrami', 'musical': {'bpm': 70, 'key_scale': 'D minor'}}
     calls = []
 
-    async def infer(*args, **kwargs):
-        calls.append(1)
-        if isinstance(output, Exception):
-            raise output
-        return {'text': output}
+    def format_caption(prompt, lyrics, musical, stop):
+        assert not stop.is_set() and payload['prompt'] in prompt
+        assert lyrics == payload['lyrics']
+        assert musical['language'] == 'pl'
+        assert musical['bpm'] == 70 and musical['key_scale'] == 'D minor'
+        calls.append(prompt)
+        return {'caption': 'Close female harmony, bowed folk fiddle, subtle bass slides',
+                'provider': {'kind': 'ace_format'}}
 
-    monkeypatch.setattr(chat, '_runtime_installed', lambda: (True, '0.3.20'))
-    monkeypatch.setattr(chat, '_ready', lambda store, model: model_ready)
-    monkeypatch.setattr(chat, '_infer', infer)
+    monkeypatch.setattr(chat, '_infer', lambda *a, **kw: pytest.fail('Unexpected chat inference'))
     app = create_app(tmp_path)
     endpoint = '/api/akustia/song-prompt/refine'
     with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
         install_fixture(app, tmp_path)
         assert client.get('/api/akustia/catalog').json()['song_prompt_refinement']['ready'] is False
-        assert client.post(endpoint, json=payload, headers=AUTH).status_code == 409
-        model_ready = True
-        for changes in ({'topic': ' '}, {'topic': 'x' * 361}, {'language': 'auto'}, {'genres': []},
-                        {'genres': ['Folk', ' folk ', 'Drill']}, {'genres': list('ABCDEF')},
-                        {'genres': ['a' * 121]}, {'prompt': 'x' * 1201}, {'model': 'other'}):
-            assert client.post(endpoint, json={**payload, **changes}, headers=AUTH).status_code == 422
+        runtime = app.state.akustia.runtime
+        runtime.engines = SimpleNamespace(formatter_available=lambda: True, rewrite_music_caption=format_caption)
+        catalog = client.get('/api/akustia/catalog').json()
+        status = catalog['song_prompt_refinement']
+        assert status['ready'] and status['setup_url'].startswith('/live/akustia/')
+        assert set(status['languages']) == set(catalog['vocal_languages'])
+        assert all(item['ready'] for item in status['languages'].values())
+        assert client.post(endpoint, json=payload).status_code == 403
+        assert client.post(endpoint, json=payload, headers={**AUTH, 'Origin': 'https://example.org'}).status_code == 403
         assert not calls
-        for output in ('not JSON', '{"tags":["fiddle", "short reverb", "70 BPM"]}',
-                       json.dumps({'tags': ['fiddle', 'short reverb', 'x' * 61]}),
-                       json.dumps({'tags': [f'tag {i}' for i in range(9)]}),
-                       '{"tags":["fiddle", "reverb", "fiddle"]}'):
-            assert client.post(endpoint, json=payload, headers=AUTH).status_code == 502
-        output = RuntimeError('Internal runtime path')
         response = client.post(endpoint, json=payload, headers=AUTH)
-        assert response.status_code == 409 and 'Internal runtime path' not in response.text
-        output = '{"tags":["fiddle", "short reverb", "open white voice"]}'
-        response = client.post(endpoint, json={**payload, 'genres': ['a' * 120]}, headers=AUTH)
         assert response.status_code == 200
+        body = response.json()
+        assert body['provider']['kind'] == 'ace_format'
+        caption = body['caption']
+        assert caption.index('Carpathian folk') < caption.index('UK drill')
+        assert 'Polish' in caption and payload['topic'] in caption
+        assert 'bowed folk fiddle' in caption and len(caption) <= 1200
+        repeated = client.post(endpoint, json=payload, headers=AUTH)
+        assert repeated.status_code == 200 and repeated.json() == body
+        assert len(calls) == 1
+        assert client.get('/api/akustia/jobs').json() == {'jobs': []}
+
+
+def test_song_prompt_expansion_is_cached_separately_from_caption_formatting(tmp_path, monkeypatch):
+    payload = {'prompt': 'Fiddle and drums', 'lyrics': '[Verse]\nPada śnieg',
+               'musical': {'language': 'pl', 'bpm': 83, 'key_scale': 'C minor'}}
+    expanded = {'caption': 'Fiddle, frame drum, two voices', 'lyrics': '[Verse]\nPada śnieg\nCichnie las',
+                'tags': ['fiddle', 'frame drum'], 'suggested_metadata': {'time_signature': '3/4'},
+                'provider': {'kind': 'ace_expand'}}
+    calls = []
+
+    def expand(prompt, lyrics, musical, stop):
+        assert not stop.is_set() and payload['prompt'] in prompt
+        assert lyrics == payload['lyrics'] and musical == {**payload['musical'], '_workflow': 'music'}
+        calls.append('expand')
+        return expanded
+
+    def format_caption(*args):
+        calls.append('format')
+        return {'caption': 'Fiddle with soft percussion', 'lyrics': 'Do not replace the draft',
+                'provider': {'kind': 'ace_format'}}
+
+    monkeypatch.setattr(chat, '_infer', lambda *a, **kw: pytest.fail('Unexpected chat inference'))
+    app = create_app(tmp_path)
+    endpoint = '/api/akustia/song-prompt/refine'
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        client.get('/api/akustia/catalog').raise_for_status()
+        app.state.akustia.runtime.engines = SimpleNamespace(
+            formatter_available=lambda: True, rewrite_music_caption=format_caption, expand_music_prompt=expand,
+        )
+        formatted = client.post(endpoint, json={**payload, 'rewrite_mode': 'ace_format'}, headers=AUTH)
+        assert formatted.status_code == 200 and formatted.json()['provider']['kind'] == 'ace_format'
+        assert 'lyrics' not in formatted.json()
+        request = {**payload, 'rewrite_mode': 'ace_expand'}
+        assert client.post(endpoint, json=request).status_code == 403
+        assert calls == ['format']
+        response = client.post(endpoint, json=request, headers=AUTH)
+        assert response.status_code == 200
+        body = response.json()
+        assert expanded['caption'] in body['caption']
+        for key in ('lyrics', 'tags', 'suggested_metadata', 'provider'):
+            assert body[key] == expanded[key]
+        assert client.post(endpoint, json=request, headers=AUTH).json() == body
+        assert calls == ['format', 'expand']
+
+        del app.state.akustia.runtime.engines.expand_music_prompt
+        legacy = client.post(endpoint, json={**payload, 'rewrite_mode': 'creative_expand'}, headers=AUTH)
+        assert legacy.status_code == 200 and legacy.json() == formatted.json()
+        assert client.post(endpoint, json=request, headers=AUTH).status_code == 409
+
+
+def test_song_prompt_refinement_validates_inputs_and_reports_formatter_failures(tmp_path):
+    payload = {'topic': 'A cold evening', 'language': 'en', 'genres': ['Folk'], 'prompt': 'close harmonies'}
+    ready = False
+    calls = []
+
+    def format_caption(prompt, lyrics, musical, stop):
+        calls.append(prompt)
+        if 'timeout' in prompt:
+            raise TimeoutError('Internal timing information')
+        if 'bad result' in prompt:
+            return {'caption': 'x' * 1201}
+        if 'worker error' in prompt:
+            raise RuntimeError('Internal runtime path')
+        return None
+
+    app = create_app(tmp_path)
+    endpoint = '/api/akustia/song-prompt/refine'
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        assert client.get('/api/akustia/catalog').status_code == 200
+        runtime = app.state.akustia.runtime
+        runtime.engines = SimpleNamespace(formatter_available=lambda: ready, rewrite_music_caption=format_caption)
+        assert client.get('/api/akustia/catalog').json()['song_prompt_refinement']['ready'] is False
+        assert client.post(endpoint, json=payload, headers=AUTH).status_code == 409
+        ready = True
+        for changes in ({'topic': ' ', 'prompt': ' '}, {'topic': 'x' * 361}, {'language': 'xx'},
+                        {'genres': ['Folk', ' folk ', 'Drill']}, {'genres': list('ABCDEF')},
+                        {'genres': ['a' * 121]}, {'prompt': 'x' * 1201}, {'lyrics': 'x' * 6001},
+                        {'workflow': 'replace'}, {'model': 'other'}, {'musical': {'bpm': 301}},
+                        {'rewrite_mode': 'unrecognized'}):
+            assert client.post(endpoint, json={**payload, **changes}, headers=AUTH).status_code == 422
+        runtime.engines.music_busy = lambda: True
+        assert client.post(endpoint, json=payload, headers=AUTH).status_code == 429
+        assert not calls
+        runtime.engines.music_busy = lambda: False
+        assert client.post(endpoint, json=payload, headers=AUTH).status_code == 502
+        for prompt in ('bad result', 'worker error'):
+            response = client.post(endpoint, json={**payload, 'prompt': prompt}, headers=AUTH)
+            assert response.status_code == 502 and 'Internal runtime path' not in response.text
+        response = client.post(endpoint, json={**payload, 'prompt': 'timeout'}, headers=AUTH)
+        assert response.status_code == 504 and 'Internal timing information' not in response.text
+
+        request = {**payload, 'rewrite_mode': 'ace_expand'}
+        for lyrics in ('', '[Verse]\n[Chorus]', 'x' * 6001):
+            runtime.engines.expand_music_prompt = lambda *args, words=lyrics: {'caption': 'New caption', 'lyrics': words}
+            assert client.post(endpoint, json=request, headers=AUTH).status_code == 502
+
+
+def test_direct_music_prompt_refinement_needs_no_chat_or_song_wizard(tmp_path, monkeypatch):
+    calls = []
+
+    def format_caption(prompt, lyrics, musical, stop):
+        calls.append((prompt, lyrics))
+        return {'caption': 'Dark pizzicato strings and resonant toms', 'provider': {'kind': 'ace_format'}}
+
+    monkeypatch.setattr(chat, '_runtime_installed', lambda: (False, ''))
+    app = create_app(tmp_path)
+    endpoint = '/api/akustia/song-prompt/refine'
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        assert client.get('/api/akustia/catalog').status_code == 200
+        app.state.akustia.runtime.engines = SimpleNamespace(
+            formatter_available=lambda: True, rewrite_music_caption=format_caption,
+            expand_music_prompt=lambda *args: pytest.fail('Unexpected lyric expansion'),
+        )
+        for workflow in ('cover', 'mashup', 'vocal2bgm', 'repaint'):
+            prompt = f'Strings and drums for {workflow}'
+            payload = {'prompt': prompt, 'workflow': workflow, 'instrumental': workflow != 'vocal2bgm',
+                       'rewrite_mode': 'ace_expand'}
+            response = client.post(endpoint, json=payload, headers=AUTH)
+            assert response.status_code == 200
+            assert response.json()['provider']['kind'] == 'ace_format'
+            assert 'resonant toms' in response.json()['caption']
+            assert prompt in calls[-1][0] and calls[-1][1] == '[Instrumental]'
+        assert len(calls) == 4
+
+
+def test_remix_formats_with_reference_metadata_and_keeps_locked_tempo(tmp_path):
+    app = create_app(tmp_path)
+    calls = []
+
+    def preview(kind, prompt, lyrics, options, *, settings, check_setup):
+        assert check_setup and options['references'] == [{'upload_id': 'original'}]
+        return {'metadata': {'key_scale': 'D minor', 'bpm': 90}}
+
+    def format_caption(prompt, lyrics, musical, stop):
+        calls.append((prompt, lyrics, musical))
+        return {'caption': 'Slow guitars and upright bass', 'provider': {'kind': 'ace_format'}}
+
+    async def submit(kind, sources, settings, **kwargs):
+        return {'settings': settings, 'rewrite': kwargs.get('rewrite_result')}
+
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        assert client.get('/api/akustia/catalog').status_code == 200
+        runtime = app.state.akustia.runtime
+        runtime.engines = SimpleNamespace(formatter_available=lambda: True, rewrite_music_caption=format_caption)
+        runtime.conditioning_available = runtime.conditioning_preview_receipts = True
+        runtime.preview_conditioning = preview
+        runtime.submit_transform = submit
+        original = {'prompt': 'Slow rock', 'lyrics': '[Verse]\nMokry śnieg'}
+        for mode in ('off', 'normalize_only', 'ace_format'):
+            response = client.post('/api/akustia/jobs/remix', headers=AUTH, json={
+                'kind': 'cover', 'sources': [{'upload_id': 'original'}], 'settings': original,
+                'conditioning': {'rewrite_mode': mode, 'musical': {'bpm': 77}},
+            })
+            assert response.status_code == 202
+            assert response.json()['settings'] == original
+            if mode == 'ace_format':
+                assert response.json()['rewrite']['caption'] == 'Slow guitars and upright bass'
+            else:
+                assert response.json()['rewrite'] is None and not calls
+        assert calls == [('Slow rock', original['lyrics'], {'key_scale': 'D minor', 'bpm': 77})]
+
+        def expand_fragment(prompt, lyrics, musical, stop):
+            assert musical['_workflow'] == 'repaint'
+            assert (musical['bpm'], musical['key_scale'], musical['duration_seconds']) == (77, 'D minor', 4)
+            return {'caption': 'A hushed guitar break', 'lyrics': lyrics + '\nNa dłoniach topnieje',
+                    'provider': {'kind': 'ace_expand'}}
+
+        runtime.engines.expand_music_prompt = expand_fragment
+        fragment = {**original, 'start_time': 12, 'end_time': 16}
+        response = client.post('/api/akustia/jobs/remix', headers=AUTH, json={
+            'kind': 'repaint', 'sources': [{'upload_id': 'original'}], 'settings': fragment,
+            'conditioning': {'rewrite_mode': 'ace_expand', 'musical': {'bpm': 77}},
+        })
+        assert response.status_code == 202
+        assert response.json()['settings'] == fragment
+        assert response.json()['rewrite']['lyrics'] == original['lyrics'] + '\nNa dłoniach topnieje'
 
 
 def test_jobs_loads_older_renders_when_runtime_supports_pages(tmp_path):
@@ -244,6 +632,136 @@ def test_quick_video_browses_mixes_and_forwards_validated_motion(tmp_path):
         for invalid in ({'bounce_size': '5'}, {'motion': 'unsupported'}, {'background': 'unsafe;1'}):
             assert client.post(route, data={**body, **invalid}, files=files, headers=AUTH).status_code == 422
         assert client.post(route, data=body, files=files).status_code == 403
+
+
+def test_vocal_mask_route_validates_and_passes_a_named_edit(tmp_path):
+    app = create_app(tmp_path)
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        assert client.get('/api/akustia/catalog').json()['vocal_masks'] is False
+        runtime = app.state.akustia.runtime
+        url = '/api/akustia/jobs/prepared/vocal-masks'
+        mask = {'source': 'singer-01.wav', 'action': 'move', 'start': 1.5, 'end': 3, 'target': 'new:Bridge'}
+        payload = {'masks': [mask], 'version_name': 'Bridge edit'}
+        assert client.post(url, json=payload).status_code == 403
+        assert client.post(url, json=payload, headers=AUTH).status_code == 422
+
+        async def apply(identifier, masks, *, version_name):
+            return {'parent': identifier, 'masks': masks, 'version_name': version_name}
+
+        runtime.vocal_masks = True
+        runtime.submit_vocal_masks = apply
+        assert client.get('/api/akustia/catalog').json()['vocal_masks'] is True
+        result = client.post(url, json=payload, headers=AUTH)
+        assert result.status_code == 202
+        assert result.json() == {'parent': 'prepared', **payload}
+        for invalid in ({'start': True}, {'end': 1.5}, {'target': ''}, {'action': 'keep'},
+                        {'source': 'singers-original.wav'}):
+            assert client.post(url, json={'masks': [{**mask, **invalid}]}, headers=AUTH).status_code == 422
+
+
+def test_quick_video_validates_crop_for_initial_and_finished_versions(tmp_path):
+    app = create_app(tmp_path)
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        assert client.get('/api/akustia/catalog').json()['quick_video_crop'] is False
+        runtime = app.state.akustia.runtime
+
+        async def render(_images, _mode, _position, _transition, _upload, _job, _name, **options):
+            return options
+
+        async def crop(identifier, area, *, version_name):
+            return {'source': identifier, 'crop': area, 'version_name': version_name}
+
+        runtime.submit_video = render
+        runtime.submit_video_crop = crop
+        area = {'x': .25, 'y': 0, 'width': .5, 'height': 1}
+        body = {'upload_id': 'source', 'crop': json.dumps(area)}
+        files = {'images': ('cover.png', b'prepared png', 'image/png')}
+        assert client.post('/api/akustia/videos', data=body, files=files, headers=AUTH).status_code == 409
+        runtime.quick_video_crop = True
+        response = client.post('/api/akustia/videos', data=body, files=files, headers=AUTH)
+        assert response.status_code == 202 and response.json()['crop'] == area
+
+        url = '/api/akustia/jobs/video1/crop-video'
+        payload = {'crop': area, 'version_name': 'Portrait crop'}
+        assert client.post(url, json=payload).status_code == 403
+        response = client.post(url, json=payload, headers=AUTH)
+        assert response.status_code == 202 and response.json() == {'source': 'video1', **payload}
+        for invalid in ({**area, 'x': .75}, {**area, 'height': .01}, {**area, 'y': False}, {**area, 'x': '0.25'}):
+            assert client.post(url, json={'crop': invalid}, headers=AUTH).status_code == 422
+        assert client.post('/api/akustia/videos', data={**body, 'crop': '[.5]'}, files=files,
+                           headers=AUTH).status_code == 422
+
+
+def test_quick_video_time_trim_accepts_a_range_in_both_workflows(tmp_path):
+    app = create_app(tmp_path)
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        catalog = '/api/akustia/catalog'
+        assert client.get(catalog).json()['quick_video_trim'] is False
+        runtime = app.state.akustia.runtime
+
+        async def render(_images, _mode, _position, _transition, _upload, _job, _name, **options):
+            return options
+
+        async def trim(identifier, selection, *, version_name):
+            return {'source': identifier, 'trim': selection, 'version_name': version_name}
+
+        runtime.submit_video = render
+        runtime.submit_video_trim = trim
+        selection = {'start': 0.75, 'end': 3}
+        frame = {'x': 0, 'y': 0, 'width': .75, 'height': 1}
+        name = 'Short excerpt'
+        initial = '/api/akustia/videos'
+        finished = '/api/akustia/jobs/video1/trim-video'
+        files = {'images': ('cover.png', b'prepared png', 'image/png')}
+        form = {'upload_id': 'source', 'trim': json.dumps(selection), 'version_name': name}
+        payload = {'trim': selection, 'version_name': name}
+
+        assert client.post(initial, data=form, files=files, headers=AUTH).status_code == 409
+        assert client.post(finished, json=payload).status_code == 403
+        assert client.post(finished, json=payload, headers=AUTH).status_code == 409
+        runtime.quick_video_trim = runtime.quick_video_crop = True
+        assert client.get(catalog).json()['quick_video_trim'] is True
+
+        response = client.post(initial, data={**form, 'crop': json.dumps(frame)}, files=files, headers=AUTH)
+        assert response.status_code == 202
+        assert response.json()['trim'] == selection
+        assert response.json()['crop'] == frame
+        assert response.json()['version_name'] == name
+        response = client.post(finished, json=payload, headers=AUTH)
+        assert response.status_code == 202 and response.json() == {'source': 'video1', **payload}
+        for invalid in ({'start': -1}, {'start': True}, {'start': '1.5'}, {'end': 0.75}, {'end': 888}):
+            invalid_trim = {**selection, **invalid}
+            assert client.post(finished, json={'trim': invalid_trim}, headers=AUTH).status_code == 422
+            assert client.post(initial, data={**form, 'trim': json.dumps(invalid_trim)}, files=files,
+                               headers=AUTH).status_code == 422
+
+
+def test_quick_video_accepts_crop_and_trim_as_one_finished_edit(tmp_path):
+    app = create_app(tmp_path)
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        catalog = '/api/akustia/catalog'
+        assert client.get(catalog).json()['quick_video_edit'] is False
+        runtime = app.state.akustia.runtime
+        route = '/api/akustia/jobs/video1/edit-video'
+        payload = {'crop': {'x': .25, 'y': 0, 'width': .5, 'height': 1},
+                   'trim': {'start': .75, 'end': 3}, 'version_name': 'Portrait excerpt'}
+
+        async def edit(identifier, **options):
+            return {'source': identifier, **options}
+
+        runtime.submit_video_edit = edit
+        assert client.post(route, json=payload).status_code == 403
+        assert client.post(route, json=payload, headers=AUTH).status_code == 409
+        runtime.quick_video_edit = True
+        assert client.get(catalog).json()['quick_video_edit'] is True
+        assert client.post(route, json={}, headers=AUTH).status_code == 422
+        response = client.post(route, json=payload, headers=AUTH)
+        assert response.status_code == 202
+        assert response.json() == {'source': 'video1', **payload}
 
 
 def test_quick_video_lyrics_authorization_timing_and_marker(tmp_path, monkeypatch):
@@ -366,6 +884,68 @@ def test_youtube_loader_preserves_actual_excerpt_for_the_recipe(tmp_path, monkey
                                        'duration': 27, 'video_duration': 38})
         else:
             assert result == master
+
+
+def test_youtube_excerpt_resolves_accent_range_and_rejects_explicit_overrun(tmp_path, monkeypatch):
+    from mymio_heart import voice_import_runtime, voice_import_source
+
+    executable = tmp_path / 'python.exe'
+    executable.touch()
+    master = tmp_path / 'source.wav'
+    source = {'suggested_start': 12, 'duration': 20, 'title': 'Example'}
+    acquired = []
+    monkeypatch.setattr(voice_import_runtime, 'downloader_python', lambda _: executable)
+    monkeypatch.setattr(voice_import_source, 'inspect_youtube', lambda *_args, **_kw: source)
+
+    def acquire(_python, _source, _folder, start, end, **_kw):
+        acquired.append((start, end))
+        return {'master_path': str(master), 'duration': end - start}
+
+    monkeypatch.setattr(voice_import_source, 'acquire_master', acquire)
+    selection = akustia_extension.YouTubeSource(url='https://youtu.be/DQ5WqbM6ybY?t=12', max_seconds=30)
+
+    def load(info):
+        loader = akustia_extension._runtime_youtube_loader(SimpleNamespace(records_source_metadata=True), None, info)
+        return loader(tmp_path, lambda *_: None, Event())
+
+    _, details = load(selection)
+    assert (details['start'], details['end'], details['duration']) == (12, 20, 8)
+    with pytest.raises(ValueError, match='20-second'):
+        load(selection.model_copy(update={'end': 20.01}))
+    source['duration'] = 80
+    _, details = load(selection)
+    assert (details['start'], details['end'], details['duration']) == (12, 42, 30)
+    assert acquired == [(12, 20), (12, 42)]
+
+
+def test_accent_youtube_preflight_reports_the_exact_excerpt_without_downloading(tmp_path, monkeypatch):
+    from mymio_heart import voice_import_runtime, voice_import_source
+
+    executable = tmp_path / 'media-tool.exe'
+    executable.touch()
+    inspected = []
+
+    def inspect(_python, url, **_kwargs):
+        inspected.append(url)
+        return {'suggested_start': 0, 'duration': 22, 'title': 'Próba'}
+
+    monkeypatch.setattr(akustia_extension, 'ffmpeg_tool', lambda *_args, **_kwargs: str(executable))
+    monkeypatch.setattr(voice_import_runtime, 'downloader_python', lambda _: executable)
+    monkeypatch.setattr(voice_import_source, 'inspect_youtube', inspect)
+    monkeypatch.setattr(voice_import_source, 'acquire_master', lambda *_args, **_kwargs: pytest.fail('downloaded audio'))
+    app = create_app(tmp_path)
+    setup = {'url': 'https://youtu.be/DQ5WqbM6ybY?t=12'}
+    route = '/api/akustia/uploads/youtube/accent-excerpt'
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        assert client.post(route, json=setup).status_code == 403
+        assert inspected == []
+        result = client.post(route, json=setup, headers=AUTH)
+        assert result.status_code == 200, result.text
+        assert result.json() == {'start': 12, 'end': 22, 'title': 'Próba', 'video_duration': 22, 'duration': 10}
+        assert inspected == ['https://www.youtube.com/watch?v=DQ5WqbM6ybY']
+        assert client.post(route, json={**setup, 'end': 23}, headers=AUTH).status_code == 422
+        assert client.post(route, json={**setup, 'start': 10, 'end': 15}, headers=AUTH).json()['duration'] == 5
 
 
 def test_installed_akustia_uses_only_the_selected_private_recording(tmp_path, monkeypatch):
@@ -541,6 +1121,22 @@ def test_vocal_language_reaches_singing_but_not_other_workflows(tmp_path):
             assert result.json()['language'] is None
 
 
+def test_music_transforms_validate_owned_sources_and_keep_their_order(tmp_path):
+    endpoint = '/api/akustia/jobs/remix'
+    payload = {'kind': 'mashup', 'version_name': 'Friday blend', 'settings': {'prompt': 'Breakbeat', 'seed': 0},
+               'sources': [{'upload_id': 'first', 'weight': 0, 'offset': -0.35},
+                           {'job_id': 'second', 'name': 'mix.wav', 'weight': 75, 'bpm': 120}]}
+    app = create_app(tmp_path)
+    with TestClient(app, client=('127.0.0.1', 50020)) as client:
+        install_fixture(app, tmp_path)
+        assert client.get('/api/akustia/catalog', headers=AUTH).json()['remix_available'] is True
+        assert client.post(endpoint, json=payload).status_code == 403
+        assert client.post(endpoint, headers=AUTH, json=payload).json() == {'id': 'transform', **payload}
+        for source in ({'upload_id': 'first', 'job_id': 'also', 'name': 'mix.wav'},
+                       {'job_id': 'second', 'name': '../mix.wav'}, {'upload_id': 'first', 'weight': True}):
+            assert client.post(endpoint, headers=AUTH, json={**payload, 'sources': [source]}).status_code == 422
+
+
 def test_akustia_remix_validates_and_forwards_mix_settings(tmp_path):
     app = create_app(tmp_path)
     with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
@@ -558,6 +1154,48 @@ def test_akustia_remix_validates_and_forwards_mix_settings(tmp_path):
         assert response.json() == {'kind': 'remix', 'parent_job_id': 'job1', 'mix_settings': settings,
                                    'stem': 'dry-vocals.wav', 'version_name': 'Second mix'}
 
+        async def submit_mastering(identifier, preset, *, stem=None):
+            return {'source': identifier, 'preset': preset, **({'stem': stem} if stem else {})}
+
+        app.state.akustia.runtime.submit_mastering = submit_mastering
+        polish = '/api/akustia/jobs/job1/polish'
+        assert client.post(polish, json={'preset': 'warmth'}).status_code == 403
+        assert client.post(polish, headers=AUTH, json={'preset': 'off'}).status_code == 422
+        response = client.post(polish, headers=AUTH, json={'preset': 'warmth'})
+        assert response.status_code == 202
+        assert response.json() == {'source': 'job1', 'preset': 'warmth'}
+        backing = client.post(polish, headers=AUTH, json={'preset': 'clarity', 'stem': 'backing.wav'})
+        assert backing.json() == {'source': 'job1', 'preset': 'clarity', 'stem': 'backing.wav'}
+
+
+def test_pitch_render_accepts_one_owned_vocal_reference(tmp_path):
+    app = create_app(tmp_path)
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        assert client.get('/api/akustia/catalog').status_code == 200
+        runtime = app.state.akustia.runtime
+        calls = []
+
+        async def submit_pitch(job_id, name, options, reference, reference_upload, **kwargs):
+            calls.append((job_id, name, options, reference, reference_upload, kwargs))
+            return {'id': 'pitch-result'}
+
+        runtime.submit_pitch = submit_pitch
+        route = '/api/akustia/pitch-shifts'
+        link = {'job_id': 'saved-vocal', 'name': 'dry-vocals.wav'}
+        payload = {'job_id': 'source', 'stem': 'vocals.wav', 'pitch': {'mode': 'match'},
+                   'reference_result': link, 'rights_confirmed': True}
+        assert client.post(route, json=payload).status_code == 403
+        assert client.post(route, json=payload, headers=AUTH).status_code == 422
+        runtime.linked_audio_results = True
+        assert client.post(route, json={**payload, 'reference_upload_id': 'extra'}, headers=AUTH).status_code == 422
+        assert client.post(route, json={**payload, 'rights_confirmed': False}, headers=AUTH).status_code == 422
+        assert client.post(route, json={**payload, 'reference_result': {**link, 'name': '../dry-vocals.wav'}},
+                           headers=AUTH).status_code == 422
+        assert client.post(route, json=payload, headers=AUTH).status_code == 202
+        assert calls == [('source', 'vocals.wav', {'mode': 'match', 'semitones': 0}, None, None,
+                          {'reference_result': link})]
+
 
 def test_pre_swap_pitch_retake_validates_pitch_and_only_forwards_explicit_mix_controls(tmp_path):
     app = create_app(tmp_path)
@@ -574,6 +1212,36 @@ def test_pre_swap_pitch_retake_validates_pitch_and_only_forwards_explicit_mix_co
                                  'mix_settings': {'vocal_gain_db': -3.0}, 'version_name': 'Lower voice'}
         unsupported = {'kind': 'music', 'pre_swap_pitch': 2.5}
         assert client.post('/api/akustia/jobs', json=unsupported, headers=AUTH).status_code == 422
+
+
+def test_linked_results_and_xl_setup_reach_the_runtime(tmp_path):
+    app = create_app(tmp_path)
+    with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 53400)) as client:
+        install_fixture(app, tmp_path)
+        assert client.get('/api/akustia/catalog').status_code == 200
+        runtime = app.state.akustia.runtime
+        runtime.linked_audio_results = True
+        mix = {'job_id': 'mix-private', 'name': 'mix.wav'}
+        vocal = {'job_id': 'vocal-private', 'name': 'vocal-stage-denoise.wav'}
+
+        async def submit(spec, reference, **options):
+            return {'source': spec.get('source_result'), 'replacement': spec.get('replacement_result'), 'voice': reference}
+
+        runtime.submit = submit
+        runtime.video_sources = lambda q, before, *, purpose: {'query': q, 'before': before, 'purpose': purpose}
+        source = client.get('/api/akustia/video-sources?purpose=vocal&q=second')
+        assert source.json() == {'query': 'second', 'before': None, 'purpose': 'vocal'}
+        route = '/api/akustia/jobs'
+        body = {'kind': 'replace', 'source_result': mix, 'replacement_result': vocal, 'rights_confirmed': True}
+        assert client.post(route, json=body).status_code == 403
+        assert client.post(route, headers=AUTH, json=body).json() == {'source': mix, 'replacement': vocal, 'voice': None}
+        assert client.post(route, headers=AUTH, json={**body, 'source_id': 'other-source'}).status_code == 422
+        assert client.post(route, headers=AUTH, json={**body,
+            'replacement_result': {'job_id': 'mix-private', 'name': '../mix.wav'}}).status_code == 422
+        for engine in ('ace-step-xl-base', 'ace-step-xl-sft'):
+            setup = client.post(f'/api/akustia/engines/{engine}/setup', headers=AUTH, json={'device': 'cpu'})
+            assert setup.status_code == 202
+            assert setup.json()['engine'] == engine
 
 
 def test_new_ffmpeg_is_applied_to_the_open_workspace(monkeypatch, tmp_path):

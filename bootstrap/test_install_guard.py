@@ -42,7 +42,7 @@ class InstallGuardTests(unittest.TestCase):
             port_reservation.bind(('127.0.0.1', 0))
             port = port_reservation.getsockname()[1]
             port_reservation.close()
-            with self.assertRaisesRegex(RuntimeError, 'does not own'):
+            with self.assertRaisesRegex(RuntimeError, 'only stop processes it owns'):
                 acquire_install_guard(control_port=port, api_port=unrelated_heart.getsockname()[1])
             with socket.socket() as retry:
                 retry.bind(('127.0.0.1', port))

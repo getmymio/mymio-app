@@ -5,6 +5,18 @@ from .moderation import filtered_text
 from .schemas import ModerationSettings
 
 
+def matching_voice_rule(settings, options, *, amount, text, tier=None):
+    if not options['routing']:
+        return None
+    return next((rule for rule in sorted(settings.rules, key=lambda value: value.min_amount, reverse=True)
+                 if amount >= rule.min_amount and (not rule.command or text is not None and text.startswith(rule.command))
+                 and (not rule.tier or tier == rule.tier)), None)
+
+
+def routed_profile_id(settings, options, requested_profile_id, rule):
+    return requested_profile_id or options['profile_id'] or (rule.profile_id if rule else None) or settings.default_profile_id
+
+
 def reply_speech_language(item):
     if item.get('kind') != 'reply':
         return None
@@ -28,12 +40,15 @@ def refresh_saved_reactions(store, item, spoken):
     captured = item.get('_analysis_settings') or settings(store)
     previous = item.get('_donation_analysis') or {}
     emotes = {emote['name']: emote for emote in item.get('_analysis_emotes') or item.get('emotes') or ()}
+    profile = store.find('profiles', item['profile_id']) if item.get('profile_id') else None
+    checkpoint_id = (profile or {}).get('checkpoint_id')
     if any(isinstance(edit, dict) and edit.get('kind') in ('emoji', 'emoticon', 'seven_tv')
            for edit in previous.get('changes') or ()):
         rules = AnalysisSettings.model_validate(captured).model_dump()
         _, body = action_marker_and_body(item, item['text'])
-        return prepare_reading(body, rules, previous.get('language') or item.get('_analysis_language') or 'en', emotes)[0]
-    return prepare_reactions(spoken, captured, emotes=emotes)
+        return prepare_reading(body, rules, previous.get('language') or item.get('_analysis_language') or 'en', emotes,
+                               checkpoint_id=checkpoint_id)[0]
+    return prepare_reactions(spoken, captured, emotes=emotes, checkpoint_id=checkpoint_id)
 
 
 def _blocked_trigger(trigger):
@@ -57,11 +72,14 @@ def prepare_impersonation(store, item, reply):
         reply.get('language') or item.get('_analysis_language') or 'en', reply.get('custom_reply_language'))
     spoken = filtered_text(reply['text'], rules, native_speech=True)
     emotes = {entry['name']: entry for entry in item.get('_analysis_emotes') or item.get('emotes') or ()}
+    profile = workspace.find('profiles', item['profile_id']) if item.get('profile_id') else None
+    checkpoint_id = (profile or {}).get('checkpoint_id')
     if value['enabled']:
         reading_language = review_language if review_language in LANGUAGES else item.get('_analysis_language')
-        spoken = prepare_reading(spoken, value, reading_language if reading_language in LANGUAGES else 'en', emotes)[0]
+        spoken = prepare_reading(spoken, value, reading_language if reading_language in LANGUAGES else 'en', emotes,
+                                 checkpoint_id=checkpoint_id)[0]
     else:
-        spoken = prepare_reactions(spoken, value, emotes=emotes)
+        spoken = prepare_reactions(spoken, value, emotes=emotes, checkpoint_id=checkpoint_id)
     spoken = filtered_text(spoken, rules, native_speech=True).strip()
     if len(spoken) > 5000:
         raise ValueError('The persona reading is too long for a Live alert.')
@@ -137,9 +155,11 @@ def begin_analysis(store, item, received_text, *, preserve_hold=False):
     except Exception:
         # An optional cached image must not prevent donation admission.
         emotes = []
+    profile = store.find("profiles", item["profile_id"]) if item.get("profile_id") else None
     if not value.enabled:
         source = item.get('spoken_text', body)
-        spoken = prepare_reactions(source, value.model_dump(), emotes={emote['name']: emote for emote in emotes})
+        spoken = prepare_reactions(source, value.model_dump(), emotes={emote['name']: emote for emote in emotes},
+                                   checkpoint_id=(profile or {}).get('checkpoint_id'))
         prepared = {**item, '_native_reactions_prepared': True}
         if emotes:
             prepared['emotes'] = emotes[:64]
@@ -158,7 +178,6 @@ def begin_analysis(store, item, received_text, *, preserve_hold=False):
         value = value.model_copy(update={"repair_spaces": False, "repair_diacritics": False})
     from .alignment import voice_language_context
     from .language_codes import primary_language
-    profile = store.find("profiles", item["profile_id"]) if item.get("profile_id") else None
     checkpoint = store.find("checkpoints", profile["checkpoint_id"]) if profile else None
     reply_language = reply_speech_language(item)
     language = (reply_language if reply_language in LANGUAGES else policy['language'] if policy else
@@ -199,7 +218,7 @@ async def prepare_alert(store, item):
             fallback_spoken = body
         emotes = {value["name"]: value for value in item.get("_analysis_emotes", [])}
         result = await analyse_text(store, body, item.get("_analysis_language"),
-                                    item.get("_analysis_settings"), emotes)
+                                    item.get("_analysis_settings"), emotes, item.get('profile_id'))
         if (not isinstance(result, dict) or not isinstance(result.get("repaired_text"), str)
                 or not isinstance(result.get("spoken_text"), str)
                 or not 0 < len(result["repaired_text"]) <= 2000-len(marker) or len(result["spoken_text"]) > 5000):

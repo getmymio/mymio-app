@@ -7,6 +7,8 @@ import {toolsDialogGuideId,toolsVisit,toolsNavigationSelectors} from './tools-na
 const navigation:Record<View,string>={
   voices:'#voice-library-sections',
   sandbox:'.sandbox-task-tabs',
+  'cue-cards':'#cue-cards-workspace',
+  'chat-lens':'#chat-lens-workspace',
   launchpad:'[data-launchpad-section], [data-launchpad-queue-view]',
   streamer:'#streamer-sections, .connection-provider-navigation',
   connections:'#streamer-sections, .connection-provider-navigation',
@@ -56,6 +58,7 @@ function workspaceIdentity({view,url,root,advanced}:TourContext):string|null{
     }
     case 'sandbox': {
       if(url.searchParams.get('trial')==='review')return root.querySelector('#review-audition-heading')?'sandbox:comparison':null;
+      if(root.querySelector('#greenroom-rehearsal-panel'))return 'greenroom-rehearsal';
       if(!root.querySelector('#sandbox-task-panel'))return null; // Wait for the saved draft or new test form.
       if(root.querySelector('#sandbox-section-personas[aria-selected="true"]'))return 'sandbox:persona';
       const kind=root.querySelector<HTMLSelectElement>('#sandbox-test-kind')?.value;
@@ -117,6 +120,8 @@ function workspaceIdentity({view,url,root,advanced}:TourContext):string|null{
       return stage?'training:'+stage:null;
     }
     case 'observability': return root.querySelector('.observability-page')?'observability':null;
+    case 'cue-cards': return root.querySelector('#cue-cards-workspace h1')?'menu-cue-cards':null;
+    case 'chat-lens': return root.querySelector('#chat-lens-workspace h1')?'menu-chat-lens':null;
     case 'addons': return root.querySelector('.addons-workspace')?'menu-addons':null;
   }
 }
@@ -139,6 +144,8 @@ export function watchTourScreen(root:HTMLElement,context:()=>TourContext,onChang
     if(key===null||ctx.dialogId){
       observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:navigationAttributes});
     }else{
+      // Rehearsal and speech tests mount separate panels under this workspace.
+      if(ctx.view==='sandbox')observer.observe(root,{childList:true});
       const selectors=[navigation[ctx.view],creationNavigationSelectors,streamerNavigationSelectors,toolsNavigationSelectors,'#sandbox-overlay-panel'];
       for(const nav of root.querySelectorAll(selectors.join(','))){
         observer.observe(nav,{subtree:true,attributes:true,attributeFilter:navigationAttributes});

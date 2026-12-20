@@ -12,7 +12,7 @@ export function StreamerQueueSummary({queue,error,online,onOpen,firstAlert}:{que
   const Icon=!online?Radio:!queue&&!error?LoaderCircle:queue?.settings.paused?Pause:queue?.active?Clock3:ListChecks;
   if(firstAlert&&online&&queue&&!error&&!queue.settings.paused&&!queue.scene?.paused&&!queue.active&&!queue.message&&!queue.voice_failure_count&&Object.values(queue.counts).every(count=>count===0)){
     return <section className="sd-delivery-summary" aria-label="Live delivery status">
-      <div className="sd-delivery-heading"><span className="sd-delivery-icon"><FlaskConical size={20} aria-hidden="true"/></span><div><h3>Try your first alert in private</h3><p>Type a sample donation in Speech Sandbox to preview it on this computer. You can add a saved voice there, then set up your overlay in OBS.</p></div></div>
+      <div className="sd-delivery-heading"><span className="sd-delivery-icon"><FlaskConical size={20} aria-hidden="true"/></span><div><h3>Try your first alert in private</h3><p>Type a sample donation in Greenroom to preview it on this computer. You can add a saved voice there, then set up your overlay in OBS.</p></div></div>
       <Link className="button primary" href="/sandbox/?tab=donation">Try a private donation<ArrowRight size={15}/></Link>
     </section>;
   }

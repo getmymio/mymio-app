@@ -31,7 +31,7 @@ export function AddOnsProvider({children}: {children: ReactNode}) {
       const catalog = await api<{extensions: Extension[]}>('/api/extensions', {signal: controller.signal});
       if (controller.signal.aborted) return;
       if (!Array.isArray(catalog.extensions)) throw new Error('Mymio returned an incomplete add-ons list.');
-      setExtensions(catalog.extensions);
+      setExtensions(catalog.extensions.filter(extension=>!['launchpad','trivioza'].includes(extension.id)));
       setLoadError('');
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -47,7 +47,7 @@ export function AddOnsProvider({children}: {children: ReactNode}) {
 
   const markInstalling = useCallback((id: string) => {
     setExtensions(current => current?.map(extension => extension.id === id
-      ? {...extension, open_available: canOpenAddOn(extension), status: 'installing', message: null}
+      ? {...extension, open_available: canOpenAddOn(extension), status: 'installing', message: null, installation: null}
       : extension) ?? null);
   }, []);
 

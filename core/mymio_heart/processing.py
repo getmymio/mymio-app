@@ -27,6 +27,8 @@ class ProcessingStatus(ProcessingPreference):
     rocm_available: bool
     xpu_available: bool
     mps_available: bool
+    fish_drama3_available: bool = False
+    fish_drama3_backend: Literal['cpu', 'vulkan'] | None = None
     busy: bool
     message: str | None = None
     training_reason: str | None = None
@@ -41,9 +43,12 @@ def busy(application) -> bool:
 
 
 async def current_status(application, *, refresh_hardware: bool = False) -> ProcessingStatus:
+    from .fish_assets import status as fish_status
+
     requested = application.state.store.processing_device
     options = {"refresh": True} if refresh_hardware else {}
     capabilities = await asyncio.to_thread(runtime_capabilities, requested, **options)
+    fish = await asyncio.to_thread(fish_status, application.state.store)
     ready = capabilities["engine_available"]
     device = capabilities["device"]
     fallback = application.state.engine.pytorch_fallback(device) if ready else None
@@ -55,6 +60,7 @@ async def current_status(application, *, refresh_hardware: bool = False) -> Proc
         training_available=capabilities["training_available"],
         cuda_available=capabilities["cuda_available"], rocm_available=capabilities.get("rocm_available", False),
         xpu_available=capabilities.get("xpu_available", False), mps_available=capabilities["mps_available"],
+        fish_drama3_available=fish['available'], fish_drama3_backend=fish['backend'],
         busy=busy(application), message=fallback or capabilities.get("message"), training_reason=capabilities.get("training_message"))
 
 

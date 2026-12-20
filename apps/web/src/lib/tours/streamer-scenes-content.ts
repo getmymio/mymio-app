@@ -126,7 +126,7 @@ const readingChoices=scene('reading','Compare punctuation and reactions','compar
   beat(3,'Use one short question to compare the reading choices.',panel('original','Original donation','text',[['Message','Another game? 😂']]),panel('options','Reading choices','form',[['Punctuation','Use punctuation for pauses'],['Express reactions as sounds','Off']])),
   beat(4,'Try Read punctuation names when you want the mark itself to be spoken.',panel('options','Reading choices','form',[['Punctuation','Read punctuation names','active'],['Express reactions as sounds','Off']]),panel('output','Example reading','text',[['Voice','Another game question mark']])),
   beat(4,'Try natural pauses and turn on reaction sounds. The emoji stays on screen while the voice laughs.',panel('options','Reading choices','form',[['Punctuation','Use punctuation for pauses'],['Express reactions as sounds','On','active']]),panel('output','Example reading','text',[['Voice','Another game? [laughter]','good']])),
-  beat(4,'Run a private preview with your own phrase. Listen for punctuation by testing the resulting speech in Speech sandbox.',panel('output','Private preview','card',[['Look for','Prepared wording and spoken text'],['Try next','Test donation in Speech sandbox']])));
+  beat(4,'Run a private preview with your own phrase. Listen for punctuation by testing the resulting speech in Greenroom.',panel('output','Private preview','card',[['Look for','Prepared wording and spoken text'],['Try next','Test donation in Greenroom']])));
 const customPronunciation=advancedScene('pronunciation','Give a name a spoken spelling','compare',
   beat(3,'Expand Custom pronunciation rules when a name regularly sounds wrong.',panel('written','Original donation','text',[['Jamie','Great run, Nyx!']])),
   beat(4,'Enter the written name followed by the spelling that should be spoken.',panel('rule','Custom pronunciation rules','form',[['Viewers write','Nyx'],['Voice reads','Nicks','active']])),
@@ -204,7 +204,7 @@ const presetStories:Record<string,StreamerStory>={
   'streamer-preset-create':story('Create a reusable processing preset',scene('create','Save the current settings to your library','route',
     beat(3,'Choose Save current settings as preset, or Customize a copy for a built-in preset.',panel('source','Preset library','list',[['Current settings','Ready to copy','active']])),
     beat(4,'Give the new preset a distinctive name, then review the options it will store.',panel('edit','Save processing preset','form',[['Preset name',presetName,'active'],['Description','A short intro and clear captions']])),
-    beat(4,'Choose Save preset. You can now select it in Streamer or Speech sandbox.',libraryNew,liveOld))),
+    beat(4,'Choose Save preset. You can now select it in Streamer or Greenroom.',libraryNew,liveOld))),
   'streamer-preset-edit':story('Edit the settings saved in a preset',scene('edit','Update a saved definition','compare',
     beat(3,'Select your saved preset and open Edit all preset options.',panel('library','Preset library','list',[['Selected',presetName,'active']]),panel('definition','Saved definition','card',[['Restore missing spaces','Off']])),
     beat(4,'Change a processing option and review the value before saving.',panel('definition','Edit processing preset','form',[['Preset',presetName],['Restore missing spaces','On','active']])),

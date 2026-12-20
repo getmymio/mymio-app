@@ -8,7 +8,7 @@ import {validStudioId,type VideoSource} from './studio-video';
 export const voiceCommandPath='/api/studio/obs/voice-command';
 export type VoiceCommandAvailability={ready:boolean;armed:boolean;model_id:string|null;phrase:string;install_model_ids:string[]};
 type Stage='off'|'checking'|'microphone'|'loading'|'listening'|'saving';
-export type VoiceCommandMode='replay'|'record';
+export type VoiceCommandMode='replay'|'record'|'highlight'|'captions'|'prompter';
 type State={stage:Stage;mode:VoiceCommandMode;microphone:string;message:string;problem:string;recent:VideoSource[]};
 const initial:State={stage:'off',mode:'record',microphone:'',message:'',problem:'',recent:[]};
 let state=initial;
@@ -96,7 +96,7 @@ export async function armVoiceCommand(deviceId:string,mode:VoiceCommandMode){
       throw new Error('Open Mymio Live on this computer in a browser with microphone access.');
     const url=new URL(websocket('/ws/studio/obs/voice-command'));
     url.searchParams.set('mode',mode);
-    if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw new Error('Voice commands require Mymio Heart on this computer. Open the local desktop workspace.');
+    if(!['127.0.0.1','localhost','[::1]','mymio.localhost','mymio.local'].includes(url.hostname))throw new Error('Voice commands require Mymio Heart on this computer. Open the local desktop workspace.');
     const availability=await api<VoiceCommandAvailability>(voiceCommandPath,{signal:session.request.signal,cache:'no-store'});
     if(current!==session)return;
     if(!availability.ready)throw new Error('Set up local speech recognition here, then arm the voice command.');
@@ -142,7 +142,11 @@ export async function armVoiceCommand(deviceId:string,mode:VoiceCommandMode){
       }else if(result?.type==='ready'&&!session.ready){
         clearTimeout(session.timeout);session.ready=true;
         session.source!.connect(node).connect(context.destination);
-        publish({stage:'listening',message:'Listening for “record video”.',problem:''});
+        const message=mode==='captions'?'Listening for live captions and enabled shortcuts.':mode==='prompter'?'Following the private script.':
+          mode==='highlight'?'Listening for “mark highlight”.':'Listening for “record video”.';
+        publish({stage:'listening',message,problem:''});
+      }else if(session.ready&&mode==='captions'&&result?.type==='shortcut'&&typeof result.message==='string'){
+        publish({stage:'listening',message:result.message,problem:''});
       }else if(session.ready&&mode==='record'&&result?.type==='recording'){
         const started=result.started===true;
         const cue=readRecordingCue();
@@ -153,6 +157,9 @@ export async function armVoiceCommand(deviceId:string,mode:VoiceCommandMode){
         }
         release(session,'',started?'OBS is recording. Stop recording in OBS when you finish.':'OBS was already recording. Stop recording in OBS when you finish.');
         if(playback)void playRecordingCue(playback,cue);
+      }else if(session.ready&&mode==='highlight'&&result?.type==='marked'){
+        publish({stage:'listening',message:'Highlight marked. Still listening for the next one.',problem:''});
+        window.dispatchEvent(new Event('mymio:studio:highlight-marked'));
       }else if(session.ready&&result?.type==='saving'){
         publish({stage:'saving',message:'Command heard. Saving the OBS replay…',problem:''});
       }else if(session.ready&&result?.type==='saved'){

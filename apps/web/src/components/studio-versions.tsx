@@ -2,6 +2,8 @@
 
 import {useEffect,useRef,useState} from 'react';
 import {Layers,LoaderCircle} from 'lucide-react';
+import {archivePoint} from '@/lib/studio-video-recovery';
+import {useWorkField} from '@/lib/studio-progress';
 import {api} from '@/lib/api';
 import {restoreVideoDraft,videoTime,type VideoDraft} from '@/lib/studio-video';
 import {ChatDialog} from './chat-dialog';
@@ -15,9 +17,18 @@ function failureText(error:unknown){
   return error instanceof Error?error.message:'Studio could not finish. Try again.';
 }
 
-export function StudioVersions({draft,locked,onOpen}:{draft:VideoDraft;locked:boolean;onOpen:(draft:VideoDraft)=>void}){
+export function StudioVersions({draft,locked,onOpen,saveLabel}:{saveLabel?:string;draft:VideoDraft;locked:boolean;onOpen:(draft:VideoDraft)=>void}){
   const [open,setOpen]=useState(false),[refresh,setRefresh]=useState(0);
-  const [items,setItems]=useState<Version[]>([]),[name,setName]=useState('');
+  const [items,setItems]=useState<Version[]>([]),[name,setName]=useWorkField(draft.sourceId+':version-name','');
+  const [earlier,setEarlier]=useState<Awaited<ReturnType<typeof archivePoint>>>();
+  const [restore,askRestore]=useState(false);
+  useEffect(()=>{
+    let here=true;setEarlier(undefined);askRestore(false);
+    if(open)void archivePoint(draft.sourceId).then(copy=>{
+      if(here&&copy?.draft.sourceId===draft.sourceId&&!copy.draft.pending)setEarlier(copy);
+    }).catch(()=>{});
+    return()=>{here=false};
+  },[open,draft.sourceId]);
   const [pending,setPending]=useState<Operation|null>(null),[listing,setListing]=useState(false),[problem,setProblem]=useState(''),[note,setNote]=useState('');
   const [listError,setListError]=useState('');
   const busy=pending!==null;
@@ -78,12 +89,18 @@ export function StudioVersions({draft,locked,onOpen}:{draft:VideoDraft;locked:bo
     });
   }
   return <>
-    <button type="button" className="button" disabled={locked} aria-haspopup="dialog" onClick={()=>{setOpen(true);setNote('');setProblem('');setConfirm(null);}}><Layers size={14}/>Saved versions</button>
+    <button type="button" className="button" disabled={locked} aria-haspopup="dialog" onClick={()=>{setOpen(true);setNote('');setProblem('');setConfirm(null);}}><Layers size={14}/>Saved versions{saveLabel&&<small aria-hidden="true" title="Working edit on this device"> · {saveLabel}</small>}</button>
     <ChatDialog id="studio-edit-versions" title="Saved versions" eyebrow="STUDIO" size="compact" description="Save this cut under a name. You can reopen it here while working on another edit of the same recording." open={open} onClose={()=>{if(!busy)setOpen(false);}}>
       <form className="sve-version-save" onSubmit={e=>{e.preventDefault();save();}}>
         <label>Version name<input ref={nameField} maxLength={80} placeholder="e.g. Tournament recap" value={name} readOnly={busy} onChange={e=>{setName(e.target.value);setProblem('');setNote('');}}/></label>
         <button type="submit" className="button primary" disabled={busy||locked||listing||!!listError||!name.trim()}>{pending==='save'?<><LoaderCircle size={14} className="spin"/>Saving…</>:'Save current edit'}</button>
       </form>
+      {earlier&&<div className="sve-version-feedback"><strong>Previous autosave</strong> · {new Date(earlier.time).toLocaleString()} · {earlier.draft.cuts.length} cuts
+        {!restore?<button type="button" className="text-button" disabled={busy||locked} onClick={()=>askRestore(true)}>Recover previous edit</button>:<>
+          <p>This opens the earlier edit. Your current edit becomes the previous autosave.</p>
+          <button type="button" className="button" disabled={busy||locked} onClick={()=>askRestore(false)}>Keep editing</button>{' '}
+          <button type="button" className="button primary" disabled={busy||locked} onClick={()=>{onOpen(restoreVideoDraft(draft.sourceId,earlier.draft));setOpen(false);}}>Restore autosave</button>
+        </>}</div>}
       {problem&&!confirm&&<p className="sve-version-feedback" role="alert">{problem}</p>}
       {note&&<p className="sve-version-feedback" role="status">{note}</p>}
       {listing?<p role="status">Loading versions…</p>:listError?<p role="alert">{listError} <button type="button" className="text-button" onClick={()=>setRefresh(v=>v+1)}>Refresh list</button></p>:items.length>0?

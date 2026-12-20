@@ -10,7 +10,7 @@ import unicodedata
 import regex
 
 from .alignment import profile_language, voice_language_context
-from .native_controls import protected_spans
+from .native_controls import render_control_spans
 from .pronunciation import OPAQUE
 
 
@@ -129,7 +129,7 @@ def plan_passage(text, reference_id, context, *, fixed_duration=False):
     if not rules:
         return replace(base, skipped=('language',))
 
-    blocked = sorted([*protected_spans(text), *(match.span() for match in OPAQUE.finditer(text)),
+    blocked = sorted([*render_control_spans(text), *(match.span() for match in OPAQUE.finditer(text)),
                       *(match.span() for match in regex.finditer(r'#[^\s]+', text))])
     words = [match for match in WORD.finditer(text)
              if not any(left < match.end() and match.start() < right for left, right in blocked)]

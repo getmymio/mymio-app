@@ -8,12 +8,14 @@ import Link from '@/components/app-link';
 import {API,api,mediaUrl,saveFile} from '@/lib/api';
 import type {Appearance,Job} from '@/lib/api';
 import {pollWhileVisible} from '@/lib/visible-polling';
-import type {SpeechRenderGrouping} from '@/lib/speech-expression';
+import {FISH_ACTING_CUES,fishMoodSummary,withoutFishMood,type DeliveryPlan,type SpeechRenderGrouping} from '@/lib/speech-expression';
 import {chatModelSupports,chatPersonaPriority,chatRequestedModel,isGeneralChatModel,personaDonationLabels,type ChatModel,type Persona} from '@/lib/live-chat';
 import {OPTIONAL_READING_HELP,REACTION_READING_CHOICES,REACTION_SOUND_HELP,SEVEN_TV_READING_CHOICES,analysisLanguages,analysisProblem,reactionReadingMode} from '@/lib/donation-analysis';
 import {actionFormIssue,actionPromptForLanguage,chatActionLanguage,parseActionTags,type ChatAction} from '@/lib/chat-actions';
 import {copySandbox,expressiveSandbox,initialSandbox,normalizedSandbox,renderSandboxAudio,SandboxRenderUnconfirmed,sandboxEffectiveLanguage,sandboxLanguageChoice,sandboxExamples,sandboxProblem,sandboxSpeechLanguage,sandboxVoiceExample,validSandboxDraft,type SandboxAudio,type SandboxConfig,type SandboxDraft,type SandboxInput,type SandboxKind,type SandboxReceipt,type SandboxRenderAttempt,type SandboxRenderProgress,type SandboxStage,type SandboxPersonaPreset} from '@/lib/speech-sandbox';
 import {durationLabel,speechWorkPosition} from '@/lib/observability';
+import {application} from '@/lib/application';
+import {FISH_DRAMA3_CHECKPOINT,isReadyVoiceCheckpoint,speechRuntimeAvailable} from '@/lib/voice-checkpoint';
 import {defaultAppearance} from '@/lib/streamer-defaults';
 import {OverlayAvatarPicker,builtInAvatarPatch} from './overlay-avatar-picker';
 import {restoreGeneration,VoiceGenerationControls} from './voice-generation-controls';
@@ -29,6 +31,7 @@ import {VoicePreviewPlayer,localPreviewAudio} from './voice-preview-player';
 import {VoiceListeningComparison} from './voice-listening-comparison';
 import {VoiceGenerationSettingsModal} from './voice-generation-settings-modal';
 import {NativeSpeechTags} from './native-speech-tags';
+import {FishMoodControls} from './fish-mood-controls';
 import {PronunciationDictionaries} from './pronunciation-dictionaries';
 import {ProcessingPresetPanel} from './processing-presets';
 import {captureProcessing,loadProcessing,type ProcessingSettings} from '@/lib/processing-presets';
@@ -58,6 +61,31 @@ const validTab=(value:string|null):value is SandboxTab=>taskTabs.some(tab=>tab.i
 const sandboxTab=(value:string|null):SandboxTab|null=>validTab(value)?value:value==='persona'||value==='personas'?'question':value==='speech'||value==='voices'?'tts':value==='donations'?'donation':value==='audio-review'?'review':null;
 const ChantArrangementDialog=dynamic(()=>import('./chant-arrangement-dialog'));
 const ReviewVoiceAudition=dynamic(()=>import('./review-voice-audition'));
+const GuestRoom=dynamic(()=>import('./guest-room').then(module=>module.GuestRoom),{loading:()=> <p role="status">Opening Guest Room…</p>});
+const greenroom=application!=='studio';
+type SandboxSection='voices'|'personas';
+
+function changeSandboxSection(section:SandboxSection){
+  const url=new URL(window.location.href);
+  url.searchParams.set('tab',section==='personas'?'question':section);
+  for(const key of ['voice','processing_preset'])url.searchParams.delete(key);
+  window.history.pushState(null,'',url.pathname+url.search+url.hash);
+}
+
+function SandboxTabs({current,choose,disabled=false}:{current:SandboxSection;choose:(section:SandboxSection)=>void;disabled?:boolean}){
+  const sections:SandboxSection[]=['voices','personas'];
+  const labels={voices:'Voices',personas:'Personas'};
+  return <nav className="sandbox-task-tabs" role="tablist" aria-label="Sandbox sections">{sections.map((section,index)=>
+    <button key={section} type="button" role="tab" id={`sandbox-section-${section}`} aria-selected={current===section}
+      aria-controls="sandbox-task-panel" tabIndex={current===section?0:-1} disabled={disabled}
+      onClick={()=>choose(section)} onKeyDown={event=>{
+        if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+        event.preventDefault();
+        const next=sections[event.key==='Home'?0:event.key==='End'?sections.length-1:(index+(event.key==='ArrowLeft'?-1:1)+sections.length)%sections.length];
+        choose(next);
+        requestAnimationFrame(()=>document.getElementById(`sandbox-section-${next}`)?.focus());
+      }}>{labels[section]}</button>)}</nav>;
+}
 
 function SandboxReplyControls({settings,onChange,onlineFacts,scope,disabled=false}:{
   settings:SandboxInput['chat']['settings'];onChange:(patch:Partial<SandboxInput['chat']['settings']>)=>void;
@@ -152,18 +180,38 @@ function StageReceipt({stage,models}:{stage:SandboxStage;models:SandboxConfig['m
   </details></li>;
 }
 
+function SandboxDeliveryDetails({plan}:{plan:DeliveryPlan}){
+  const fish=plan.checkpoint_id===FISH_DRAMA3_CHECKPOINT;
+  return <details data-advanced className="sandbox-delivery"><summary>{fish?'Phrase delivery':'Phrase delivery and matching recordings'}</summary>
+    {plan.reason&&<p>{plan.reason}</p>}
+    {fish&&plan.mood&&<p>Mood · {fishMoodSummary(plan)}</p>}
+    <ol>{(plan.render_segments??plan.segments).map(segment=><li key={segment.index}>
+      <strong>{segment.emotion} · {segment.speech_type}{segment.pace?` · ${segment.pace}`:''}</strong>
+      <p>{segment.text}</p>
+      {fish&&segment.acting_cue&&<small>Delivery · {FISH_ACTING_CUES[segment.acting_cue]}</small>}
+      {segment.reference_match&&<small>Recording · {segment.reference_match}{segment.reference_fallback?' · available take used':''}</small>}
+    </li>)}</ol>
+  </details>;
+}
+
 export function SpeechSandbox(){
   return <Suspense fallback={<p role="status">Opening the speech sandbox…</p>}><SandboxRoute/></Suspense>;
 }
 
 function SandboxRoute(){
   const params=useSearchParams();
-  return params.get('trial')==='review'?<ReviewVoiceAudition/>:<SandboxWorkspace linkedPreset={params.get('processing_preset')??''}/>;
+  if(params.get('trial')==='review')return <ReviewVoiceAudition/>;
+  const linkedPreset=params.get('processing_preset')??'';
+  if(greenroom&&params.get('tab')==='guests')return <div className="speech-sandbox-workspace sandbox-declutter">
+    <div className="sandbox-heading"><div><h1>Video guests</h1><p>Connect cameras and prepare separate recordings for Studio.</p></div></div>
+    <GuestRoom/>
+  </div>;
+  return <SandboxWorkspace linkedPreset={linkedPreset}/>;
 }
 
 function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
   const {advanced,setMode}=useInterfaceMode();
-  const {health,refreshing}=useHeart(),online=Boolean(health);
+  const {health,refreshing,checkpoints}=useHeart(),online=Boolean(health);
   const [config,setConfig]=useState<SandboxConfig|null>(null),[draft,setDraft]=useState<SandboxInput|null>(null);
   const [appearance,setAppearance]=useState<Appearance>(copySandbox(defaultAppearance)),[mappedAppearance,setMappedAppearance]=useState(true),[displaySeconds,setDisplaySeconds]=useState(8);
   const [queueOptions,setQueueOptions]=useState<ProcessingSettings['queue']>({cooldown_seconds:null,max_pending:null}),queueInitialized=useRef(false);
@@ -189,7 +237,7 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
   const replyModelPicker=useRef<HTMLSelectElement>(null);
   const [presetOpen,setPresetOpen]=useState(false),[presetVisited,setPresetVisited]=useState(false),[examplesOpen,setExamplesOpen]=useState(false),[overlayOptionsOpen,setOverlayOptionsOpen]=useState(false),[inspectionOpen,setInspectionOpen]=useState(false);
   const previousLinkedPreset=useRef('');
-  const taskMemory=useRef<Partial<Record<SandboxKind,{profile_id:string|null;routing:boolean;chat_enabled:boolean}>>>({});
+  const taskMemory=useRef<Partial<Record<SandboxKind,Pick<SandboxInput,'profile_id'|'routing'|'language'>&{chat_enabled:boolean}>>>({});
   const lastVoiceKind=useRef<'tts'|'donation'>('tts');
   const taskHeading=useRef<HTMLHeadingElement>(null),overlayHeading=useRef<HTMLHeadingElement>(null);
   const focusAfterTab=useRef(false);
@@ -286,7 +334,7 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
     mounted.current=true;
     try{
       const raw=sessionStorage.getItem(draftKey);
-      if(raw&&raw.length<=750000){const kept:unknown=JSON.parse(raw);if(validSandboxDraft(kept)){restored.current=true;setDraft(kept.input);draftRef.current=kept.input;assignAppearance(kept.appearance);setMappedAppearance(kept.mapped_appearance);setDisplaySeconds(kept.display_seconds);if(kept.queue){setQueueOptions(kept.queue);queueInitialized.current=true;}setOverlayNumbers(current=>({...current,display_seconds:String(kept.display_seconds)}));setNotice('Test draft restored. Run again for fresh results.');}else setStorageNote('The saved test draft could not be read. Fresh test defaults will be used; your live settings are unchanged.');}
+      if(raw&&raw.length<=750000){const kept:unknown=JSON.parse(raw);if(validSandboxDraft(kept)){restored.current=true;setDraft(kept.input);draftRef.current=kept.input;if(kept.input.kind!=='question')lastVoiceKind.current=kept.input.kind;assignAppearance(kept.appearance);setMappedAppearance(kept.mapped_appearance);setDisplaySeconds(kept.display_seconds);if(kept.queue){setQueueOptions(kept.queue);queueInitialized.current=true;}setOverlayNumbers(current=>({...current,display_seconds:String(kept.display_seconds)}));setNotice('Test draft restored. Run again for fresh results.');}else setStorageNote('The saved test draft could not be read. Fresh test defaults will be used; your live settings are unchanged.');}
     }catch{setStorageNote('This browser could not restore the test draft. Your saved live settings are unchanged.');}
     setHydrated(true);
     return()=>{mounted.current=false;revision.current++;configurationRequest.current?.abort();request.current?.abort();characterSave.current?.abort();modelDownloadRequest.current?.abort();};
@@ -324,8 +372,15 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
       if(!mounted.current||controller.signal.aborted)return;
       if(!value.defaults?.analysis||!value.defaults.filters||!value.defaults.chat||!value.defaults.actions||!value.defaults.expression||!value.defaults.review||!value.defaults.speech||typeof value.runtime?.runtime_available!=='boolean'||!Array.isArray(value.models)||!Array.isArray(value.profiles)||!Array.isArray(value.personas))throw new Error('Heart returned incomplete sandbox options. Refresh them before testing.');
       setConfig(value);
-      if(!draftRef.current){const initial=initialSandbox(value);taskMemory.current.donation={profile_id:initial.profile_id,routing:initial.routing,chat_enabled:initial.chat.enabled};const next:SandboxInput={...initial,kind:'tts',routing:false,profile_id:value.defaults.profile_id??value.profiles[0]?.id??null,chat:{...initial.chat,enabled:false}};next.text=sandboxVoiceExample(next,value);setDraft(next);draftRef.current=next;}
-      if(!appearanceInitialized.current)assignAppearance(value.appearance??defaultAppearance);
+      const initial=initialSandbox(value);
+      taskMemory.current.donation??={profile_id:initial.profile_id,routing:initial.routing,language:initial.language,chat_enabled:initial.chat.enabled};
+      if(!draftRef.current){const next:SandboxInput={...initial,kind:'tts',language:'auto',routing:false,profile_id:value.defaults.profile_id??value.profiles[0]?.id??null,chat:{...initial.chat,enabled:false}};next.text=sandboxVoiceExample(next,value);setDraft(next);draftRef.current=next;}
+      if(!appearanceInitialized.current){
+        assignAppearance(value.appearance??defaultAppearance);
+        setMappedAppearance(value.defaults.mapped_appearance??true);
+        const display=value.defaults.display_seconds??8;
+        setDisplaySeconds(display);setOverlayNumbers(current=>({...current,display_seconds:String(display)}));
+      }
       if(!queueInitialized.current){setQueueOptions(copySandbox(value.defaults.queue??{cooldown_seconds:null,max_pending:null}));queueInitialized.current=true;}
     }catch(problem){if(mounted.current&&(!controller.signal.aborted||timedOut))setLoadError(timedOut?'Test options did not load in time. Retry when Heart is available; your draft is kept.':failure(problem));}
     finally{clearTimeout(timer);if(mounted.current)setLoading(false);}
@@ -415,7 +470,7 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
   function update(patch:Partial<SandboxInput>,syncRoute=true){
     edited.current=true;
     const current=draftRef.current,changedTask=Boolean(current&&patch.kind&&patch.kind!==current.kind);
-    if(current&&changedTask)taskMemory.current[current.kind]={profile_id:current.profile_id,routing:current.routing,chat_enabled:current.chat.enabled};
+    if(current&&changedTask)taskMemory.current[current.kind]={profile_id:current.profile_id,routing:current.routing,language:current.language,chat_enabled:current.chat.enabled};
     if(current&&syncRoute&&(changedTask||(incomingVoice&&patch.profile_id!==undefined&&patch.profile_id!==current.profile_id))){
       writeTestLocation(patch.kind??current.kind,'replaceState',patch.profile_id);
     }
@@ -478,7 +533,7 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
     if(kind!=='question')lastVoiceKind.current=kind;
     if(kind!=='donation')setOverlayOpen(false);
     const kept=taskMemory.current[kind];
-    update({kind,routing:kept?.routing??kind!=='tts',profile_id:kept?kept.profile_id:kind==='tts'?(current.profile_id??config?.defaults.profile_id??config?.profiles[0]?.id??null):current.profile_id,chat:{...current.chat,enabled:enablePersona||(kept?.chat_enabled??(kind==='question'))}},false);
+    update({kind,language:kept?.language??'auto',routing:kept?.routing??kind!=='tts',profile_id:kept?kept.profile_id:kind==='tts'?(current.profile_id??config?.defaults.profile_id??config?.profiles[0]?.id??null):current.profile_id,chat:{...current.chat,enabled:enablePersona||(kept?.chat_enabled??(kind==='question'))}},false);
   }
   function navigateTab(next:SandboxTab,history=true,focusSection=true,enablePersona=false){
     setOptionsOpen(false);setExamplesOpen(false);setInspectionOpen(false);setPersonaPickerOpen(false);setPresetOpen(false);setOverlayOptionsOpen(false);
@@ -518,7 +573,8 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
       }:{model_selection:'per_language'})}});
   }
   const readSandboxLocation=useEffectEvent(()=>{
-    const next=sandboxTab(new URL(window.location.href).searchParams.get('tab'));
+    const tab=new URL(window.location.href).searchParams.get('tab');
+    const next=greenroom&&tab==='voices'?lastVoiceKind.current:sandboxTab(tab);
     if(next)navigateTab(next,false);
   });
   const sandboxReady=Boolean(config&&hydrated);
@@ -552,8 +608,15 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
   function resetOptions(){
     if(!config||!draft)return;const next=initialSandbox(config);
     setActionTagDrafts({});
-    update({...next,kind:draft.kind,text:draft.text,user:draft.user,amount:draft.amount,currency:draft.currency,tier:draft.tier,routing:draft.kind!=='tts',profile_id:draft.kind==='tts'?(config.defaults.profile_id??null):next.profile_id,chat:{...next.chat,enabled:draft.kind==='question'||draft.kind==='donation'&&next.chat.enabled}});
-    assignAppearance(config.appearance??defaultAppearance);setMappedAppearance(true);setDisplaySeconds(8);setQueueOptions(copySandbox(config.defaults.queue??{cooldown_seconds:null,max_pending:null}));setOverlayNumbers(current=>({...current,display_seconds:'8'}));setNotice('Test options now match the loaded saved settings. Your message was kept. No live settings were changed.');
+    const donation=draft.kind==='donation';
+    update({...next,kind:draft.kind,text:draft.text,user:draft.user,amount:draft.amount,currency:draft.currency,tier:draft.tier,
+      language:donation?next.language:'auto',routing:donation?next.routing:draft.kind!=='tts',
+      profile_id:draft.kind==='tts'?(config.defaults.profile_id??config.profiles[0]?.id??null):donation?next.profile_id:null,
+      chat:{...next.chat,enabled:draft.kind==='question'||donation&&next.chat.enabled}});
+    const display=config.defaults.display_seconds??8;
+    assignAppearance(config.appearance??defaultAppearance);setMappedAppearance(config.defaults.mapped_appearance??true);setDisplaySeconds(display);
+    setQueueOptions(copySandbox(config.defaults.queue??{cooldown_seconds:null,max_pending:null}));setOverlayNumbers(current=>({...current,display_seconds:String(display)}));
+    setNotice('Saved defaults copied into this test. Your message is kept.');
   }
   function stop(editedDraft=false){
     if(work.current==='stopping')return;
@@ -614,7 +677,8 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
     try{
       let receipt=result;
       if(phase==='prepare'){
-        const submitted=normalizedSandbox({...draft,chat:{...draft.chat,
+        const speech=usesFish?{...draft.speech,quality:'profile' as const,generation:draft.speech.generation?{...draft.speech.generation,duration:null}:null}:withoutFishMood(draft.speech);
+        const submitted=normalizedSandbox({...draft,speech,chat:{...draft.chat,
           character_controls:config.character_controls_available?draft.chat.character_controls:undefined,
           settings:{...draft.chat.settings,current_facts:currentFactsAvailable?draft.chat.settings.current_facts===true:undefined}}});
         const value=await api<SandboxReceipt>('/api/sandbox/prepare',{method:'POST',body:JSON.stringify(submitted),signal:controller.signal});
@@ -683,11 +747,20 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
   const canPrepare=canRun&&!personaReplyProblem;
   const renderUnconfirmed=renderConnection==='unconfirmed';
   const stopButton=(working||renderUnconfirmed||stopping)&&<button type="button" className="button" disabled={stopping} onClick={()=>stop()}><Square size={14}/>{stopping?'Stopping generation…':working==='render'||renderUnconfirmed?'Stop generation':'Stop waiting'}</button>;
-  const hasSelectedVoice=Boolean(config?.profiles.some(profile=>profile.id===draft?.profile_id))
+  const selectedSpeechVoice=config?.profiles.find(profile=>profile.id===languageChoice?.profile_id);
+  const usesFish=selectedSpeechVoice?.checkpoint_id===FISH_DRAMA3_CHECKPOINT;
+  const missingFish=usesFish&&!(health?.fish_drama3_available??checkpoints.some(model=>model.id===FISH_DRAMA3_CHECKPOINT&&isReadyVoiceCheckpoint(model)));
+  const missingSpeechRuntime=!speechRuntimeAvailable(health,checkpoints,selectedSpeechVoice?.checkpoint_id);
+  const hasSelectedVoice=Boolean(selectedSpeechVoice)
     &&(!quickVoice||!incomingVoice||incomingVoice===draft?.profile_id);
-  const quickVoiceProblem=inputProblem||actionProblem||(!online?'Connect to Heart to generate a preview.':!health?.engine_available?'Set up the speech engine to hear your preview.':!config?.profiles.length?'Add your first voice to hear this message.':!hasSelectedVoice?'Choose a saved voice to hear this message.':null);
+  const quickVoiceProblem=inputProblem||actionProblem||(!online?'Connect to Heart to generate a preview.':missingFish?'Set up Fish Audio Drama 3 to hear this voice.':missingSpeechRuntime?'Set up this voice’s speech runtime to hear your preview.':!config?.profiles.length?'Add your first voice to hear this message.':!hasSelectedVoice?'Choose a saved voice to hear this message.':null);
   const speechReasons=result&&!stale?(expired?['This test receipt has expired. Run this test again.']:result.render_reasons):[];
-  const advancedOverrides=useMemo(()=>{if(!draft||!config)return false;const saved=initialSandbox(config);return (['analysis','filters','review','actions','expression','speech'] as const).some(key=>JSON.stringify(draft[key])!==JSON.stringify(saved[key]))||JSON.stringify(draft.chat.settings)!==JSON.stringify(saved.chat.settings)||Boolean(draft.chat.model_id)||Boolean(draft.chat.extra_prompt)||Boolean(draft.chat.action_id)||hasCharacterChanges||!mappedAppearance;},[draft,config,mappedAppearance,hasCharacterChanges]);
+  const currentReadiness=!stale&&!expired&&!currentAudio?result?.delivery_plan?.readiness:undefined;
+  const speechReadiness=<>
+    {speechReasons.length>0&&<ul className="sandbox-readiness" aria-label="Speech test requirements">{speechReasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}
+    {currentReadiness?.runtime_state==='release_other_model'&&currentReadiness.warnings?.[0]&&<p className="sandbox-warning" role="status">{currentReadiness.warnings[0]}</p>}
+  </>;
+  const advancedOverrides=useMemo(()=>{if(!draft||!config)return false;const saved=initialSandbox(config);return (['analysis','filters','review','actions','expression','speech'] as const).some(key=>JSON.stringify(draft[key])!==JSON.stringify(saved[key]))||JSON.stringify(draft.chat.settings)!==JSON.stringify(saved.chat.settings)||Boolean(draft.chat.model_id)||Boolean(draft.chat.extra_prompt)||Boolean(draft.chat.action_id)||hasCharacterChanges||mappedAppearance!==(config.defaults.mapped_appearance??true)||displaySeconds!==(config.defaults.display_seconds??8);},[draft,config,mappedAppearance,displaySeconds,hasCharacterChanges]);
   const deterministicBlock=Boolean(result?.stages.some(stage=>stage.status==='blocked'&&stage.id.startsWith('filter')));
   const arrangementSource=localPreviewAudio(currentAudio?.audio_url);
   const referenceId=config?.profiles.find(profile=>profile.id===result?.profile_id)?.reference_id;
@@ -715,8 +788,9 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
     try{
       const plan=currentAudio.delivery_plan,voice=config?.profiles.find(profile=>profile.id===result.profile_id);
       const generation=restoreGeneration(plan?.generation??resultInput.speech.generation??voice?.generation);
-      keepReviewSource({id:currentAudio.id,audio_url:currentAudio.audio_url,duration:currentAudio.duration,text:result.spoken_text,profile_id:result.profile_id,
-        language:plan?.language??result.language,generation,speed:plan?.speed??resultInput.speech.speed??voice?.speed??1,settings_known:Boolean(plan?.generation&&generation)},plan);
+      const checkpoint=plan?.checkpoint_id??voice?.checkpoint_id;
+      keepReviewSource({id:currentAudio.id,audio_url:currentAudio.audio_url,duration:currentAudio.duration,text:result.spoken_text,profile_id:result.profile_id,checkpoint_id:checkpoint,
+        language:plan?.language??result.language,generation,speed:plan?.speed??resultInput.speech.speed??voice?.speed??1,settings_known:checkpoint===FISH_DRAMA3_CHECKPOINT?typeof plan?.speed==='number':Boolean(plan?.generation&&generation)},plan);
       window.location.assign(window.location.pathname.replace(/\/sandbox\/?$/, '/voices/')+'?section=review');
     }
     catch{setIssue({title:'Audio review could not open',message:'Download the WAV and open Review generated audio in My Voices.'});}
@@ -749,11 +823,14 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
   </div>:testNotice?<p className="notice" role="status">{testNotice}</p>:null;
   return <div className={`speech-sandbox-workspace sandbox-declutter${quickVoice?' is-voice-audition':''}`}>
     <div className="sandbox-heading"><div><h1>Speech sandbox</h1><p>Try a voice, donation or persona reply here. Tests stay out of your live alert queue.</p></div></div>
-    <nav className="sandbox-task-tabs" role="tablist" aria-label="Sandbox sections">{(['voices','personas'] as const).map(section=>{const selected=section==='personas'?draft?.kind==='question':draft?.kind!=='question';return <button key={section} type="button" role="tab" id={`sandbox-section-${section}`} aria-selected={selected} aria-controls="sandbox-task-panel" tabIndex={selected?0:-1} disabled={!draft||Boolean(working)} onClick={()=>navigateTab(section==='personas'?'question':lastVoiceKind.current,true,false)} onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?'voices':event.key==='End'?'personas':section==='voices'?'personas':'voices';navigateTab(next==='personas'?'question':lastVoiceKind.current,true,false);requestAnimationFrame(()=>document.getElementById(`sandbox-section-${next}`)?.focus());}}>{section==='voices'?'Voices':'Personas'}</button>;})}</nav>
+    <SandboxTabs current={draft?.kind==='question'?'personas':'voices'} disabled={Boolean(working)} choose={section=>{
+      if(!draft){changeSandboxSection(section);return;}
+      navigateTab(section==='personas'?'question':lastVoiceKind.current,true,false);
+    }}/>
     {draft?.kind!=='question'&&<div className="sandbox-test-selector"><label htmlFor="sandbox-test-kind">What would you like to test?</label><select id="sandbox-test-kind" data-guide-navigation="voice-test-kind" value={draft?.kind??'tts'} disabled={!draft||Boolean(working)} onChange={event=>navigateTab(event.target.value as SandboxTab,true,false)}><option value="tts">Text to speech</option><option value="donation">Donation</option></select>{draft?.kind==='donation'&&<button type="button" className="button" data-guide-navigation="overlay-preview" aria-expanded={overlayOpen} aria-controls={overlayVisited?'sandbox-overlay-panel':undefined} onClick={event=>openOverlay(event.currentTarget)}>Open overlay preview</button>}</div>}
     {storageNote&&<p className="notice" role="status">{storageNote}</p>}{notice&&<p className="notice" role="status">{notice}</p>}
     {loadError&&<div className="workspace-feedback is-error" role="alert"><p>{loadError}</p><button className="button" disabled={!online||loading||!!working} onClick={()=>void load()}>Retry test options</button></div>}
-    {!config&&!loadError&&<p className="sandbox-opening" role="status">{online?'Loading your voices and test options…':refreshing?'Checking the local connection…':'Open Mymio on this computer, then choose Retry connection above.'}</p>}
+    {!config&&!loadError&&<p className="sandbox-opening" role="status">{online?'Loading your voices and test options…':refreshing?'Checking the local connection…':'Open Yap! on this computer, then choose Retry connection above.'}</p>}
     {personaPickerOpen&&config&&<SandboxPersonaPicker presets={personaPresets} selectedId={draft?.chat.preset_id??null} language={effectiveLanguage} onChoose={choosePreset} onClose={()=>setPersonaPickerOpen(false)}/>}
     {draft&&<>
       <div id="sandbox-task-panel" role="tabpanel" aria-labelledby={`sandbox-section-${draft.kind==='question'?'personas':'voices'}`}>
@@ -823,6 +900,7 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
             </>}
             <div className="sandbox-form-grid spaced"><label>Test language<select aria-label="Sandbox language" aria-describedby="sandbox-language-help" value={draft.language} onChange={event=>update({language:event.target.value as SandboxInput['language']})}>{analysisLanguages.map(language=><option key={language.id} value={language.id}>{language.id==='auto'?`Automatic — ${separateSpeechLanguage??automaticLanguageName}`:language.name}</option>)}</select></label><label>Voice profile<select aria-label="Sandbox voice profile" value={draft.profile_id??''} onChange={event=>update({profile_id:event.target.value||null})}><option value="">{draft.kind==='tts'?'Choose a voice profile':'Follow voice rules / default voice'}</option>{draft.profile_id&&!config?.profiles.some(profile=>profile.id===draft.profile_id)&&<option value={draft.profile_id}>Saved profile unavailable</option>}{config?.profiles.map(profile=><option value={profile.id} key={profile.id}>{profile.name}</option>)}</select></label></div>
 
+            {usesFish&&<p className="sandbox-field-help">Speech model · Fish Audio Drama 3{greenroom&&<>{' '}<button type="button" className="text-button" onClick={()=>openOptions('voice')}>Test mood · {fishMoodSummary(draft.speech.mood?draft.speech:config?.defaults.expression)}</button></>}</p>}
             <p id="sandbox-language-help" className="sandbox-field-help">{draft.language==='auto'
               ?separateSpeechLanguage?`Speech uses ${separateSpeechLanguage} from your voice. Text analysis uses ${languageName}.`
                 :`Automatic language: ${languageName}${languageChoice?.source==='primary'?' from your Mymio setup':''}`
@@ -837,7 +915,7 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
               <div className="sandbox-run-actions"><button type="submit" className="button primary" disabled={!canRun||Boolean(quickVoiceProblem)} aria-describedby={quickVoiceProblem?'sandbox-voice-input-problem':undefined}>{working?<LoaderCircle size={16} className="spin"/>:<Volume2 size={16}/>} {working==='prepare'?'Checking your message…':rendering?'Preparing speech…':'Generate preview'}</button>{feedbackArea==='form'&&settledControls}</div>
               {feedbackArea==='form'&&working==='render'&&progress}
 
-              {quickVoiceProblem&&<p id="sandbox-voice-input-problem" className="sandbox-field-help" role="status">{quickVoiceProblem}{online&&!inputProblem&&!actionProblem&&(!health?.engine_available?<>{' '}<Link href="/settings/#workspace-status">Open speech setup</Link></>:!config?.profiles.length?<>{' '}<Link href="/voices/?section=create">Create a voice</Link></>:null)}</p>}
+              {quickVoiceProblem&&<p id="sandbox-voice-input-problem" className="sandbox-field-help" role="status">{quickVoiceProblem}{online&&!inputProblem&&!actionProblem&&(missingFish?<>{' '}<Link href="/models/#fish-drama3">Open Fish Audio setup</Link></>:missingSpeechRuntime?<>{' '}<Link href="/settings/#workspace-status">Open speech setup</Link></>:!config?.profiles.length?<>{' '}<Link href="/voices/?section=create">Create a voice</Link></>:null)}</p>}
 
             </>}
 
@@ -848,7 +926,7 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
             {!working&&(!result||!currentTaskResult||stale)&&<SandboxProcess kind={draft.kind} phase="draft"/>}
             <div className="sandbox-task-tools" aria-label="Private test tools">
               <button type="button" className="button small" onClick={()=>openOptions()}><SlidersHorizontal size={14}/>Options</button>
-              {draft.kind!=='question'&&<button type="button" className="button small" disabled={!hasSelectedVoice} title={!hasSelectedVoice?'Choose a saved voice first':undefined} onClick={()=>setSettingsVoice(draft.profile_id??'')}>Adjust voice settings</button>}
+              {draft.kind!=='question'&&<button type="button" className="button small" disabled={!hasSelectedVoice} title={!hasSelectedVoice?'Choose a saved voice first':undefined} onClick={()=>setSettingsVoice(selectedSpeechVoice?.id??'')}>Adjust voice settings</button>}
               {advanced?extras:<details className="sandbox-extra-tools"><summary>Examples &amp; presets</summary><div>{extras}</div></details>}
               {advancedOverrides&&<span className="tag subtle">Custom options</span>}
             </div>
@@ -872,13 +950,13 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
 
               {result.stages.some(stage=>['unavailable','error'].includes(stage.status))&&<button type="button" className="text-button" onClick={inspectTest}>Review unavailable checks</button>}
 
-              {speechReasons.length>0&&<ul className="sandbox-readiness" aria-label="Speech test requirements">{speechReasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}
+              {speechReadiness}
 
               {(result.spoken_text!==draft.text||!currentAudio)&&<details className="sandbox-voice-words"><summary>Words prepared for speech</summary><p>{result.spoken_text||'No spoken words remain.'}</p></details>}
 
             </>}
 
-            <VoicePreviewPlayer audio={currentAudio} previewKey={previewKey} disabled={!fresh||Boolean(working)||deterministicBlock}/>{currentAudio&&<button type="button" className="button small" onClick={reviewCurrentAudio}>Review this audio</button>}{sourceComparison}{arrangement}
+            <VoicePreviewPlayer audio={currentAudio} previewKey={previewKey} disabled={!fresh||Boolean(working)||deterministicBlock}/>{currentAudio?.delivery_plan?.checkpoint_id===FISH_DRAMA3_CHECKPOINT&&currentAudio.delivery_plan.mood&&<p className="sandbox-field-help">Preview mood · {fishMoodSummary(currentAudio.delivery_plan)}</p>}{currentAudio&&<button type="button" className="button small" onClick={reviewCurrentAudio}>Review this audio</button>}{sourceComparison}{arrangement}
 
             {result&&currentTaskResult&&<button type="button" className="text-button voice-inspect-test" onClick={inspectTest}>View analysis</button>}
 
@@ -920,12 +998,12 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
 
               <ul data-simple className="sandbox-simple-checks" aria-label="Test checks">{result.stages.filter(stage=>['changed','blocked','held','unavailable','error'].includes(stage.status)).map(stage=><li key={stage.id}><strong>{stage.label}: {labels[stage.status]}</strong>{stage.reason&&<p>{stage.reason}</p>}</li>)}</ul><ol data-advanced className="sandbox-stages" aria-label="Test pipeline stages">{result.stages.map(stage=><StageReceipt key={stage.id} stage={stage} models={modelOptions}/>)}</ol>
 
-              {result.delivery_plan&&<details data-advanced className="sandbox-delivery"><summary>Phrase delivery and matching recordings</summary>{result.delivery_plan.reason&&<p>{result.delivery_plan.reason}</p>}<ol>{(result.delivery_plan.render_segments??result.delivery_plan.segments).map(segment=><li key={segment.index}><strong>{segment.emotion} · {segment.speech_type}{segment.pace?` · ${segment.pace}`:''}</strong><p>{segment.text}</p>{segment.reference_match&&<small>Recording: {segment.reference_match}{segment.reference_fallback?' · available take used':''}</small>}</li>)}</ol></details>}
+              {result.delivery_plan&&<SandboxDeliveryDetails plan={result.delivery_plan}/>}
 
 <button type="button" className="text-button spaced" onClick={downloadReport}>Download test report</button></details>
               {!currentAudio&&<div className="sandbox-speech-action"><button type="button" className="button primary" disabled={!canRun||!fresh||deterministicBlock||!result.renderable} onClick={()=>void perform('render',undefined,'result')}>{working==='render'?<LoaderCircle size={16} className="spin"/>:<Volume2 size={16}/>}Generate speech</button></div>}
 
-{speechReasons.length>0&&<ul className="sandbox-readiness" aria-label="Speech test requirements">{speechReasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}
+{speechReadiness}
 
 
 
@@ -959,13 +1037,15 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
       
       {optionsVisited&&<ChatDialog id="sandbox-options-dialog" title="Private test options" eyebrow="SANDBOX" description="Changes stay in this test draft." open={optionsOpen} onClose={()=>setOptionsOpen(false)}>
         <div className="sandbox-dialog-layout"><div className="sandbox-option-tabs" role="tablist" aria-label="Test option sections">{optionSections.filter(item=>item.id!=='donor'||draft.kind==='donation').filter(item=>item.id!=='persona'||draft.kind==='question'||draft.chat.enabled||optionSection==='persona').map(item=><button type="button" role="tab" aria-selected={optionSection===item.id} id={`sandbox-option-${item.id}`} aria-controls={`sandbox-option-panel-${item.id}`} tabIndex={optionSection===item.id?0:-1} key={item.id} onClick={()=>setOptionSection(item.id)} onKeyDown={event=>{const visible=optionSections.filter(item=>item.id!=='donor'||draft.kind==='donation').filter(item=>item.id!=='persona'||draft.kind==='question'||draft.chat.enabled||optionSection==='persona');const index=visible.findIndex(value=>value.id===item.id),offset=event.key==='ArrowRight'?1:event.key==='ArrowLeft'?-1:0;const next=event.key==='Home'?visible[0]:event.key==='End'?visible.at(-1):offset?visible[(index+offset+visible.length)%visible.length]:null;if(next){event.preventDefault();setOptionSection(next.id);requestAnimationFrame(()=>document.getElementById(`sandbox-option-${next.id}`)?.focus());}}}>{item.label}</button>)}</div>
-        <section className="sandbox-option-panel sandbox-modal-fields" role="tabpanel" id="sandbox-option-panel-voice" aria-labelledby="sandbox-option-voice" hidden={optionSection!=='voice'}><div className="sandbox-form-grid"><label>Speaking-style workflow<select aria-label="Sandbox speaking style" value={draft.speech.mode} onChange={event=>update({speech:{...draft.speech,mode:event.target.value as 'natural'|'automatic'}})}><option value="natural">Natural · primary recording</option><option value="automatic">Automatic · analyse shorter phrases</option></select></label><label>Speech quality<select aria-label="Sandbox speech quality" value={draft.speech.quality} onChange={event=>update({speech:{...draft.speech,quality:event.target.value as 'profile'|'fast'|'balanced'}})}><option value="profile">Keep saved profile quality</option><option value="fast">Fast preview · 16 steps</option><option value="balanced">Balanced preview · 32 steps</option></select></label></div><label className="check-label"><input type="checkbox" checked={draft.speech.speed!==null} onChange={event=>update({speech:{...draft.speech,speed:event.target.checked?1:null}})}/>Override the saved speaking speed</label>{draft.speech.speed!==null&&<label>Test speaking speed<input aria-label="Sandbox speaking speed" type="number" min={.5} max={2} step={.05} value={draft.speech.speed} onChange={event=>update({speech:{...draft.speech,speed:Number(event.target.value)}})}/></label>}
+        <section className="sandbox-option-panel sandbox-modal-fields" role="tabpanel" id="sandbox-option-panel-voice" aria-labelledby="sandbox-option-voice" hidden={optionSection!=='voice'}><div className="sandbox-form-grid"><label>Speaking-style workflow<select aria-label="Sandbox speaking style" value={draft.speech.mode} onChange={event=>update({speech:{...draft.speech,mode:event.target.value as 'natural'|'automatic'}})}><option value="natural">Natural · primary recording</option><option value="automatic">Automatic · analyse shorter phrases</option></select></label>{!usesFish&&<label>Speech quality<select aria-label="Sandbox speech quality" value={draft.speech.quality} onChange={event=>update({speech:{...draft.speech,quality:event.target.value as 'profile'|'fast'|'balanced'}})}><option value="profile">Keep saved profile quality</option><option value="fast">Fast preview · 16 steps</option><option value="balanced">Balanced preview · 32 steps</option></select></label>}</div><label className="check-label"><input type="checkbox" checked={draft.speech.speed!==null} onChange={event=>update({speech:{...draft.speech,speed:event.target.checked?1:null}})}/>Override the saved speaking speed</label>{draft.speech.speed!==null&&<label>Test speaking speed<input aria-label="Sandbox speaking speed" type="number" min={.5} max={2} step={.05} value={draft.speech.speed} onChange={event=>update({speech:{...draft.speech,speed:Number(event.target.value)}})}/></label>}
 
-              {draft.speech.mode==='automatic'&&<><label className="check-label"><input type="checkbox" checked={draft.expression.enabled} onChange={event=>update({expression:{...draft.expression,enabled:event.target.checked}})}/>Use the local speaking-style analyser</label><fieldset disabled={!draft.expression.enabled}><label>Style-analysis model<select aria-label="Sandbox style-analysis model" value={draft.expression.model_selection==='auto'?'':draft.expression.model_id} onChange={event=>update({expression:{...draft.expression,model_selection:event.target.value?'manual':'auto',...(event.target.value?{model_id:event.target.value}:{})}})}><option value="">Automatic compatible model</option>{modelOptions.map(model=><option key={model.id} value={model.id} disabled={model.status!=='ready'}>{model.name}{model.status!=='ready'?' · not downloaded':''}</option>)}</select></label><div className="sandbox-form-grid spaced"><label>Maximum phrase groups<input aria-label="Sandbox maximum phrase groups" type="number" min={1} max={24} value={draft.expression.max_segments} onChange={event=>update({expression:{...draft.expression,max_segments:Number(event.target.value)}})}/></label><label>Style-analysis limit (seconds)<input aria-label="Sandbox style-analysis limit" type="number" min={2} max={20} value={draft.expression.timeout_seconds} onChange={event=>update({expression:{...draft.expression,timeout_seconds:Number(event.target.value)}})}/></label></div></fieldset><p className="sandbox-field-help">Punctuation still guides questions, emphasis and pauses when model analysis is unavailable. Emotion comes from your matching recorded takes; missing styles use available recordings.</p></>}
+              {usesFish&&greenroom&&<FishMoodControls value={draft.speech} allowInherit inherited={config?.defaults.expression} onChange={mood=>update({speech:{...draft.speech,...mood}})}/>}
+
+              {draft.speech.mode==='automatic'&&<><label className="check-label"><input type="checkbox" checked={draft.expression.enabled} onChange={event=>update({expression:{...draft.expression,enabled:event.target.checked}})}/>Use the local speaking-style analyser</label><fieldset disabled={!draft.expression.enabled}><label>Style-analysis model<select aria-label="Sandbox style-analysis model" value={draft.expression.model_selection==='auto'?'':draft.expression.model_id} onChange={event=>update({expression:{...draft.expression,model_selection:event.target.value?'manual':'auto',...(event.target.value?{model_id:event.target.value}:{})}})}><option value="">Automatic compatible model</option>{modelOptions.map(model=><option key={model.id} value={model.id} disabled={model.status!=='ready'}>{model.name}{model.status!=='ready'?' · not downloaded':''}</option>)}</select></label><div className="sandbox-form-grid spaced"><label>Maximum phrase groups<input aria-label="Sandbox maximum phrase groups" type="number" min={1} max={24} value={draft.expression.max_segments} onChange={event=>update({expression:{...draft.expression,max_segments:Number(event.target.value)}})}/></label><label>Style-analysis limit (seconds)<input aria-label="Sandbox style-analysis limit" type="number" min={2} max={20} value={draft.expression.timeout_seconds} onChange={event=>update({expression:{...draft.expression,timeout_seconds:Number(event.target.value)}})}/></label></div></fieldset><p className="sandbox-field-help">{usesFish?'Fish uses the analysis for emotion, intonation and emphasis. Punctuation still guides delivery when the analyser is unavailable.':'Punctuation still guides questions, emphasis and pauses when model analysis is unavailable. Emotion comes from matching recorded takes when available.'}</p></>}
 
               {draft.speech.mode==='automatic'&&<label data-advanced>Automatic phrasing<select aria-label="Sandbox automatic phrasing" value={draft.expression.render_grouping??'fluent'} onChange={event=>update({expression:{...draft.expression,render_grouping:event.target.value as SpeechRenderGrouping}})}><option value="precise">Separate phrasing · retain every analysis pause</option><option value="fluent">Fluent phrasing · group matching voice and speed</option></select><small className="sandbox-field-help">Fluent phrasing groups clauses using the same recording and speed while keeping their punctuation. Separate phrasing retains every analysis pause. Manual section boundaries stay as you set them.</small></label>}
 
-              <p className="sandbox-field-help">{draft.speech.quality==='fast'?'Fast preview uses 16 steps for this test, including when custom native settings specify more.':draft.speech.quality==='balanced'?'Balanced preview uses 32 steps for this test, including when custom native settings specify more.':draft.speech.generation?'Your custom native settings apply only to this test.':'The saved voice generation preferences are used. They are not changed by testing.'}</p><VoiceGenerationControls allOptions value={draft.speech.generation} onChange={generation=>update({speech:{...draft.speech,generation,quality:generation?'profile':draft.speech.quality}})}/>
+              {usesFish?<p className="sandbox-field-help">Fish Audio Drama 3 uses its own expressive rendering. Choose a short message for a faster first preview.</p>:<><p className="sandbox-field-help">{draft.speech.quality==='fast'?'Fast preview uses 16 steps for this test, including when custom native settings specify more.':draft.speech.quality==='balanced'?'Balanced preview uses 32 steps for this test, including when custom native settings specify more.':draft.speech.generation?'Your custom native settings apply only to this test.':'The saved voice generation preferences are used. They are not changed by testing.'}</p><VoiceGenerationControls allOptions value={draft.speech.generation} onChange={generation=>update({speech:{...draft.speech,generation,quality:generation?'profile':draft.speech.quality}})}/></>}
 
             </section>
 <section className="sandbox-option-panel sandbox-modal-fields" role="tabpanel" id="sandbox-option-panel-reading" aria-labelledby="sandbox-option-reading" hidden={optionSection!=='reading'}>
@@ -1077,12 +1157,12 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
 
               <ul data-simple className="sandbox-simple-checks" aria-label="Test checks">{result.stages.filter(stage=>['changed','blocked','held','unavailable','error'].includes(stage.status)).map(stage=><li key={stage.id}><strong>{stage.label}: {labels[stage.status]}</strong>{stage.reason&&<p>{stage.reason}</p>}</li>)}</ul><ol data-advanced className="sandbox-stages" aria-label="Test pipeline stages">{result.stages.map(stage=><StageReceipt key={stage.id} stage={stage} models={modelOptions}/>)}</ol>
 
-              {result.delivery_plan&&<details data-advanced className="sandbox-delivery"><summary>Phrase delivery and matching recordings</summary>{result.delivery_plan.reason&&<p>{result.delivery_plan.reason}</p>}<ol>{(result.delivery_plan.render_segments??result.delivery_plan.segments).map(segment=><li key={segment.index}><strong>{segment.emotion} · {segment.speech_type}{segment.pace?` · ${segment.pace}`:''}</strong><p>{segment.text}</p>{segment.reference_match&&<small>Recording: {segment.reference_match}{segment.reference_fallback?' · available take used':''}</small>}</li>)}</ol></details>}
+              {result.delivery_plan&&<SandboxDeliveryDetails plan={result.delivery_plan}/>}
 
 <button type="button" className="text-button spaced" onClick={downloadReport}>Download test report</button></details>
-              <div className="sandbox-speech-action"><button type="button" className="button primary" disabled={!canRun||!fresh||!result.renderable} onClick={()=>void perform('render',undefined,'inspection')}>{working==='render'?<LoaderCircle size={16} className="spin"/>:<Volume2 size={16}/>}Generate speech</button>{currentAudio&&<span role="status">Private audio ready · {currentAudio.duration.toFixed(1)} s{currentAudio.delivery_plan?.generation?` · ${currentAudio.delivery_plan.generation.num_step} steps`:''}</span>}</div>
+              <div className="sandbox-speech-action"><button type="button" className="button primary" disabled={!canRun||!fresh||!result.renderable} onClick={()=>void perform('render',undefined,'inspection')}>{working==='render'?<LoaderCircle size={16} className="spin"/>:<Volume2 size={16}/>}Generate speech</button>{currentAudio&&<span role="status">Private audio ready · {currentAudio.duration.toFixed(1)} s{currentAudio.delivery_plan?.checkpoint_id===FISH_DRAMA3_CHECKPOINT?' · Fish Audio Drama 3':currentAudio.delivery_plan?.generation?` · ${currentAudio.delivery_plan.generation.num_step} steps`:''}</span>}</div>
 
-{speechReasons.length>0&&<ul className="sandbox-readiness" aria-label="Speech test requirements">{speechReasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}
+{speechReadiness}
 
 
 

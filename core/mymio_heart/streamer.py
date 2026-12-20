@@ -95,7 +95,13 @@ class WidgetFeed:
 
 @router.get('/widget')
 async def widget(request: Request, kind: str, id: str | None = None, currency: str | None = None):
-    return widget_snapshot(request.app.state.store, widget_key(kind, id, currency))
+    if kind in {'countdown','counter','activity'}:
+        raise HTTPException(410, 'Open Lyv! for standalone production widgets.')
+    try:
+        key = widget_key(kind, id, currency)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    return widget_snapshot(request.app.state.store, key)
 
 
 class GoalCreate(BaseModel):

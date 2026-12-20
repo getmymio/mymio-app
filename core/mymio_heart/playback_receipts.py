@@ -1,4 +1,6 @@
 """Optional, local media-element receipts for one designated OBS Browser Source."""
+import asyncio
+import logging
 import secrets
 import sqlite3
 from contextlib import closing
@@ -11,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 router = APIRouter(prefix="/api/live/playback", tags=["OBS playback"])
 SETTING = "obs_playback_source"
 MAX_RECEIPTS = 200
+logger = logging.getLogger(__name__)
 
 
 class SourceSetting(BaseModel):
@@ -90,17 +93,44 @@ def operator_receipts(store, items):
 
 
 @router.post("/receipts", status_code=204)
-def record_receipt(payload: Receipt, request: Request, authorization: str = Header(default="")):
-    store = request.app.state.store
+async def record_receipt(payload: Receipt, request: Request, authorization: str = Header(default="")):
+    state = request.app.state
+    if not hasattr(state, 'playback_receipt_lock'):
+        state.playback_receipt_lock = asyncio.Lock()
+    # Publish receipt changes in the same order as the persisted state transitions.
+    async with state.playback_receipt_lock:
+        item = await asyncio.to_thread(_record_receipt, payload, state, authorization)
+        if item is not None:
+            for name in ('live_captions', 'obs_audio_mixer'):
+                observer = getattr(state, name, None)
+                if observer is not None:
+                    try:
+                        observer.observe_playback(payload, item)
+                    except Exception:
+                        logger.exception('A local OBS playback observer failed: %s', name)
+            runner = getattr(state, 'live_interactions', None)
+            if runner is not None and payload.state == 'ended' and not payload.muted:
+                from .live_supporter import is_test_donation
+
+                if not is_test_donation(item) and not item.get('_launchpad_replay'):
+                    runner.offer('speech_end', key=f'speech:{payload.alert_id}:{payload.delivery}',
+                                 actor=item.get('user') or 'Viewer', amount=item.get('amount') or 0,
+                                 currency=item.get('currency') or '', platform=item.get('source') or '')
+    return Response(status_code=204)
+
+
+def _record_receipt(payload, state, authorization):
+    store = state.store
     with store.lock:
         config = source_config(store)
         token = config.get("token")
         if not token or not secrets.compare_digest(authorization.encode(), f"Bearer {token}".encode()):
             raise HTTPException(403, "This Browser Source is not paired for playback confirmations.")
-        item = request.app.state.live_queue.find(payload.alert_id)
+        item = state.live_queue.find(payload.alert_id)
         if (not item or item.get("_playback_source") != config["version"] or item.get("delivered_at") != payload.delivery
                 or item.get("audio_status") != "ready" or item.get("status") not in ("delivering", "delivered")):
             raise HTTPException(409, "This playback confirmation does not match a retained voice delivery.")
+        item = dict(item)
     # Keep the receipt transaction off the event loop and independent of metadata.json.
     try:
         with closing(sqlite3.connect(receipt_file(store), timeout=1)) as connection, connection:
@@ -112,7 +142,7 @@ def record_receipt(payload: Receipt, request: Request, authorization: str = Head
             if 'intro_skipped' not in {row[1] for row in connection.execute("PRAGMA table_info(receipts)")}:
                 connection.execute("ALTER TABLE receipts ADD COLUMN reason TEXT")
                 connection.execute("ALTER TABLE receipts ADD COLUMN intro_skipped INTEGER NOT NULL DEFAULT 0")
-            connection.execute("""INSERT INTO receipts(alert_id,delivery,instance,seq,state,muted,at,reason,intro_skipped)
+            result = connection.execute("""INSERT INTO receipts(alert_id,delivery,instance,seq,state,muted,at,reason,intro_skipped)
                 VALUES (?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(alert_id,delivery) DO UPDATE SET instance=excluded.instance, seq=excluded.seq,
                 state=excluded.state, muted=excluded.muted, at=excluded.at, reason=excluded.reason,
@@ -125,7 +155,7 @@ def record_receipt(payload: Receipt, request: Request, authorization: str = Head
             connection.execute("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts ORDER BY rowid DESC LIMIT -1 OFFSET ?)", (MAX_RECEIPTS,))
     except sqlite3.Error as error:
         raise HTTPException(503, "Playback confirmation could not be saved.") from error
-    return Response(status_code=204)
+    return item if result.rowcount else None
 
 
 @router.post("/resume")

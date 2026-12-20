@@ -1,7 +1,7 @@
 'use client';
 
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {ArrowRight,Check,Clapperboard,FileVideo,Play,RefreshCw,Save} from 'lucide-react';
+import {ArrowRight,Check,Clapperboard,Play,RefreshCw,Save} from 'lucide-react';
 import {api} from '@/lib/api';
 import {validStudioId,videoTime,type VideoSource} from '@/lib/studio-video';
 import Link from './app-link';
@@ -12,7 +12,7 @@ import {useStudioVoiceCommand} from '@/lib/studio-voice-command';
 
 type ReplayStatus={connected:boolean; active:boolean|null; message:string};
 type Action='start'|'capture'|'last';
-type Props={active:boolean;onEdit:(source:VideoSource)=>void;onLocal?:()=>void};
+type Props={active:boolean;onEdit:(source:VideoSource)=>void};
 const base='/api/studio/obs/replay';
 const sourceBase='/api/studio/video/sources';
 function validReplay(value:VideoSource){
@@ -25,19 +25,21 @@ function explanation(reason:unknown){
   return reason instanceof Error?reason.message:'Studio could not reach OBS. Check the connection and try again.';
 }
 
-export function StudioObsReplay({active,onEdit,onLocal}:Props){
+export function StudioObsReplay({active,onEdit}:Props){
   const [status,setStatus]=useState<ReplayStatus|null>(null);
   const [action,setAction]=useState<Action|null>(null);
   const [checking,setChecking]=useState(false);
   const [error,setError]=useState('');
   const [saved,setSaved]=useState<VideoSource[]>([]);
+  const [lastSaved,setLastSaved]=useState<string|null>(null);
   const [library,setLibrary]=useState<VideoSource[]>([]);
   const [historyError,setHistoryError]=useState(false),[historyCheck,setHistoryCheck]=useState(0);
   const [missing,setMissing]=useState<string[]>([]),[opening,setOpening]=useState('');
   const openRequest=useRef<AbortController|null>(null);
   const voice=useStudioVoiceCommand();
   const captures=new Map([...library,...voice.recent,...saved].map(source=>[source.id,source]));
-  const recent=[...captures.values()].filter(item=>!missing.includes(item.id)).sort((a,b)=>(b.created_at??'').localeCompare(a.created_at??''));
+  const recent=[...captures.values()].filter(item=>!missing.includes(item.id)).sort((a,b)=>
+    Number(b.id===lastSaved)-Number(a.id===lastSaved)||(b.created_at??'').localeCompare(a.created_at??''));
   const recordings=recent.filter(item=>item.origin==='obs_recording').slice(0,5);
   const replays=recent.filter(item=>item.origin!=='obs_recording').slice(0,5);
   const readRequest=useRef<AbortController|null>(null);
@@ -96,7 +98,9 @@ export function StudioObsReplay({active,onEdit,onLocal}:Props){
       const current=await api<VideoSource>(sourceBase+'/'+replay.id,{signal:controller.signal,cache:'no-store'});
       if(controller.signal.aborted)return;
       if(!validReplay(current)||current.id!==replay.id)throw new Error('The saved recording details are incomplete. Choose its original file to continue.');
-      onEdit(current);
+      // Older capture responses omit origin. Retain the role of the recording
+      // the operator chose so a first replay opens as a complete timeline.
+      onEdit({...current,origin:current.origin??replay.origin??'obs_replay'});
     }catch(reason){
       if(controller.signal.aborted)return;
       if((reason as {status?:number}).status===404){
@@ -112,7 +116,7 @@ export function StudioObsReplay({active,onEdit,onLocal}:Props){
     readRequest.current?.abort();readRequest.current=null;setChecking(false);
     const request=new AbortController();
     writeRequest.current=request;
-    setAction(next);setError('');
+    setAction(next);setError('');setLastSaved(null);
     let reconcile=false;
     const init={method:'POST',headers:{'X-Mymio-Launchpad':'1'},signal:request.signal};
     try{
@@ -126,6 +130,7 @@ export function StudioObsReplay({active,onEdit,onLocal}:Props){
           throw new Error('Studio could not confirm the imported replay. Check Recent recordings in the video editor before saving again.');
         }
         setSaved(previous=>[replay,...previous.filter(item=>item.id!==replay.id)].slice(0,5));
+        setLastSaved(replay.id);
         studioCaptureChanged();
       }
     }catch(reason){
@@ -156,15 +161,15 @@ export function StudioObsReplay({active,onEdit,onLocal}:Props){
           <div className="studio-obs-actions"><button type="button" className="button primary" disabled={disabled} onClick={()=>void run('capture')}><Clapperboard size={15}/>Save replay to Studio</button>
           <button type="button" className="button" disabled={disabled} onClick={()=>void run('last')} title="Open the most recent replay saved in OBS, including saves from your OBS hotkey"><Save size={15}/>Import last OBS replay</button></div></>}
     </div>}
-    {(status||voice.stage!=='off')&&<StudioVoiceCommand connected={!!status?.connected} buffer={status?.active??null}/>}
     {action&&<p role="status">{action==='start'?'Starting the Replay Buffer in OBS…':action==='capture'?'Saving the replay in OBS and preparing the file for Studio…':'Importing the most recently saved OBS replay…'}</p>}
     {replays.length>0&&<div className="studio-obs-saved"><h4><Check size={16}/>Recent saved replays</h4>
-      <ul aria-label="Captured replays">{replays.map(replay=><li key={replay.id}><div><strong>{replay.name}</strong><small>{videoTime(replay.duration)} · {replay.width} × {replay.height}</small></div>
-        <button type="button" className="button small" disabled={!!opening} aria-label={'Edit replay '+replay.name} onClick={()=>void editReplay(replay)}>{opening===replay.id?'Opening…':'Edit replay'} <ArrowRight size={14}/></button></li>)}</ul></div>}
+      {replays.some(replay=>replay.id===lastSaved)&&<p role="status">Replay saved. Choose Edit replay to open it.</p>}
+      <ul aria-label="Captured replays">{replays.map(replay=><li key={replay.id}><div className="studio-source-item"><strong>{replay.name}</strong><small>{videoTime(replay.duration)} · {replay.width} × {replay.height}</small></div>
+        <button type="button" className={`button small${lastSaved===replay.id?' primary':''}`} disabled={!!opening} aria-label={'Edit replay '+replay.name} onClick={()=>void editReplay(replay)}>{opening===replay.id?'Opening…':'Edit replay'} <ArrowRight size={14}/></button></li>)}</ul></div>}
     {historyError&&<p role="status">Recent saved replays could not be loaded. <button className="sve-text-button" onClick={()=>setHistoryCheck(n=>n+1)}>Retry replay list</button></p>}
     <StudioObsRecordings active={active} recordings={recordings} opening={opening} onEdit={replay=>void editReplay(replay)}/>
+    {(status||voice.stage!=='off')&&<StudioVoiceCommand connected={!!status?.connected} buffer={status?.active??null}/>}
     <details className="studio-source-connect"><summary>Set the replay length or use a hotkey</summary>
       <p>In OBS Settings → Output → Replay Buffer, set how much footage to keep. In Settings → Hotkeys, assign Save Replay. After a hotkey save, choose Import last OBS replay here.</p></details>
-    {onLocal&&<div className="studio-source-local"><button type="button" className="button" onClick={()=>onLocal()}><FileVideo size={16}/>Choose a local recording</button></div>}
   </div>;
 }

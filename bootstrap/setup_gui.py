@@ -1,4 +1,4 @@
-"""Mymio's graphical first-run installer. Never installs into the system Python."""
+"""Yap!'s graphical first-run installer. Never installs into the system Python."""
 from __future__ import annotations
 
 import hashlib
@@ -25,6 +25,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent.parent
 RUNTIME = ROOT / ".runtime"
 VENV = ROOT / ".venv"
+PRODUCT_NAME = "Yap! by Mymio"
 PYTHON = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 NODE_VERSION = "22.22.0"
 NODE_HASHES = {
@@ -80,20 +81,20 @@ def runtime_env() -> dict[str, str]:
 def show_error(message: str, parent: tk.Misc | None = None) -> None:
     """Visible failure reporting also works before Tk initializes or on a worker."""
     if parent is not None:
-        messagebox.showerror("Mymio", message, parent=parent)
+        messagebox.showerror(PRODUCT_NAME, message, parent=parent)
     elif os.name == "nt":
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, message, "Mymio", 0x10)
+        ctypes.windll.user32.MessageBoxW(None, message, PRODUCT_NAME, 0x10)
     elif sys.platform == "darwin":
         # Cocoa windows must be created on the main thread. Let the OS own this
         # dialog rather than creating a Tk root inside the tray startup worker.
-        subprocess.run(["osascript", "-e", 'on run argv\ndisplay alert "Mymio" message (item 1 of argv) as critical\nend run', message], check=False)
+        subprocess.run(["osascript", "-e", 'on run argv\ndisplay alert (item 1 of argv) message (item 2 of argv) as critical\nend run', PRODUCT_NAME, message], check=False)
     elif shutil.which("zenity"):
-        subprocess.run(["zenity", "--error", "--title=Mymio", "--text=" + message], check=False)
+        subprocess.run(["zenity", "--error", "--title=" + PRODUCT_NAME, "--text=" + message], check=False)
     else:
         window = tk.Tk()
         window.withdraw()
-        messagebox.showerror("Mymio", message, parent=window)
+        messagebox.showerror(PRODUCT_NAME, message, parent=window)
         window.destroy()
 
 
@@ -139,7 +140,7 @@ def check_disk_space(root: Path, device: str | None) -> None:
     free_gb = shutil.disk_usage(root).free / (1024 ** 3)
     if free_gb < required_gb:
         choice = "Select CPU or turn off the speech-engine option to install just the workspace." if accelerated else "Turn off the speech-engine option to install just the workspace." if device else "Free some space and try again."
-        raise RuntimeError(f"Mymio needs about {required_gb} GB free for this installation; this drive has {free_gb:.1f} GB. {choice}")
+        raise RuntimeError(f"Yap! needs about {required_gb} GB free for this installation; this drive has {free_gb:.1f} GB. {choice}")
 
 
 def local_port_in_use(port: int) -> bool:
@@ -193,15 +194,15 @@ def acquire_install_guard(control_port: int = 18765, api_port: int = 8765) -> so
         guard.listen(1)
     except OSError as error:
         guard.close()
-        raise RuntimeError("Mymio is running, starting, or another installation is active. Quit Mymio from its tray icon and wait for it to stop before installing or repairing.") from error
+        raise RuntimeError("Yap! is running, starting, or another installation is active. Quit Yap! from its tray icon and wait for it to stop before installing or repairing.") from error
     try:
         try:
             occupied = local_port_in_use(api_port)
         except OSError as error:
-            raise RuntimeError("Mymio could not verify that Heart has stopped. Close the other Mymio windows and retry setup before changing the installation.") from error
+            raise RuntimeError("Yap! could not verify that Heart has stopped. Close the other Yap! windows and retry setup before changing the installation.") from error
         if not occupied:
             return guard
-        raise RuntimeError("A Heart or another local app is still using Mymio's port. Quit the app that started it, then retry setup. Mymio will not stop a process it does not own.")
+        raise RuntimeError("Heart or another local app is still using the Yap! port. Setup can only stop processes it owns. Quit the running app, then retry setup.")
     except BaseException:
         guard.close()
         raise
@@ -292,7 +293,7 @@ class Installer:
         self.install_guard: socket.socket | None = None
         self.log_path = RUNTIME / "logs" / "setup.log"
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        self.window.title("Mymio · Setup")
+        self.window.title(f"{PRODUCT_NAME} · Setup")
         self.window.geometry("680x660")
         self.window.minsize(580, 570)
         self.window.configure(bg="#101314")
@@ -310,7 +311,7 @@ class Installer:
         # later siblings when the user chooses the minimum window size.
         footer = ttk.Frame(outer)
         footer.pack(side="bottom", fill="x")
-        ttk.Label(outer, text="mymio", font=("Segoe UI", 30, "bold"), foreground="#ef957f").pack(anchor="w")
+        ttk.Label(outer, text="Yap!", font=("Segoe UI", 30, "bold"), foreground="#ef957f").pack(anchor="w")
         ttk.Label(outer, text="Your voice. Your workspace.", font=("Segoe UI", 18)).pack(anchor="w", pady=(4, 10))
         ttk.Label(outer, text="Set up Studio, Live, and the local Heart engine.\nEverything stays in this project folder.", wraplength=580).pack(anchor="w")
         self.engine_supported = not (platform.system() == "Darwin" and platform.machine().lower() not in {"arm64", "aarch64"})
@@ -322,7 +323,9 @@ class Installer:
         if not self.engine_supported:
             self.engine_check.configure(state="disabled")
         engine_note = "Downloads several GB once; speech runs locally on CPU or a supported GPU.\nYour existing recordings and voice profiles are kept." if self.engine_supported else "This pinned PyTorch stack supports Apple Silicon, not Intel Macs.\nYou can install the web workspace and local Heart without speech."
-        ttk.Label(outer, text=engine_note, font=("Segoe UI", 9), foreground="#9ca9a1").pack(anchor="w")
+        if platform.system() == 'Windows' and platform.machine().lower() in {'amd64', 'x86_64'}:
+            engine_note += '\nYou can also set up Fish Audio Drama 3 from Voice models after Yap! opens.'
+        ttk.Label(outer, text=engine_note, wraplength=530, font=("Segoe UI", 9), foreground="#9ca9a1").pack(anchor="w")
         self.advanced_button = ttk.Button(outer, text="Advanced installation (package repair)", command=self.toggle_advanced)
         self.advanced_button.pack(fill="x", pady=(8, 6))
         self.advanced_frame = ttk.Frame(outer)
@@ -332,7 +335,7 @@ class Installer:
         package_choices = speech_package_choices(platform.system())
         self.device = ttk.Combobox(device_row, values=package_choices, textvariable=self.gpu, state="readonly", width=14)
         self.device.pack(side="right")
-        ttk.Label(self.advanced_frame, text="Auto installs compatible NVIDIA or Apple acceleration when available. CPU works on AMD and Intel PCs. Select XPU for a supported Intel GPU or ROCm for a supported AMD GPU on Linux. On Windows, check Vulkan in Mymio for compatible AMD graphics. Each GPU option needs its matching driver.", wraplength=550, font=("Segoe UI", 9), foreground="#9ca9a1").pack(anchor="w", pady=(0, 12))
+        ttk.Label(self.advanced_frame, text="Auto installs compatible NVIDIA or Apple acceleration when available. CPU works on AMD and Intel PCs. Select XPU for a supported Intel GPU or ROCm for a supported AMD GPU on Linux. On Windows, check Vulkan in Yap! for compatible AMD graphics. Each GPU option needs its matching driver.", wraplength=550, font=("Segoe UI", 9), foreground="#9ca9a1").pack(anchor="w", pady=(0, 12))
         self.status = tk.StringVar(value="Ready to prepare your workspace.")
         self.status_label = ttk.Label(outer, textvariable=self.status, wraplength=580)
         self.status_label.pack(anchor="w", pady=(0, 10))
@@ -341,17 +344,17 @@ class Installer:
         self.progress.pack(fill="x")
         self.details = tk.Text(outer, height=2, bg="#191e1b", fg="#a9baae", relief="flat", font=("Consolas", 8), state="disabled")
         self.details.pack(fill="both", expand=True, pady=(6, 8))
-        self.action = ttk.Button(footer, text="Install and open Mymio", command=self.start)
+        self.action = ttk.Button(footer, text="Install and open Yap!", command=self.start)
         self.action.pack(fill="x")
         ttk.Label(footer, text="Setup details are saved in .runtime/logs/setup.log", font=("Segoe UI", 8), foreground="#9ca9a1").pack(pady=(8, 0))
         self.window.after(100, self.poll)
         if engine_upgrade_required():
             self.status.set("Update the speech engine to OmniVoice. Your recordings, profiles and workspace are kept.")
-            self.action.configure(text="Update to OmniVoice and open Mymio")
+            self.action.configure(text="Update to OmniVoice and open Yap!")
         elif (RUNTIME / "installed.json").exists() and PYTHON.exists():
-            self.action.configure(text="Open Mymio", command=self.launch)
-            self.status.set("Your saved installation choice is kept. Hardware processing is managed in Mymio Settings.")
-            ttk.Button(footer, text="Repair or change installation", command=lambda: self.action.configure(text="Apply choices and open Mymio", command=self.start)).pack(fill="x", pady=(6, 0))
+            self.action.configure(text="Open Yap!", command=self.launch)
+            self.status.set("Your saved installation choice is kept. Hardware processing is managed in Yap! Settings.")
+            ttk.Button(footer, text="Repair or change installation", command=lambda: self.action.configure(text="Apply choices and open Yap!", command=self.start)).pack(fill="x", pady=(6, 0))
 
     def toggle_advanced(self) -> None:
         if self.advanced_frame.winfo_manager():
@@ -388,9 +391,9 @@ class Installer:
                     self.running = False
                     self.progress.stop()
                     self.status.set("Your workspace is ready.")
-                    self.action.configure(text="Open Mymio", state="normal", command=self.launch)
+                    self.action.configure(text="Open Yap!", state="normal", command=self.launch)
                     if value:
-                        messagebox.showinfo("Mymio speech setup", value, parent=self.window)
+                        messagebox.showinfo("Yap! speech setup", value, parent=self.window)
                     if self.launch():
                         return
                 elif kind == "error":
@@ -401,7 +404,7 @@ class Installer:
                     self.engine_check.configure(state="normal" if self.engine_supported else "disabled")
                     self.device.configure(state="readonly")
                     self.advanced_button.configure(state="normal")
-                    messagebox.showerror("Mymio setup", value + "\n\nDetails: " + str(self.log_path))
+                    messagebox.showerror("Yap! setup", value + "\n\nDetails: " + str(self.log_path))
         except queue.Empty:
             pass
         if not self.closed:
@@ -506,7 +509,7 @@ class Installer:
             return "cpu"
         if requested in ("xpu", "rocm"):
             if requested not in speech_package_choices(platform.system()) or platform.machine().lower() not in ("amd64", "x86_64"):
-                raise RuntimeError("These GPU packages are unavailable for this operating system or architecture. Choose CPU. In Mymio, check the optional Vulkan speech backend for compatible graphics.")
+                raise RuntimeError("These GPU packages are unavailable for this operating system or architecture. Choose CPU. In Yap!, check the optional Vulkan speech backend for compatible graphics.")
             return requested
         if platform.system() == "Darwin":
             if requested == "cuda":
@@ -518,7 +521,7 @@ class Installer:
                     return "cpu"
             raise RuntimeError("Apple GPU packages require Apple Silicon. Choose CPU for this installation.")
         if requested not in {"auto", "cuda"}:
-            raise RuntimeError("Choose Auto, CPU, or CUDA engine packages in Advanced installation. Runtime hardware is managed in Mymio Settings.")
+            raise RuntimeError("Choose Auto, CPU, or CUDA engine packages in Advanced installation. Runtime hardware is managed in Yap! Settings.")
         nvidia = shutil.which("nvidia-smi")
         if not nvidia and os.name == "nt":
             # NVIDIA's standard driver folders work even when its utility was
@@ -600,8 +603,8 @@ class Installer:
                     self._probe_engine_packages(fallback, exact_pins=True)
                 except (OSError, RuntimeError):
                     self._install_engine_packages(fallback, exact_pins=True)
-                return fallback, (f"{name} could not be set up. Mymio verified {TORCH_DEVICE_NAMES[fallback]} for speech. "
-                    "You can open Mymio now and check GPU alternatives under Settings → Performance.")
+                return fallback, (f"{name} could not be set up. Yap! verified {TORCH_DEVICE_NAMES[fallback]} for speech. "
+                    "You can open Yap! now and check GPU alternatives under Settings → Performance.")
             except (OSError, RuntimeError) as error:
                 self.log(f"Speech recovery with {TORCH_DEVICE_NAMES[fallback]} failed. {error}")
         raise RuntimeError(f"{name} could not be set up and CPU speech could not be repaired. Choose CPU in Advanced installation and retry. Check the setup log for details.")
@@ -616,7 +619,7 @@ class Installer:
             check_disk_space(ROOT, device)
             self.stage("Creating your private Python environment…")
             if sys.version_info[:2] != (3, 11):
-                raise RuntimeError("Mymio's engine uses Python 3.11. Start setup.bat or setup.command to prepare it automatically.")
+                raise RuntimeError("The Yap! engine uses Python 3.11. Start setup.bat or setup.command to prepare it automatically.")
             if not PYTHON.exists():
                 self.run([sys.executable, "-m", "venv", VENV])
             self.run([PYTHON, "-c", "import sys; assert sys.version_info[:2] == (3, 11), 'The existing .venv uses another Python version. Rename it to .venv-backup in your file manager, then retry setup.'"])
@@ -631,7 +634,7 @@ class Installer:
                 raise RuntimeError("Node.js is installed without npm. Install Node.js 22 LTS with npm, then retry.")
             env = runtime_env()
             env["PATH"] = str(node.parent) + os.pathsep + env["PATH"]
-            self.stage("Installing Mymio Live…")
+            self.stage("Installing the Yap! workspace…")
             self.run([node, npm_cli, "ci" if (ROOT / "package-lock.json").exists() else "install", "--no-audit", "--no-fund"], env)
             self.stage("Building your local workspace…")
             # Users with an earlier desktop build can keep their copies until
@@ -679,11 +682,11 @@ class Installer:
             return True
         except Exception as error:
             self.log(f"Launcher failed: {error}")
-            show_error(f"Mymio could not open. Run setup again to repair it.\n\n{error}", self.window)
+            show_error(f"Yap! could not open. Run setup again to repair it.\n\n{error}", self.window)
             return False
 
     def close(self) -> None:
-        if self.running and not messagebox.askyesno("Pause setup?", "Mymio can resume when you run setup again. Pause this installation?"):
+        if self.running and not messagebox.askyesno("Pause setup?", "Yap! can resume when you run setup again. Pause this installation?"):
             return
         self.cancelled.set()
         if self.process:
@@ -700,7 +703,7 @@ if __name__ == "__main__":
     try:
         setup_lock.bind(("127.0.0.1", 18766))
     except OSError:
-        show_error("Another Mymio setup is already open, or its local control port is busy. Close the other setup window before retrying.")
+        show_error("Another Yap! setup is already open, or its local control port is busy. Close the other setup window before retrying.")
         sys.exit(1)
     try:
         Installer(tk.Tk()).window.mainloop()
@@ -709,7 +712,7 @@ if __name__ == "__main__":
         folder.mkdir(parents=True, exist_ok=True)
         import traceback
         (folder / "setup-error.log").write_text(traceback.format_exc(), encoding="utf-8")
-        show_error(f"Mymio setup could not open.\n\n{error}\n\nDetails: {folder / 'setup-error.log'}")
+        show_error(f"Yap! setup could not open.\n\n{error}\n\nDetails: {folder / 'setup-error.log'}")
         sys.exit(1)
     finally:
         setup_lock.close()

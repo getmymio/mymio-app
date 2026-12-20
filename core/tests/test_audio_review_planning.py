@@ -23,6 +23,54 @@ def model(changes=None, actions=None):
             "actions": actions or []}
 
 
+def test_fish_review_only_proposes_pace_and_preserves_the_voice_seed():
+    from mymio_heart.audio_review import ReviewContext
+
+    original = ReviewContext(checkpoint_id='fish-drama3', settings_known=True, speed=1,
+                             generation=GenerationOptions(seed=42, language_id='pl', normalize_text=True)).model_dump()
+    issues = [report('digital_artifact'), report('background_music'), report('pacing_slow')]
+    prompt = tuning_prompt(original, issues, {})
+    case = json.loads(prompt[1]['content'])
+    assert 'Fish Audio Drama 3' in prompt[0]['content']
+    assert case['allowed_controls'] == ['speed'] and case['speed_trials'] == [1.05, 1.1]
+    assert case['generation'] == {'seed': 42, 'language_id': 'pl', 'normalize_text': True}
+    unexpected = propose_settings(original, issues, {}, model_output=model({'num_step': 32}))
+    assert unexpected['source'] == 'rules' and [row['key'] for row in unexpected['changes']] == ['speed']
+    candidate = propose_settings(original, issues, {}, model_output=model({'speed': 1.1}))
+    assert candidate['source'] == 'model' and candidate['checkpoint_id'] == 'fish-drama3'
+    assert candidate['generation'] == GenerationOptions(seed=42, language_id='pl', normalize_text=True).model_dump(exclude_none=True)
+    assert candidate['speed'] == 1.1
+    assert ReviewContext(checkpoint_id='fish-drama3', settings_known=True, speed=1).settings_known
+
+
+def test_review_prompt_and_grammar_route_acting_advice_by_engine_and_evidence():
+    original = {**context(), 'checkpoint_id': 'fish-drama3'}
+    issues = [report('flat_tone'), report('laugh_join')]
+    prompt = tuning_prompt(original, issues, {})
+    case = json.loads(prompt[1]['content'])
+    schema = tuning_schema_for_messages(prompt)['properties']
+    fish_actions = {'review_fish_acting', 'review_fish_mood', 'contextual_nonverbals'}
+    assert case['speech_engine'] == 'fish-drama3'
+    assert fish_actions <= set(case['allowed_actions'])
+    assert set(schema['actions']['items']['enum']) == set(case['allowed_actions'])
+    assert 'review_duration' not in case['allowed_actions']
+    assert not schema['changes']['properties']
+
+    result = propose_settings(original, issues, {}, model(actions=['review_fish_acting']))
+    actions = {action['id']: action['detail'] for action in result['actions']}
+    assert result['source'] == 'model' and not result['changes']
+    assert 'Test mood in Greenroom' in actions['review_fish_mood']
+    assert '[laughs]' in actions['contextual_nonverbals']
+    assert 'padding' not in actions['review_phrase_grouping'].lower()
+    assert propose_settings(original, issues, {}, model(actions=['review_duration']))['source'] == 'rules'
+    assert propose_settings(original, [report('quiet_audio')], {}, model(actions=['review_fish_mood']))['source'] == 'rules'
+
+    omni_actions = json.loads(tuning_prompt(context(), issues, {})[1]['content'])['allowed_actions']
+    assert {'review_fish_acting', 'review_fish_mood'}.isdisjoint(omni_actions)
+    assert 'contextual_nonverbals' in omni_actions
+    assert propose_settings(context(), issues, {}, model(actions=['review_fish_acting']))['source'] == 'rules'
+
+
 def test_known_candidate_preserves_identity_language_seed_and_source_objects():
     original = context(seed=456, language_id="pl", instruct="Polish adult voice", normalize_text=False)
     original["expected_text"] = "Cześć! Dziękuję za świetny stream."

@@ -1,0 +1,6 @@
+.greenroom-obs-cue{position:fixed;left:4vw;bottom:7vh;max-width:85vw;padding:16px 21px;border:1px solid #ffffff38;border-radius:9px;background:#15232bef;color:white;font:500 clamp(15px,1.4vw,26px)/1.4 system-ui,sans-serif;animation:greenroom-obs-enter 180ms ease-out both}
+.greenroom-obs-cue span{display:block;margin-bottom:4px;color:#96e5bd;font-size:.68em;font-weight:700;letter-spacing:.045em;text-transform:uppercase}
+.greenroom-obs-cue p{margin:0}
+.greenroom-obs-cue strong{margin-right:.4em}
+@keyframes greenroom-obs-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.greenroom-obs-cue{animation:none}}

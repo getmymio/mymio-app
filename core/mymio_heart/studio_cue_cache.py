@@ -83,7 +83,7 @@ def _versions():
     return values
 
 
-def cue_fingerprint(engine, block, reference_id, checkpoint_id, speed, generation, *, trait_passages=()):
+def cue_fingerprint(engine, block, reference_id, checkpoint_id, speed, generation, *, trait_passages=(), fish_mood=None):
     """Return None for an uncacheable reference, never invent missing evidence."""
     from .omnivoice_runtime import checkpoint_fingerprint
     from .alignment import model_folder
@@ -113,6 +113,10 @@ def cue_fingerprint(engine, block, reference_id, checkpoint_id, speed, generatio
         source = {name: _digest(_stat(package / name)) if (package / name).is_file() else None for name in (
             'engine.py', 'omnivoice_runtime.py', 'speech_cpu.py', 'speech_flow.py', 'alignment.py', 'studio_cue_cache.py',
             'vulkan_backend.py', 'vulkan_worker.py', 'language_codes.py')}
+        from .fish_assets import CHECKPOINT_ID
+        if checkpoint_id == CHECKPOINT_ID:
+            source.update({name: _digest(_stat(package / name)) for name in
+                           ('fish_assets.py', 'fish_backend.py', 'native_controls.py', 'speech_mood.py')})
         if engine.store.data.get('alignment_backend') == 'media-base':
             from .voice_import_models import asset_paths
             timing_assets = asset_paths(engine.store.root, 'whisper-base')
@@ -133,6 +137,8 @@ def cue_fingerprint(engine, block, reference_id, checkpoint_id, speed, generatio
         if trait_passages:
             value['trait_passages'] = [[asdict(passage) for passage in group] for group in trait_passages]
             source['speech_traits.py'] = _digest(_stat(package / 'speech_traits.py'))
+        if fish_mood:
+            value['fish_mood'] = fish_mood
         return hashlib.sha256(json.dumps(value, ensure_ascii=True, sort_keys=True,
             separators=(',', ':'), allow_nan=False).encode('utf-8')).hexdigest()
     except (OSError, ValueError, KeyError, TypeError):

@@ -6,11 +6,12 @@ import {api} from '@/lib/api';
 import {readDonationWebhooks,readyDonationWebhooks} from '@/lib/donation-webhook-status';
 import {useStreamer} from '@/lib/streamer-context';
 import {useHeart} from './workspace';
+import {speechRuntimeAvailable} from '@/lib/voice-checkpoint';
 import type {ProviderConnection} from './connections';
 import type {StreamerTab} from './streamer';
 
 export function StreamerSetupGuide({tab,onNavigate,beforeNavigate}:{tab:StreamerTab;onNavigate:(tab:StreamerTab)=>void;beforeNavigate?:()=>void}){
-  const {health}=useHeart(),{voiceReadiness,voiceCheckError,reloadSettings,setup,dirty,saving,testDraft,loadError}=useStreamer();
+  const {health,checkpoints,profiles}=useHeart(),{voiceReadiness,voiceCheckError,refreshVoiceReadiness,reloadSettings,setup,dirty,saving,testDraft,loadError}=useStreamer();
   const [providers,setProviders]=useState<number|null>(null),[error,setError]=useState('');
   const request=useRef<AbortController|null>(null),mounted=useRef(false);
   const refresh=useCallback(async()=>{
@@ -32,10 +33,13 @@ export function StreamerSetupGuide({tab,onNavigate,beforeNavigate}:{tab:Streamer
   useEffect(()=>{mounted.current=true;const liveStatus=tab==='dashboard'||tab==='connections';if(health&&(providers===null||liveStatus))void refresh();else if(!health)setProviders(null);const timer=liveStatus?setInterval(()=>void refresh(),5000):undefined;return()=>{mounted.current=false;request.current?.abort();request.current=null;if(timer)clearInterval(timer);};},[health,refresh,tab]);
   const configured=Boolean(voiceReadiness?.profile_ids.length);
   const visualOnly=voiceReadiness!==null&&!configured;
-  const voiceProblem=voiceReadiness?.issues[0]?.message || (configured&&health&&!health.engine_available?'Start the speech runtime in Mymio Setup to use this voice.':'');
+  const unavailableVoice=profiles.find(profile=>voiceReadiness?.profile_ids.includes(profile.id)&&!speechRuntimeAvailable(health,checkpoints,profile.checkpoint_id));
+  const voiceProblem=voiceReadiness?.issues[0]?.message || (unavailableVoice?`Check the speech runtime for ${unavailableVoice.name} in Models & training.`:'');
+  const memoryCheck=voiceReadiness?.issues.some(issue=>issue.code==='insufficient_voice_memory') ||
+    voiceReadiness?.warnings?.some(note=>note.code==='voice_memory_recheck');
   const voice=configured&&!voiceProblem;
   const steps=[
-    {name:voiceProblem?'Repair alert voice':'Choose alert voice',tab:'voices' as const,ready:voice||(visualOnly&&setup.visualOnly),help:voiceProblem||'Choose who reads donations aloud, or start with a visual alert.'},
+    {name:memoryCheck?'Check alert voice':voiceProblem?'Repair alert voice':'Choose alert voice',tab:'voices' as const,ready:voice||(visualOnly&&setup.visualOnly),help:voiceProblem||'Choose who reads donations aloud, or start with a visual alert.'},
     {name:'Check message rules',tab:'moderation' as const,ready:setup.filtersReviewed,help:'Check which words are allowed before a message can appear on stream.'},
     {name:'Add source in OBS',tab:'overlay' as const,ready:setup.obsAdded,help:'Copy your overlay URL into OBS so your scene can show alerts.'},
     {name:'Check a test alert',tab:'dashboard' as const,ready:setup.testChecked,help:'Send a dashboard test while OBS is off air. Check the picture and sound.'},
@@ -82,6 +86,8 @@ export function StreamerSetupGuide({tab,onNavigate,beforeNavigate}:{tab:Streamer
       {checkingProvider&&error&&<button type="button" className="button small" onClick={()=>void refresh()}><RefreshCw size={14}/>Check provider status</button>}
     </div>
     {setup.ready&&tab==='voices'&&voiceReadiness?.issues.map(issue=><p key={issue.message}>{issue.message}</p>)}
+    {setup.ready&&tab==='voices'&&voiceReadiness?.warnings?.map(note=><p key={note.message}>{note.message}</p>)}
+    {setup.ready&&tab==='voices'&&memoryCheck&&<button type="button" className="button small" onClick={refreshVoiceReadiness}><RefreshCw size={14}/>Check memory again</button>}
     {setup.ready&&tab==='voices'&&voiceProblem&&!voiceReadiness?.issues.length&&<p>{voiceProblem}</p>}
     {tab==='dashboard'&&setup.obsAdded&&!setup.testChecked&&testDraft.feedback?.kind==='sent'&&<p>After your test appears in OBS, confirm it in the test form below.</p>}
     <details><summary>{complete} of 5 ready · Show setup steps</summary><ol>{steps.map(step=><li key={step.name}><span>{step.ready?<Check size={14}/>:<span aria-hidden="true">○</span>}{step.name}{step.ready?' — checked':''}</span><button type="button" className="text-button" onClick={()=>go(step.tab)}>Open {step.name.toLowerCase()}</button></li>)}</ol><p>This browser remembers your confirmations. Confirm a changed source URL in OBS. After saving design changes, check a fresh test alert.</p></details>

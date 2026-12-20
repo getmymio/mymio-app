@@ -14,6 +14,8 @@ import {LaunchpadNetwork,LaunchpadPair} from './launchpad-network';
 import {LaunchpadSections,type LaunchpadSectionId} from './launchpad-pages';
 import {GroundDashboard,MultiChat} from './launchpad-ground';
 import {LaunchpadQuickControls} from './launchpad-quick-controls';
+import {ObsProductionPanel} from './obs-production';
+import {MeldControls} from './production-meld-controls';
 import {LaunchpadPollPrompt} from './launchpad-poll-prompt';
 import {getBoards,LaunchpadBoardManager} from './launchpad-boards';
 import {tileColor} from './launchpad-tiles';
@@ -153,11 +155,19 @@ export function Launchpad({embedded=false}:{embedded?:boolean}={}){
   const queueLabel=['Donation queue',held>0?`${held} to review`:'',paused?'delivery paused':'',ready?'':'offline'].filter(Boolean).join(', ');
   useEffect(()=>{
     try{
-      setBoardId(localStorage.getItem(boardPreference)??'');
+      const requested=new URLSearchParams(window.location.search).get('board');
+      setBoardId(requested??localStorage.getItem(boardPreference)??'');
       if(compact)setLocked(localStorage.getItem(lockPreference)==='on');
     }catch{}
     if(compact)setLockLoaded(true);
   },[compact]);
+  useEffect(()=>{
+    if (new URLSearchParams(window.location.search).has('board')) return;
+    const board=state?.show_board_id;
+    if (board === undefined) return;
+    try {setBoardId(board ?? localStorage.getItem(boardPreference) ?? '');}
+    catch {setBoardId(board ?? '');}
+  },[state?.show_board_id]);
   useEffect(()=>{
     if(!compact)return;
     const larger=window.matchMedia('(min-width: 700px) and (min-height: 540px), (min-width: 760px) and (pointer: fine)');
@@ -318,12 +328,16 @@ export function Launchpad({embedded=false}:{embedded?:boolean}={}){
     </div>,
     queue:<PadQueue state={state} ready={canOperate} busy={busy} run={run} filter={queueFilter} setFilter={setQueueFilter} compact={compact}/>,
     dashboard:<GroundDashboard state={state} compact={compact} active={active==='dashboard'} operate={canOperate} moderator={moderator} command={command} separateChat={popupChat}
+      privateInbox={!moderator&&remote===false&&!locked}
       replay={id=>void run(id,'queue_replay',{alert_id:id},'Replay sent to the queue.')} overview={<PadOverview state={state}/>}/>,
     chat:<section className="lp-ground lp-popup-chat" aria-label="Live chat feed">
-      <MultiChat state={state} composer={moderator?undefined:{operate:canOperate,command,collapsed:true}}/>
+      <MultiChat state={state} composer={moderator?undefined:{operate:canOperate,command,collapsed:true}} privateInbox={!moderator&&remote===false&&!locked}
+        feature={state.featured_question&&(!moderator||state.featured_question.paired_moderators)?{operate:canOperate,command,compact}:undefined}/>
     </section>,
-    controls:<LaunchpadQuickControls state={state} ready={canOperate} busy={busy} run={run} command={command} moderator={moderator}
-      compact={compact} active={active==='controls'} local={remote===false} locked={locked} onQueue={openQueue} onSaved={message=>setFeedback({message})}/>,
+    controls:<><LaunchpadQuickControls state={state} ready={canOperate} busy={busy} run={run} command={command} moderator={moderator}
+      compact={compact} active={active==='controls'} local={remote===false} locked={locked} onQueue={openQueue} onSaved={message=>setFeedback({message})}/>
+      {remote===false&&active==='controls'&&<><ObsProductionPanel locked={locked||!canOperate}/>
+        <MeldControls locked={locked||!canOperate}/></>}</>,
   }:null;
   return <Surface ref={deck} className={'launchpad-shell'+(embedded?' lp-embedded':' lp-compact')} aria-labelledby="lp-heading" data-popup={popupChat||undefined} data-connected={ready?'true':'false'} data-launchpad-section={active} data-controls-locked={locked||undefined} data-board-capacity={capacity}>
     {embedded?<header className="lp-top">

@@ -2,14 +2,18 @@ import {API} from './api';
 import {readChapters,type ChapterSettings} from './studio-chapters';
 import {validMarkerAlignment,type StudioMarkerSettings} from './studio-markers';
 import {captionInRange,exportCaption,mergeCaptions} from './studio-captions';
+import {readRoomTone,tonePatches,type RoomToneEdit} from './studio-room-tone';
 
 export type VideoRange={start:number;end:number};
 export type VideoWord=VideoRange & {text:string};
 export type VideoCue=VideoWord & {words?:VideoWord[];editedFrom?:string;savedBeforeWordTiming?:boolean};
 export type VideoSuggestion=VideoRange & {title:string;reason:string};
 export type AudioTrack={index:number;title:string;language:string};
-export type VideoSource={id:string;name:string;duration:number;width:number;height:number;has_audio:boolean;audio_tracks?:AudioTrack[];media_url:string;origin?:'obs_replay'|'obs_recording';created_at?:string};
-export type VideoAnalysis={start:number;end:number;language:string|null;cues:VideoCue[];suggestions:VideoSuggestion[]};
+export type EpisodeTrack={source_id:string;name:string;kind:'camera'|'screen'|'audio';offset_seconds:number;duration:number;participant_id?:string;accuracy_seconds?:number|null;has_audio?:boolean;request_type?:'pickup'|'live'|'later';pickup_range?:[number,number]|null};
+export type EpisodeMix={gain_db:number;muted:boolean;cleanup:'off'|'light'|'room';include_pickup?:boolean};
+export type EpisodeEdit={layout:'program'|'grid'|'speaker'|'presentation';featured:string|null;switch_pace:'calm'|'natural'|'quick';smart_mute:boolean;mix:Record<string,EpisodeMix>};
+export type VideoSource={id:string;name:string;duration:number;width:number;height:number;has_audio:boolean;audio_tracks?:AudioTrack[];media_url:string;origin?:'obs_replay'|'obs_recording'|'episode_track'|'episode_preview';created_at?:string;episode_id?:string;episode_title?:string;episode_duration?:number;episode_tracks?:EpisodeTrack[]};
+export type VideoAnalysis={start:number;end:number;language:string|null;cues:VideoCue[];suggestions:VideoSuggestion[];portrait_focus?:'left'|'center'|'right'|null};
 export type HighlightScan=VideoRange & {methods:string[];notice:string;moments:{time:number;evidence:string[]}[]};
 export function validHighlightScan(value:unknown):value is HighlightScan{
   const scan=value as HighlightScan|null;
@@ -22,7 +26,7 @@ export function contextAroundMoment(time:number,seconds:number,duration:number):
   const start=Math.round(Math.max(0,Math.min(duration-length,time-length*.6))*1000)/1000;
   return {start,end:Math.min(duration,Math.round((start+length)*1000)/1000)};
 }
-export type VideoCut=VideoRange & {key:string;title:string};
+export type VideoCut=VideoRange & {key:string;title:string;roomTone?:RoomToneEdit[]};
 export type VideoFormat='source'|'vertical'|'square'|'landscape'|'channel_pair';
 export type VideoFraming='fit'|'fill';
 export type CropFocus='left'|'center'|'right'|'top'|'bottom';
@@ -49,10 +53,12 @@ export function validAutoEdit(value:unknown):value is AutoEditResult{
 }
 type TrackAnnotations={cues:VideoCue[];suggestions:VideoSuggestion[];scans?:HighlightScan[];language:string|null;windows:VideoRange[]};
 type TrackChoices={analysisTrack?:number;exportTrack?:number;otherTracks?:Record<string,TrackAnnotations>};
-export type VideoDraft=StudioMarkerSettings & TrackChoices & TrackAnnotations & {chapters?:ChapterSettings;autoEdit?:AutoEditResult;sourceId:string;captionVersion?:1;cuts:VideoCut[];format:VideoFormat;framing:VideoFraming;focus:CropFocus;captions:boolean;pending:PendingJob|null;output:SavedExport|null;history?:EarlierExport[]};
+export type VideoDraft=StudioMarkerSettings & TrackChoices & TrackAnnotations & {chapters?:ChapterSettings;autoEdit?:AutoEditResult;episode?:EpisodeEdit;sourceId:string;captionVersion?:1;cuts:VideoCut[];format:VideoFormat;framing:VideoFraming;focus:CropFocus;portraitSuggestion?:VideoAnalysis['portrait_focus'];captions:boolean;pending:PendingJob|null;output:SavedExport|null;history?:EarlierExport[]};
 type SavedSource=Pick<VideoSource,'id'|'name'>;
 const storagePrefix='mymio:studio-video:v1:'+API+':';
 export const validStudioId=(id:unknown):id is string=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id);
+export const MAX_STUDIO_CUTS=180;
+export const MAX_STUDIO_CAPTIONS=6000;
 export const VIDEO_ACCEPT='.mp4,.mov,.m4v,.mkv,.webm';
 
 export function switchAnalysisTrack(draft:VideoDraft,index:number):VideoDraft{
@@ -87,9 +93,10 @@ export function rangeProblem(range:VideoRange,duration:number){
   if(cutTime(range)<.1-.000001)return 'The end must be at least 0.1 seconds after the start.';
   return '';
 }
-export function sequenceProblem(ranges:VideoRange[],duration:number){
-  if(ranges.length>32)return 'An edit can contain up to 32 cuts. Remove a cut or combine nearby moments.';
-  if(ranges.reduce((total,r)=>total+cutTime(r),0)>1800+.0001)return 'An export can be up to 30 minutes. Shorten the selected footage.';
+export function sequenceProblem(ranges:VideoRange[],duration:number,episode=false){
+  if(ranges.length>MAX_STUDIO_CUTS)return `An edit can contain up to ${MAX_STUDIO_CUTS} cuts. Remove a cut or combine nearby moments.`;
+  const maxMinutes=episode?120:30;
+  if(ranges.reduce((total,r)=>total+cutTime(r),0)>maxMinutes*60+.0001)return `An export can be up to ${maxMinutes} minutes. Shorten the selected footage.`;
   return ranges.map(r=>rangeProblem(r,duration)).find(Boolean)??'';
 }
 export function speechCuts(cues:VideoCue[]):VideoRange[]{
@@ -118,6 +125,9 @@ export function mergeAnalysis(draft:VideoDraft,analysis:VideoAnalysis):VideoDraf
 export function exportFingerprint(draft:VideoDraft){
   const frame=draft.format!=='source'&&draft.framing==='fill'?['fill',draft.focus]:[];
   if(draft.exportTrack)frame.push('audio-track',String(draft.exportTrack));
+  if(draft.episode)frame.push('episode',JSON.stringify(draft.episode));
+  const patches=tonePatches(draft);
+  if(patches.length)frame.push('room-tone',JSON.stringify(patches));
   return JSON.stringify([draft.cuts.map(r=>[r.start,r.end]),draft.format,draft.captions?relevantCaptions(draft):[],...frame]);
 }
 export function relevantCaptions(draft:VideoDraft){
@@ -163,7 +173,13 @@ export function restoreVideoDraft(id:string,v:VideoDraft|null,firstCut?:VideoCut
           language:typeof work.language==='string'?work.language:null};
       }
     }
-    if(Array.isArray(v.cuts))initial.cuts=v.cuts.filter(r=>storedRange(r)&&typeof r.key==='string'&&typeof r.title==='string').slice(0,32);
+    if(Array.isArray(v.cuts))initial.cuts=v.cuts.filter(r=>storedRange(r)&&typeof r.key==='string'&&typeof r.title==='string')
+      .slice(0,MAX_STUDIO_CUTS).map(c=>c.roomTone?{...c,roomTone:readRoomTone(c.roomTone)}:c);
+    if(v.episode&&['program','grid','speaker','presentation'].includes(v.episode.layout)&&['calm','natural','quick'].includes(v.episode.switch_pace)){
+      const mix=Object.fromEntries(Object.entries(v.episode.mix??{}).filter(([key,value])=>validStudioId(key)&&value&&Number.isFinite(value.gain_db)&&value.gain_db>=-48&&value.gain_db<=12&&typeof value.muted==='boolean'&&['off','light','room'].includes(value.cleanup)).slice(0,24));
+      initial.episode={layout:v.episode.layout,switch_pace:v.episode.switch_pace,featured:validStudioId(v.episode.featured)?v.episode.featured:null,
+        smart_mute:v.episode.smart_mute===true,mix};
+    }
     if(Array.isArray(v.cues))initial.cues=v.cues.filter(r=>storedRange(r)&&typeof r.text==='string')
       .map(c=>v.captionVersion===1?c:{...c,savedBeforeWordTiming:true});
     if(Array.isArray(v.suggestions))initial.suggestions=v.suggestions.filter(r=>storedRange(r)&&typeof r.title==='string'&&typeof r.reason==='string');
@@ -172,6 +188,7 @@ export function restoreVideoDraft(id:string,v:VideoDraft|null,firstCut?:VideoCut
     if(['vertical','square','landscape','channel_pair'].includes(v.format))initial.format=v.format;
     if(v.framing==='fill')initial.framing='fill';
     if(['left','right','top','bottom'].includes(v.focus))initial.focus=v.focus;
+    if(v.portraitSuggestion===null||v.portraitSuggestion==='left'||v.portraitSuggestion==='center'||v.portraitSuggestion==='right')initial.portraitSuggestion=v.portraitSuggestion;
     if(typeof v.captions==='boolean')initial.captions=v.captions;
     if(Array.isArray(v.scans))initial.scans=v.scans.filter(validHighlightScan).slice(0,24);
     if(v.pending&&validStudioId(v.pending.id)&&['analyze','export','scout','prepare'].includes(v.pending.kind))initial.pending=v.pending;
@@ -187,6 +204,13 @@ export function restoreVideoDraft(id:string,v:VideoDraft|null,firstCut?:VideoCut
 export function fullReplayCut(source:VideoSource):VideoCut|undefined{
   const range={start:0,end:source.duration};
   return sequenceProblem([range],source.duration)?undefined:{...range,key:'replay-'+source.id,title:'Full replay'};
+}
+export function firstStudioCut(source:VideoSource):VideoCut|undefined{
+  if(source.origin==='obs_replay')return fullReplayCut(source);
+  if(source.episode_id){
+    const range={start:0,end:Math.min(source.duration,120*60)};
+    if(!sequenceProblem([range],source.duration,true))return {...range,key:'episode-'+source.id,title:'Episode recording'};
+  }
 }
 export function validVideoResult(v:VideoResult){
   const match=typeof v.video_url==='string'&&/^\/api\/studio\/video\/exports\/([a-f0-9]{32})\/video$/.exec(v.video_url);
@@ -205,14 +229,20 @@ export function finishExport(draft:VideoDraft,result:VideoResult):VideoDraft{
 }
 // Preserve both timelines when two desktop tabs edit the same recording.
 const seenDrafts=new Map<string,string|null>();
-export function writeVideoDraft(draft:VideoDraft):'shared'|'tab'{
+export function writeVideoDraft(draft:VideoDraft,allowDisk=false):'shared'|'tab'|'disk'{
   const id=draft.sourceId,key=storagePrefix+id,tabKey=storagePrefix+'tab:'+id;
   const raw=JSON.stringify(draft),current=localStorage.getItem(key);
   if(current!==raw&&(sessionStorage.getItem(tabKey)!==null||(seenDrafts.has(id)&&current!==seenDrafts.get(id)))){
     sessionStorage.setItem(tabKey,raw);
     return 'tab';
   }
-  if(current!==raw)localStorage.setItem(key,raw);
+  if(current!==raw){
+    try{localStorage.setItem(key,raw);}catch(error){
+      // Only fall back on shared writes. A failed private write must never replace another tab's draft.
+      if(!allowDisk)throw error;
+      return 'disk';
+    }
+  }
   seenDrafts.set(id,raw);
   sessionStorage.removeItem(tabKey);
   return 'shared';

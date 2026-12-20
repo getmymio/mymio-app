@@ -34,7 +34,7 @@ test('distinguishes the saved reference from generated speech and exposes a priv
   const testVoice=card.getByRole('link',{name:'Test voice',exact:true});
   await expect(testVoice).toHaveAttribute('href','/sandbox/?voice=clear-voice');
   await testVoice.click();
-  await expect(page.getByRole('heading',{name:'Speech sandbox',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Greenroom',exact:true})).toBeVisible();
   await expect(page.getByRole('combobox',{name:'What would you like to test?'})).toHaveValue('tts');
   await expect(page.getByRole('combobox',{name:'Sandbox voice profile'})).toHaveValue(profile.id);
   expect(heart.requests).toEqual([]);expect(heart.liveRequests).toEqual([]);

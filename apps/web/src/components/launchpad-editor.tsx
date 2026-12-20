@@ -40,6 +40,13 @@ function StepEdit({step,change,state,command,index,moderatorTip,allowTemporary}:
   const listId='lp-targets-'+index;
   const actions=Object.entries(stepLabels).filter(([action])=>action===step.action||
     action!=='chatbot_poll_prompt'&&(action!=='obs_larynx_cycle'||state.larynx_fx_controls)&&(action!=='obs_replay_capture'||state.obs.studio_replay!==undefined)&&
+    (action!=='cue_step'||state.cue_cards_controls)&&
+    (action!=='clear_featured_question'||state.featured_question)&&
+    (action!=='show_highlight'||state.show_highlights_controls)&&
+    (action!=='viewer_highlight'||state.viewer_highlight_controls)&&
+    (action!=='run_interaction'||Boolean(state.interaction_recipes?.length))&&
+    (action!=='interaction_control'||state.interaction_recipes!=null)&&
+    (action!=='media_playlist'||state.media_playlists!=null)&&
     (action!=='obs_larynx_temporary'||allowTemporary&&state.larynx_fx_controls)&&
     (action!=='obs_mute_temporary'||allowTemporary&&state.obs_mute_restore));
   return <div className="lp-step-fields">
@@ -57,6 +64,15 @@ function StepEdit({step,change,state,command,index,moderatorTip,allowTemporary}:
     {step.action==='queue_pause'&&<SwitchField label="Queue state" value={step.value} onLabel="Pause delivery" offLabel="Resume delivery" allowToggle={state.live_state_buttons} onChange={value=>change({...step,value})}/>}
     {step.action==='queue_mute'&&<SwitchField label="Alert sound" value={step.value} onLabel="Mute alerts" offLabel="Unmute alerts" allowToggle={state.live_state_buttons} onChange={value=>change({...step,value})}/>}
     {step.action==='queue_skip'&&<p>Stops the alert that is on screen.</p>}
+    {step.action==='media_playlist'&&<>
+      <label>Playlist action<select value={step.operation} onChange={event=>change({action:'media_playlist',operation:event.target.value as typeof step.operation})}>
+        <option value="play">Play a saved playlist from the beginning</option><option value="next">Play the next clip</option>
+        <option value="pause">Pause playback</option><option value="resume">Resume playback</option><option value="stop">Stop playback</option>
+      </select></label>
+      {step.operation==='play'&&<><label>Saved playlist<PadChoiceSelect options={state.media_playlists??[]} value={step.playlist_id}
+        placeholder="Choose a media playlist" onChange={playlist_id=>change({...step,playlist_id})}/></label>
+        {!state.media_playlists?.length&&<p>Save a playlist in Streamer before adding this action.</p>}</>}
+    </>}
     {step.action==='twitch_snooze_ad'&&<p>Snoozes the next Twitch ad when the channel has a snooze available.</p>}
     {step.action==='chatbot_poll_start'&&<><QuickPollFields value={step.settings} onChange={settings=>change({...step,settings})}/>
       {moderatorTip&&<p>Paired moderators can run this Press button when the poll is its only action.</p>}</>}
@@ -70,6 +86,26 @@ function StepEdit({step,change,state,command,index,moderatorTip,allowTemporary}:
     </>}
     {step.action==='countdown_control'&&<label>Countdown operation<select value={step.operation} onChange={event=>change({...step,operation:event.target.value as typeof step.operation})}>
       <option value="start">Start</option><option value="pause">Pause</option><option value="resume">Resume</option><option value="reset">Reset</option>
+    </select></label>}
+    {step.action==='on_air_widget'&&<>
+      <label>Widget<select aria-label="Widget" value={step.widget} onChange={event=>change({...step,widget:event.target.value as typeof step.widget})}>
+        <option value="lower-third">Lower third</option><option value="sponsor">Sponsor card</option><option value="countdown">Countdown</option><option value="clock">Clock</option>
+        <option value="viewers">Viewer counts</option><option value="now-playing">Now playing</option><option value="levels">Audio levels</option>
+      </select></label>
+      <label>Visibility<select aria-label="Visibility" value={String(step.visible)} onChange={event=>change({...step,visible:event.target.value==='true'})}>
+        <option value="true">Show on output</option><option value="false">Hide</option>
+      </select></label>
+    </>}
+    {step.action==='cue_step'&&<><label>Cue direction<select value={step.direction} onChange={event=>change({...step,direction:event.target.value==='previous'?'previous':'next'})}>
+      <option value="next">Next cue</option><option value="previous">Previous cue</option>
+    </select></label><p>Start a show in Cue Cards to use this button. It follows the show’s OBS scene-switch setting.</p></>}
+    {step.action==='clear_featured_question'&&<p>This removes the question from the featured question OBS source.</p>}
+    {step.action==='show_highlight'&&<label>Highlight name <small>(optional)</small><input maxLength={120} value={step.title??''} onChange={event=>change({...step,title:event.target.value})}/></label>}
+    {step.action==='viewer_highlight'&&<p>Save the current OBS replay in Streamer for private review. Start the Replay Buffer first.</p>}
+    {step.action==='run_interaction'&&<label>Interaction recipe<PadChoiceSelect options={state.interaction_recipes??[]} value={step.recipe_id}
+      onChange={recipe_id=>change({...step,recipe_id:recipe_id??''})} placeholder="Choose an enabled interaction"/></label>}
+    {step.action==='interaction_control'&&<label>Effect control<select value={step.operation} onChange={event=>change({...step,operation:event.target.value as typeof step.operation})}>
+      <option value="pause_clear">Pause and clear</option><option value="resume">Resume</option><option value="clear">Clear active effects</option>
     </select></label>}
     {step.action==='automations_enabled'&&<SwitchField label="Automations" value={step.value} onLabel="Enable automations" offLabel="Pause automations" allowToggle={state.live_state_buttons} onChange={value=>change({...step,value})}/>}
     {step.action==='twitch_create_prediction'&&<>
@@ -164,6 +200,7 @@ function incompleteAction(step:PadStep){
   switch(step.action){
     case 'alert':return !step.text.trim()||Boolean(step.currency&&!/^[A-Za-z]{3}$/.test(step.currency));
     case 'obs_scene':return !step.scene.trim();
+    case 'media_playlist':return step.operation==='play'&&!/^[a-f0-9]{32}$/.test(step.playlist_id??'');
     case 'wait':return !Number.isFinite(step.seconds)||step.seconds<.25||step.seconds>15;
     case 'counter_adjust':return !step.counter_id||step.operation!=='reset'&&(!Number.isInteger(step.amount)||Math.abs(step.amount)>999999999);
     case 'chatbot_poll_prompt':return !Number.isInteger(step.settings.duration)||step.settings.duration<15||step.settings.duration>1800;

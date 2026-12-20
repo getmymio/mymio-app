@@ -1,5 +1,5 @@
 <#
-Mymio's readable Windows launcher.
+The readable Windows launcher for Yap! by Mymio.
 
 The desktop shortcut opens this file in Windows PowerShell. This script shows
 a normal Windows window and starts the existing, local bootstrapper as needed.
@@ -70,7 +70,7 @@ function New-MymioShortcuts {
     param([string]$Directory)
     $icon = New-MymioIcon
     $destinations = if ($Directory) { @([IO.Path]::GetFullPath($Directory)) } else {
-        @([Environment]::GetFolderPath('DesktopDirectory'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'Mymio'))
+        @([Environment]::GetFolderPath('DesktopDirectory'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'Yap! by Mymio'))
     }
     # This Windows COM object writes ordinary .lnk files. No .vbs is involved.
     $shell = New-Object -ComObject WScript.Shell
@@ -78,12 +78,12 @@ function New-MymioShortcuts {
         foreach ($folder in $destinations) {
             [IO.Directory]::CreateDirectory($folder) | Out-Null
           foreach ($shortcutApp in @('', 'Live', 'Studio')) {
-            $shortcutName = if ($shortcutApp) { 'Mymio ' + $shortcutApp } else { 'Mymio' }
+            $shortcutName = if ($shortcutApp) { 'Yap! ' + $shortcutApp } else { 'Yap!' }
             $path = Join-Path $folder ($shortcutName + '.lnk')
             $link = $shell.CreateShortcut($path)
             try {
                 if ((Test-Path -LiteralPath $path) -and $link.Arguments -notlike ('*' + $MymioScript + '*')) {
-                    throw "A different Mymio shortcut already exists at $path. It has been kept."
+                    throw "A different shortcut already exists at $path. It has been kept."
                 }
                 $link.TargetPath = $MymioPowerShell
                 $link.Arguments = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "' + $MymioScript + '"'
@@ -109,10 +109,10 @@ function Get-MymioReadyMessage {
     param($Report)
     if (-not $Report.engine_available) {
         $reason = if ($Report.message -is [string] -and $Report.message.Trim()) { $Report.message.Trim() } else { 'The speech engine is not installed.' }
-        return 'Workspace connected; speech needs setup. ' + $reason + ' To repair: quit Mymio from its tray icon, then choose Setup / repair.'
+        return 'Workspace connected; speech needs setup. ' + $reason + ' Quit Yap! from its tray icon, then choose Setup / repair.'
     }
     if ($null -ne $Report.ffmpeg_available -and -not $Report.ffmpeg_available) {
-        return 'Workspace connected; speech audio tools need repair. Quit Mymio from its tray icon, then choose Setup / repair.'
+        return 'Workspace connected; speech audio tools need repair. Quit Yap! from its tray icon, then choose Setup / repair.'
     }
     return 'Workspace ready. Open My Voices to choose your voice, or Streamer to set up your stream.'
 }
@@ -208,7 +208,7 @@ if ($CreateShortcuts -or $ShortcutOnly) {
 
 [Windows.Forms.Application]::EnableVisualStyles()
 $form = New-Object Windows.Forms.Form
-$form.Text = 'Mymio'
+$form.Text = 'Yap! by Mymio'
 $form.Size = New-Object Drawing.Size(700, 720)
 $form.MinimumSize = New-Object Drawing.Size(620, 700)
 $form.StartPosition = 'CenterScreen'
@@ -222,17 +222,17 @@ for ($index = 0; $index -lt 5; $index++) { $layout.RowStyles.Add((New-Object Win
 $layout.RowStyles.Add((New-Object Windows.Forms.RowStyle([Windows.Forms.SizeType]::Percent, 100))) | Out-Null
 $form.Controls.Add($layout)
 $brand = New-Object Windows.Forms.Label
-$brand.Text = 'mymio.'; $brand.AutoSize = $true
+$brand.Text = 'Yap!'; $brand.AutoSize = $true
 $brand.Font = New-Object Drawing.Font('Segoe UI', 26, [Drawing.FontStyle]::Bold)
 $layout.Controls.Add($brand, 0, 0)
 $intro = New-Object Windows.Forms.Label
-$intro.Text = 'Mymio ' + $Application + '. Both apps share your voices and models.'; $intro.AutoSize = $true
+$intro.Text = 'Your voices and models are available in Live and Studio.'; $intro.AutoSize = $true
 $intro.Margin = New-Object Windows.Forms.Padding(0, 4, 0, 18)
 $layout.Controls.Add($intro, 0, 1)
 $status = New-Object Windows.Forms.Label
 $status.Text = 'Checking your workspace...'; $status.AutoSize = $true
 $status.MaximumSize = New-Object Drawing.Size(590, 0)
-$status.AccessibleName = 'Mymio connection status'
+$status.AccessibleName = 'Yap! connection status'
 $status.Margin = New-Object Windows.Forms.Padding(0, 0, 0, 12)
 $layout.Controls.Add($status, 0, 2)
 $progress = New-Object Windows.Forms.ProgressBar
@@ -260,22 +260,22 @@ function Add-MymioButton {
 
 $script:MymioState = New-MymioLaunchState -Repair:$Setup
 $voices = Add-MymioButton 'Open &My Voices' { Open-MymioVoices }
-$live = Add-MymioButton 'Open Mymio &Live' { Open-MymioPage '/live/streamer/' }
-$studio = Add-MymioButton 'Open Mymio S&tudio' { Open-MymioPage '/studio/editor/' }
-$extensions = Add-MymioButton 'Manage &extensions' { Open-MymioPage '/live/settings/#extensions' }
+$live = Add-MymioButton 'Open &Live alerts' { Open-MymioPage '/live/streamer/' }
+$studio = Add-MymioButton 'Open S&tudio' { Open-MymioPage '/studio/editor/' }
+$extensions = Add-MymioButton 'Manage &add-ons' { Open-MymioPage '/live/addons/' }
 $voices.Enabled = $false; $live.Enabled = $false; $studio.Enabled = $false; $extensions.Enabled = $false
-$restart = Add-MymioButton '&Start Mymio' {
+$restart = Add-MymioButton '&Start Yap!' {
     try {
         if (Request-MymioStart -State $MymioState) {
-            $status.Text = 'Starting Mymio. First-time setup opens its own window.'
+            $status.Text = 'Starting Yap! First-time setup opens in a separate window.'
             $progress.Style = 'Marquee'
             $restart.Enabled = $false
         }
     } catch { $status.Text = $_.Exception.Message; $MymioState.StartRequested = $false }
 }
 $restart.Enabled = $false
-$stopAll = Add-MymioButton 'Stop all Mymio instances' {
-    $answer = [Windows.Forms.MessageBox]::Show($form, "Stop all Mymio instances in this Windows session? Active jobs and live Mymio alerts will be interrupted.`r`n`r`nThis launcher will stay open so you can start Mymio again.", 'Stop all Mymio instances', 'YesNo', 'Warning', 'Button2')
+$stopAll = Add-MymioButton 'Stop all Yap! instances' {
+    $answer = [Windows.Forms.MessageBox]::Show($form, "Stop all Yap! instances in this Windows session? Active jobs and live alerts will be interrupted.`r`n`r`nThis launcher will stay open so you can start Yap! again.", 'Stop all Yap! instances', 'YesNo', 'Warning', 'Button2')
     if ($answer -ne [Windows.Forms.DialogResult]::Yes) { return }
     $timer.Stop()
     $script:MymioHealthTask = $null
@@ -286,23 +286,23 @@ $stopAll = Add-MymioButton 'Stop all Mymio instances' {
     $MymioState.Started = $false
     $MymioState.StartRequested = $false
     $MymioState.RepairRequested = $false
-    $status.Text = 'Stopping Mymio instances...'
+    $status.Text = 'Stopping Yap! instances...'
     $status.Update()
     try {
         $result = Stop-MymioInstances
         if ($result.Remaining.Count) {
-            $MymioState.StopMessage = "Stopped $($result.Stopped) Mymio processes. $($result.Remaining.Count) are still running."
+            $MymioState.StopMessage = "Stopped $($result.Stopped) Yap! processes. $($result.Remaining.Count) are still running."
             $details = ($result.Remaining | ForEach-Object { "$($_.Kind) ($($_.Name), PID $($_.ProcessId))" }) -join "`r`n"
             $reason = $result.Errors -join "`r`n"
-            [Windows.Forms.MessageBox]::Show($form, "$($MymioState.StopMessage)`r`n`r`n$details`r`n$reason", 'Mymio instances still running', 'OK', 'Warning') | Out-Null
+            [Windows.Forms.MessageBox]::Show($form, "$($MymioState.StopMessage)`r`n`r`n$details`r`n$reason", 'Yap! instances still running', 'OK', 'Warning') | Out-Null
         } else {
             $MymioState.Ready = $false
             $MymioState.Bootstrap = $null
-            $summary = if ($result.Stopped -eq 0) { 'No running Mymio instances found.' } else { "Stopped $($result.Stopped) Mymio processes." }
-            $MymioState.StopMessage = $summary + ' Choose Start Mymio when you are ready.'
+            $summary = if ($result.Stopped -eq 0) { 'No running Yap! instances found.' } else { "Stopped $($result.Stopped) Yap! processes." }
+            $MymioState.StopMessage = $summary + ' Choose Start Yap! when you are ready.'
         }
     } catch {
-        $MymioState.StopMessage = 'Could not finish stopping Mymio. ' + $_.Exception.Message
+        $MymioState.StopMessage = 'Could not stop all Yap! instances. ' + $_.Exception.Message
     } finally {
         $status.Text = $MymioState.StopMessage
         $progress.Style = 'Blocks'; $progress.Value = 0
@@ -314,11 +314,11 @@ $stopAll = Add-MymioButton 'Stop all Mymio instances' {
 $repair = Add-MymioButton 'Setup / &repair' {
     try {
         if ($MymioState.Ready) {
-            [Windows.Forms.MessageBox]::Show($form, 'Quit Mymio from its tray icon before changing the installation. Then choose Setup / repair here.', 'Mymio setup', 'OK', 'Information') | Out-Null
+            [Windows.Forms.MessageBox]::Show($form, 'Quit Yap! from its tray icon before changing the installation. Then choose Setup / repair here.', 'Yap! setup', 'OK', 'Information') | Out-Null
             return
         }
         if (Request-MymioStart -State $MymioState -Repair) {
-            $status.Text = 'Complete setup in the setup window. Mymio will connect when it is ready.'
+            $status.Text = 'Finish the setup in the separate window. Yap! will connect when it is ready.'
             $progress.Style = 'Marquee'
             $restart.Enabled = $false
         }
@@ -330,8 +330,8 @@ $source = Add-MymioButton '&View launcher source' {
 $shortcut = Add-MymioButton 'Create &desktop shortcut' {
     try {
         $created = @(New-MymioShortcuts)
-        [Windows.Forms.MessageBox]::Show($form, "Mymio shortcuts are ready on your desktop and in the Start menu.", 'Mymio', 'OK', 'Information') | Out-Null
-    } catch { [Windows.Forms.MessageBox]::Show($form, $_.Exception.Message, 'Mymio shortcuts', 'OK', 'Error') | Out-Null }
+        [Windows.Forms.MessageBox]::Show($form, 'Yap! shortcuts are ready on your desktop and in the Start menu.', 'Yap! by Mymio', 'OK', 'Information') | Out-Null
+    } catch { [Windows.Forms.MessageBox]::Show($form, $_.Exception.Message, 'Yap! shortcuts', 'OK', 'Error') | Out-Null }
 }
 $logs = Add-MymioButton 'Open l&ogs' {
     [IO.Directory]::CreateDirectory($MymioLogs) | Out-Null
@@ -339,7 +339,7 @@ $logs = Add-MymioButton 'Open l&ogs' {
 }
 $close = Add-MymioButton '&Close launcher' { $form.Close() }
 $footer = New-Object Windows.Forms.Label
-$footer.Text = "Close this window to keep Mymio running in the system tray.`r`n`r`nLaunch source: Start Mymio.ps1. Setup source: bootstrap\windows.ps1."
+$footer.Text = "Close this window to keep Yap! running in the system tray.`r`n`r`nLaunch source: Start Mymio.ps1. Setup source: bootstrap\windows.ps1."
 $footer.AutoSize = $true; $footer.MaximumSize = New-Object Drawing.Size(590, 0)
 $footer.Margin = New-Object Windows.Forms.Padding(0, 10, 0, 0)
 $layout.Controls.Add($footer, 0, 5)
@@ -371,7 +371,7 @@ $timer.Add_Tick({
                 }
                 if ($MymioState.RepairRequested -and -not $SmokeTest) {
                     $MymioState.RepairRequested = $false
-                    [Windows.Forms.MessageBox]::Show($form, 'Quit Mymio from its tray icon before changing the installation. Then choose Setup / repair here.', 'Mymio setup', 'OK', 'Information') | Out-Null
+                    [Windows.Forms.MessageBox]::Show($form, 'Quit Yap! from its tray icon before changing the installation. Then choose Setup / repair here.', 'Yap! setup', 'OK', 'Information') | Out-Null
                 }
                 if ($SmokeTest) {
                     $verification = Join-Path $MymioRoot '.runtime\verification'
@@ -389,24 +389,24 @@ $timer.Add_Tick({
                 }
             } elseif ($action -eq 'Start') {
                 [void](Request-MymioStart -State $MymioState -Repair:$Setup)
-                $status.Text = 'Starting Mymio. First-time setup opens its own window.'
+                $status.Text = 'Starting Yap! First-time setup opens in a separate window.'
                 $restart.Enabled = $false
             } elseif ($MymioState.Started -and $MymioState.Bootstrap -and $MymioState.Bootstrap.HasExited -and $MymioState.Bootstrap.ExitCode -ne 0) {
-                $MymioState.Failure = 'Mymio could not start. Open logs for details, then choose Setup / repair.'
+                $MymioState.Failure = 'Yap! could not start. Open logs for details, then choose Setup / repair.'
                 $MymioState.StartRequested = $false; $restart.Enabled = $true
                 $status.Text = $MymioState.Failure; $progress.Style = 'Blocks'; $progress.Value = 0
             } elseif ($action -eq 'Stopped') {
-                $status.Text = if ($MymioState.StopMessage) { $MymioState.StopMessage } else { 'Mymio is stopped. Choose Start Mymio to reconnect, or Setup / repair to change the installation.' }
+                $status.Text = if ($MymioState.StopMessage) { $MymioState.StopMessage } else { 'Yap! is stopped. Choose Start Yap! to reconnect, or Setup / repair to change the installation.' }
                 $progress.Style = 'Blocks'; $progress.Value = 0
             }
             if (-not $healthy -and $MymioState.StartRequested -and (Test-Path -LiteralPath (Join-Path $MymioRoot '.runtime\installed.json')) -and ([DateTime]::UtcNow - $MymioState.StartedAt).TotalSeconds -gt 75) {
-                $status.Text = 'Mymio has not connected yet. Open logs for details, or choose Setup / repair.'
+                $status.Text = 'Yap! has not connected yet. Open logs for details, or choose Setup / repair.'
                 $MymioState.StartRequested = $false; $restart.Enabled = $true
                 $progress.Style = 'Blocks'; $progress.Value = 0
             }
             $script:MymioNextCheck = [DateTime]::UtcNow.AddSeconds(2)
         }
-        if ($SmokeTest -and ([DateTime]::UtcNow - $MymioState.StartedAt).TotalSeconds -gt 15) { $MymioState.Failure = 'No running Mymio Heart was found during GUI smoke test.'; $form.Close(); return }
+        if ($SmokeTest -and ([DateTime]::UtcNow - $MymioState.StartedAt).TotalSeconds -gt 15) { $MymioState.Failure = 'No running Yap! engine was found during the launcher check.'; $form.Close(); return }
         if (-not $MymioHealthTask -and [DateTime]::UtcNow -ge $MymioNextCheck) { $script:MymioHealthTask = $client.GetStringAsync($MymioHeartOrigin + '/api/health') }
     } catch { $MymioState.Failure = $_.Exception.Message; $status.Text = $MymioState.Failure; if ($SmokeTest) { $form.Close() } }
 })

@@ -1,10 +1,27 @@
 """Fixed label-only grammar shared by the local worker and delivery planner."""
 from copy import deepcopy
 import json
+from typing import get_args
+
+from .schemas import FishActingCue
 
 EMOTIONS = ['neutral', 'happy', 'sad', 'angry', 'excited', 'calm', 'tender']
 SPEECH_TYPES = ['normal', 'whisper', 'shout', 'narration', 'conversation', 'chant']
 PACES = {'slow': 0.88, 'normal': 1.0, 'brisk': 1.12}
+FISH_ACTING_CUES = ('none', *get_args(FishActingCue))
+# The typed output of the delivery LLM becomes a bounded acoustic direction.
+# These descriptions also tell the planner what the selected cue will do.
+FISH_ACTING_DIRECTIONS: dict[FishActingCue, str] = {
+    'matter_of_fact': 'speak matter-of-factly',
+    'gentle_reassurance': 'reassure gently',
+    'warm_smile': 'let a small smile color the voice',
+    'dry_teasing': 'tease with a dry edge',
+    'bright_anticipation': 'sound expectant and bright',
+    'held_back_frustration': 'hold back the frustration',
+    'quiet_tension': 'speak with quiet tension',
+    'theatrical_build': 'build emphasis through the phrase',
+    'curious_turn': 'let curiosity rise',
+}
 MAX_GROUPS = 24
 PREDICTION_SCHEMA = {
     'type': 'object', 'properties': {'segments': {
@@ -44,6 +61,9 @@ def prediction_schema_for_messages(messages: list[dict]) -> dict:
     except (TypeError, ValueError):
         return schema
     row_template = schema['properties']['segments']['items']
+    if content.get('engine') == 'fish-drama3':
+        row_template['minItems'] = row_template['maxItems'] = 5
+        row_template['prefixItems'].append({'type': 'string', 'enum': list(FISH_ACTING_CUES)})
     rows = []
     for index in range(len(sections)):
         row = deepcopy(row_template)

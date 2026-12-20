@@ -3,13 +3,17 @@
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {Clapperboard, ExternalLink, FileVideo, Flag, Radio, RefreshCw, Video} from 'lucide-react';
 import {api, mediaUrl} from '@/lib/api';
+import {roomMemory} from '@/lib/studio-progress';
 import {VIDEO_ACCEPT,type VideoSource} from '@/lib/studio-video';
 import type {StudioSourceCue} from '@/lib/studio-markers';
 import {StudioObsReplay} from './studio-obs-replay';
+import {CleanRecordings} from './production-capture-tools';
+import {ShowTimeline} from './show-timeline';
 import './studio-stream-sources.css';
 
-type Props = {onChooseRecording?: (cue?: StudioSourceCue) => void; onClipFile?: (file: File) => void; onEditReplay: (source: VideoSource) => void; obsRequest?: number; active?: boolean};
+type Props = {onChooseRecording?: (cue?: StudioSourceCue) => void; onClipFile?: (file: File) => void; onEditReplay: (source: VideoSource) => void; onOpenHighlight?: (cue:StudioSourceCue,source?:VideoSource)=>void; obsRequest?: number; active?: boolean};
 type Collection = 'clips' | 'markers' | 'kick';
+type Selection=Collection|'obs'|'show';
 type Clip = {id: string; title: string; url: string; duration: number | null; views: number; video_id: string | null; start: number | null};
 type Marker = {id: string; title: string; video_id: string; position: number};
 type Broadcast = {title: string; category: string; started_at: string; live: boolean};
@@ -20,6 +24,7 @@ type Sources = {
 };
 const collections = [
   {id: 'obs', label: 'OBS replay', icon: Video},
+  {id: 'show', label: 'Show highlights', icon: Flag},
   {id: 'clips', label: 'Twitch clips', icon: Clapperboard},
   {id: 'markers', label: 'Twitch markers', icon: Flag},
   {id: 'kick', label: 'Kick broadcast', icon: Radio},
@@ -76,6 +81,7 @@ function SourceCollection({collection, onChooseRecording, onClipFile}: Pick<Prop
   const [data, setData] = useState<Sources | null>(null);
   const [version, setVersion] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [token, setToken] = useState('');
   const [connecting, setConnecting] = useState(false);
@@ -84,36 +90,51 @@ function SourceCollection({collection, onChooseRecording, onClipFile}: Pick<Prop
   const [manual, setManual] = useState<{id: string; url: string} | null>(null);
   const task = useRef<AbortController | null>(null);
   const tokenTask = useRef<AbortController | null>(null);
+  const accessTokenInput = useRef<HTMLInputElement>(null);
+  const focusReconnect = useRef(false);
   const path = kick ? 'kick' : 'twitch/' + collection;
 
   useEffect(() => {
     const request = new AbortController();
-    setLoading(true); setError(''); setData(null); setManual(null);
-    api<Sources>('/api/studio/platforms/' + path, {signal:request.signal, cache:'no-store'})
-      .then(next => {if (!request.signal.aborted) setData(next);})
+    setLoading(true); setLoadError('');
+    api<Sources>('/api/studio/platforms/' + path, {signal:AbortSignal.any([request.signal,AbortSignal.timeout(15000)]), cache:'no-store'})
+      .then(next => {
+        if (request.signal.aborted) return;
+        if (typeof next?.connected !== 'boolean') throw new Error('Studio could not read this source. Refresh to try again.');
+        setData(next);
+        setManual(previous => previous && next.connected && next.can_download && next.clips?.some(clip=>clip.id===previous.id) ? previous : null);
+      })
       .catch(e => {
         if (request.signal.aborted) return;
-        setError(e.message);
-        if (e.status === 401) setData({connected:false,channel:null});
+        setLoadError(e.name==='TimeoutError' ? `${provider} took too long to respond. Refresh to try again.` : e.message);
+        if (e.status === 401 || e.status === 403) {
+          setData(e.status===401?{connected:false,channel:null}:null);setManual(null);
+        }
       })
       .finally(() => {if (!request.signal.aborted) setLoading(false);});
     return () => request.abort();
-  }, [version, path]);
+  }, [version, path, provider]);
   useEffect(() => () => {
     task.current?.abort(); task.current = null;
     tokenTask.current?.abort();
   }, []);
+  useEffect(()=>{
+    if (data?.connected===false && focusReconnect.current) {
+      focusReconnect.current=false;
+      accessTokenInput.current?.focus();
+    }
+  },[data?.connected]);
 
   async function connect(event: FormEvent) {
     event.preventDefault();
     if (connecting || !token.trim()) return;
     const controller = new AbortController();
     tokenTask.current = controller;
-    setConnecting(true); setError('');
+    setConnecting(true); setError('');setLoadError('');
     try {
       await api('/api/launchpad/' + provider.toLowerCase(), {method:'PUT', headers:{'X-Mymio-Launchpad':'1'},
         body:JSON.stringify({token:token.trim(),studio_task:!kick&&collection==='clips'&&data?.connected?'download':collection}), signal:controller.signal});
-      if (!controller.signal.aborted) {setToken(''); setVersion(v => v + 1);}
+      if (!controller.signal.aborted) {setToken(''); setData(null); setManual(null); setVersion(v => v + 1);}
     } catch (e) {
       if (!controller.signal.aborted) setError((e as Error).message);
     } finally {if (!controller.signal.aborted) setConnecting(false);}
@@ -147,7 +168,9 @@ function SourceCollection({collection, onChooseRecording, onClipFile}: Pick<Prop
       }
     } catch (e) {
       if (!controller.signal.aborted) {
-        if ((e as {status?:number}).status === 401) setData({connected:false,channel:null});
+        if ((e as {status?:number}).status === 401) {
+          focusReconnect.current=true;setData({connected:false,channel:null});setManual(null);
+        }
         setError(e instanceof TypeError
           ? 'The browser could not open the clip directly. Use Save MP4, then choose the saved recording.'
           : (e as Error).message);
@@ -169,36 +192,41 @@ function SourceCollection({collection, onChooseRecording, onClipFile}: Pick<Prop
   return <div className="studio-source-results">
     <div className="studio-source-heading"><div><h3>{kick ? 'Your Kick broadcast' : collection === 'markers' ? 'Latest Twitch broadcast markers' : 'Top Twitch clips from the last seven days'}</h3>
       {data?.connected && <p>Connected as {data.channel}.</p>}</div>
-      <button type="button" className="button small" disabled={loading || !!clipBusy || connecting} onClick={() => setVersion(v => v + 1)}><RefreshCw size={14}/> Refresh</button></div>
-    {loading && <p role="status">Checking {provider}…</p>}
+      <button type="button" className="button small" disabled={loading || !!clipBusy || connecting} onClick={() => {setError('');setVersion(v => v + 1);}}><RefreshCw size={14} className={loading?'spin':undefined}/> Refresh</button></div>
+    {loading && <p role="status">{data ? `Refreshing ${provider}…` : `Checking ${provider}…`}</p>}
+    {loadError && <p role="alert" className="notice">{data?.connected ? 'Showing the last loaded results. ' : ''}{loadError}</p>}
     {error && <p role="alert" className="notice">{error}</p>}
     {allowConnect && <details key={String(data.connected)} open={!data.connected} className="studio-source-connect">
       <summary>{data.connected ? (kick?'Enable Kick broadcast details':collection==='markers'?'Enable Twitch markers':'Enable clip downloads') : 'Connect ' + provider}</summary>
       <p>{kick ? 'Read your channel title, category and live start time.' : collection === 'markers' ? 'Find timestamps you marked on your most recent Twitch archive.' : 'Browse clips made from your channel. Clip downloads need broadcaster or editor permission.'}</p>
-      <form onSubmit={connect}><label>{provider} user access token<input type="password" autoComplete="off" value={token} maxLength={4096} onChange={e => setToken(e.target.value)}/></label>
+      <form onSubmit={connect}><label>{provider} user access token<input ref={accessTokenInput} type="password" autoComplete="off" value={token} maxLength={4096} onChange={e => setToken(e.target.value)}/></label>
         <button className="button small" disabled={!token.trim() || connecting}>{connecting ? 'Connecting…' : data.connected ? 'Update connection' : 'Connect ' + provider}</button></form>
       <p>{data.connected?'Use a token for '+data.channel+' with its existing permissions plus ':'Studio shares this channel connection with Live. The token needs '}{permission}. <a href={kick ? 'https://docs.kick.com/getting-started/generating-tokens-oauth2-flow' : 'https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/'} target="_blank" rel="noreferrer">Token setup</a></p>
     </details>}
     {data?.connected && collection === 'clips' && <>
-      {!twitchClipRows.length && <p>No clips in the last seven days. A saved recording also works.</p>}
-      <ul>{twitchClipRows.map(clip => <li key={clip.id}><div><strong>{clip.title}</strong><small>{clip.duration != null ? clock(clip.duration) + ' · ' : ''}{clip.views.toLocaleString()} views</small></div>
+      {!twitchClipRows.length && <p>No clips in the last seven days. You can still choose a saved recording.</p>}
+      <ul aria-label="Twitch clips">{twitchClipRows.map(clip => <li key={clip.id}><div className="studio-source-item"><strong>{clip.title}</strong><small>{clip.duration != null ? clock(clip.duration) + ' · ' : ''}{clip.views.toLocaleString()} views</small></div>
         <div className="studio-source-actions"><a className="button small" href={clip.url} target="_blank" rel="noreferrer">Watch <ExternalLink size={13}/></a>
-          {clip.start != null && clip.duration && clip.video_id && onChooseRecording ? <button className="button small" onClick={() => onChooseRecording({title:clip.title, start:clip.start!, end:clip.start!+clip.duration!, source:'Twitch VOD ' + clip.video_id})}>Use VOD time</button> : null}
-          {data.can_download && <button className="button primary small" disabled={!!clipBusy} onClick={() => void openClip(clip)}>{clipBusy === clip.id ? 'Preparing clip…' : onClipFile ? 'Edit clip' : 'Get MP4'}</button>}
-          {clipBusy === clip.id && <button className="button small" onClick={() => {
+          {clip.start != null && clip.duration && clip.video_id && onChooseRecording ? <button className="button small" title="Use this clip’s timestamp with a local recording" onClick={() => onChooseRecording({title:clip.title, start:clip.start!, end:clip.start!+clip.duration!, source:'Twitch VOD ' + clip.video_id})}>Use VOD time</button> : null}
+          {data.can_download && <button type="button" className={`button small${manual?.id===clip.id&&!clipBusy?'':' primary'}`} disabled={!!clipBusy||connecting} data-studio-clip-action onClick={() => void openClip(clip)}>{clipBusy === clip.id ? 'Preparing clip…' : onClipFile ? 'Edit clip' : 'Get MP4'}</button>}
+          {clipBusy === clip.id && <button type="button" className="button small" onClick={event => {
             task.current?.abort(); task.current = null; setClipBusy('');
+            const edit=event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('[data-studio-clip-action]');
+            requestAnimationFrame(()=>edit?.focus());
           }}>Cancel transfer</button>}
-          {manual?.id === clip.id && <a className="button small" href={manual.url} target="_blank" rel="noreferrer">Save MP4 <ExternalLink size={13}/></a>}
-        </div>{clipBusy===clip.id&&download.bytes>0&&<div className="studio-clip-progress"><progress aria-label="Clip download progress" value={download.total>0?Math.min(download.bytes,download.total):undefined} max={download.total||1}/><span>{(download.bytes/MB).toFixed(1)} MB{download.total>0?' of '+(download.total/MB).toFixed(1)+' MB':''}</span></div>}</li>)}</ul>
+          {manual?.id === clip.id && <a className={`button small${clipBusy?'':' primary'}`} href={manual.url} target="_blank" rel="noreferrer">Save MP4 <ExternalLink size={13}/></a>}
+        </div>{clipBusy===clip.id&&<div className="studio-clip-progress"><progress aria-label="Clip download progress" value={download.total>0?Math.min(download.bytes,download.total):undefined} max={download.total||1}/>
+          {download.bytes>0?<span>{(download.bytes/MB).toFixed(1)} MB{download.total>0?' of '+(download.total/MB).toFixed(1)+' MB':''}</span>:<span role="status">Preparing {clip.title} for the editor…</span>}
+        </div>}</li>)}</ul>
     </>}
     {collection === 'markers' && data?.can_read_markers && <>
-      {markers.length ? <p>Choose a marker, then match it to your local recording in the video editor.</p> : <p>No markers were found on the most recent saved broadcast.</p>}
-      <ul>{markers.map(m => <li key={m.video_id + '/' + m.id}><div><strong>{m.title}</strong><small>{clock(m.position)} · Twitch VOD {m.video_id}</small></div><div className="studio-source-actions">
+      {markers.length ? <p>Choose a marker, then match it to your local recording in the video editor.</p> : <p>No markers were found on the most recent saved broadcast. Open a local recording to set your own marks.</p>}
+      <ul aria-label="Twitch markers">{markers.map(m => <li key={m.video_id + '/' + m.id}><div className="studio-source-item"><strong>{m.title}</strong><small>{clock(m.position)} · Twitch VOD {m.video_id}</small></div><div className="studio-source-actions">
         <a className="button small" target="_blank" rel="noreferrer" href={'https://www.twitch.tv/videos/' + m.video_id + '?t=' + Math.floor(m.position) + 's'}>Watch <ExternalLink size={13}/></a>
         {onChooseRecording && <button className="button small" onClick={() => onChooseRecording({title:m.title,start:Math.max(0,m.position-10),end:m.position+20,moment:m.position,source:'Twitch VOD '+m.video_id})}>Use marker</button>}
       </div></li>)}</ul>
     </>}
-    {kick && <><p>Kick provides channel and live broadcast details. Choose your OBS recording or a clip you saved from Kick for the actual footage.</p>
+    {kick && <><p>Use Kick’s live timestamp with an OBS recording or a clip you saved from Kick.</p>
       {broadcast && <div className="studio-source-broadcast"><div><strong>{broadcast.title || data?.channel}</strong><small>{broadcast.live ? 'Live now' : 'Offline'}{broadcast.category && ' · '+broadcast.category}</small></div>
         {canMarkKick && onChooseRecording && <button type="button" className="button small" onClick={() => {
           const end = Math.max(1, Math.floor((Date.now()-started)/1000));
@@ -208,14 +236,16 @@ function SourceCollection({collection, onChooseRecording, onClipFile}: Pick<Prop
       {canMarkKick && <p>Marks use elapsed time from the start of this broadcast. Check the timing against your recording.</p>}
       {data?.can_read_channel&&(!broadcast?<p>Kick has no broadcast details for this channel yet. Refresh when the stream starts, or choose a saved recording below.</p>:broadcast.live&&!canMarkKick?<p>Kick hasn’t supplied a usable start time yet. Refresh to check again, or enter a timestamp in the video editor.</p>:null)}
     </>}
-    {onChooseRecording && <div className="studio-source-local"><button className="button" onClick={() => onChooseRecording()}><FileVideo size={16}/> Choose a local recording</button></div>}
   </div>;
 }
 
 export function StudioStreamSources(props: Props) {
-  const [selected, setSelected] = useState<Collection|'obs'|null>(null);
+  const [selected, setSelected] = useState<Selection|null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  function remember(id:Collection|'obs',replace=false){
+  useEffect(()=>{
+    if(selected&&props.active!==false)try{localStorage.setItem(roomMemory+':provider',selected);}catch{/* Optional preference. */}
+  },[selected,props.active]);
+  function remember(id:Selection,replace=false){
     setSelected(id);
     const url=new URL(location.href);
     if(url.searchParams.get('source')===id)return;
@@ -224,12 +254,13 @@ export function StudioStreamSources(props: Props) {
     else history.pushState(history.state,'',url);
   }
   useEffect(()=>{
+    if(props.active===false)return;
     const restore=()=>{
       const id=new URL(location.href).searchParams.get('source');
       setSelected(collections.find(item=>item.id===id)?.id??'obs');
     };
     restore();window.addEventListener('popstate',restore);return()=>window.removeEventListener('popstate',restore);
-  },[]);
+  },[props.active]);
   useEffect(()=>{if(props.obsRequest)remember('obs',true);},[props.obsRequest]);
   function chooseRecording(cue?:StudioSourceCue){
     if(cue||!props.onClipFile){props.onChooseRecording?.(cue);return;}
@@ -239,10 +270,16 @@ export function StudioStreamSources(props: Props) {
     <input ref={fileInput} type="file" accept={VIDEO_ACCEPT} className="sr-only" tabIndex={-1} aria-label="Local footage for Studio" onChange={event=>{
       const chosen=event.target.files?.[0];event.target.value='';if(chosen)props.onClipFile?.(chosen);
     }}/>
-    <div className="studio-source-select" role="group" aria-label="Stream source">
-      {collections.map(({id,label,icon:Icon}) => <button key={id} type="button" aria-pressed={selected===id} onClick={() => {if(id!==selected)remember(id);}}><Icon size={16}/>{label}</button>)}
+    <div className="studio-source-toolbar">
+      <div className="studio-source-select" role="group" aria-label="Stream source">
+        {collections.map(({id,label,icon:Icon}) => <button key={id} type="button" aria-pressed={selected===id} onClick={() => {if(id!==selected)remember(id);}}><Icon aria-hidden="true" size={16}/>{label}</button>)}
+      </div>
+      {(props.onChooseRecording||props.onClipFile)&&<button type="button" className="button small studio-source-local" onClick={()=>chooseRecording()}><FileVideo size={15} aria-hidden="true"/>Choose a local recording</button>}
     </div>
-    <div hidden={selected!=='obs'}><StudioObsReplay active={selected==='obs'&&props.active!==false} onEdit={props.onEditReplay} onLocal={chooseRecording}/></div>
-    {selected&&selected!=='obs'&&props.active!==false&&<SourceCollection key={selected} collection={selected} onChooseRecording={chooseRecording} onClipFile={props.onClipFile}/>}
+    <div hidden={selected!=='obs'}><StudioObsReplay active={selected==='obs'&&props.active!==false} onEdit={props.onEditReplay}/>
+      {selected==='obs'&&props.active!==false&&<CleanRecordings/>}
+    </div>
+    {selected==='show'&&props.active!==false&&props.onOpenHighlight&&<ShowTimeline onOpen={props.onOpenHighlight}/>}
+    {selected&&selected!=='obs'&&selected!=='show'&&props.active!==false&&<SourceCollection key={selected} collection={selected} onChooseRecording={chooseRecording} onClipFile={props.onClipFile}/>}
   </section>;
 }

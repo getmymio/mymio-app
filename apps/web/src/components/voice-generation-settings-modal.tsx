@@ -5,6 +5,7 @@ import {Check,LoaderCircle,RotateCcw,Save} from 'lucide-react';
 import {API,api,type GenerationOptions,type SpeechTraits} from '@/lib/api';
 import {application,appUrl} from '@/lib/application';
 import {updateGeneration} from '@/lib/experimental-generation';
+import {FISH_DRAMA3_CHECKPOINT,speechRuntimeAvailable} from '@/lib/voice-checkpoint';
 import {ChatDialog} from './chat-dialog';
 import {useHeart} from './heart-context';
 import {NATIVE_GENERATION_DEFAULTS,VoiceGenerationControls,VoiceRenderingQuality,validGeneration} from './voice-generation-controls';
@@ -29,8 +30,10 @@ const problem=(failure:unknown)=>{
 
 /** Edits are local until Save settings. Only the comparison action renders audio. */
 export function VoiceGenerationSettingsModal({voiceId,initialProposal,onSaved,onClose,online=true}:{voiceId:string;initialProposal?:Omit<VoiceGenerationSettingsProposal,'speed'>&{speed?:number};onSaved?:(settings:VoiceGenerationSettings)=>void;onClose:()=>void;online?:boolean}){
-  const {profiles,references,health}=useHeart();
+  const {profiles,references,health,checkpoints}=useHeart();
   const profile=profiles.find(item=>item.id===voiceId);
+  const usesFish=profile?.checkpoint_id===FISH_DRAMA3_CHECKPOINT;
+  const engineAvailable=speechRuntimeAvailable(health,checkpoints,profile?.checkpoint_id);
   const [saved,setSaved]=useState<VoiceGenerationSettings|null>(null),[generation,setGeneration]=useState<GenerationOptions|null>(null),[speed,setSpeed]=useState(1);
   const [speechTraits,setSpeechTraits]=useState<SpeechTraits|null|undefined>(undefined);
   const [busy,setBusy]=useState<'load'|'save'|'check'|''>('load'),[error,setError]=useState(''),[notice,setNotice]=useState(''),[uncertain,setUncertain]=useState(false),[storageWarning,setStorageWarning]=useState('');
@@ -40,6 +43,7 @@ export function VoiceGenerationSettingsModal({voiceId,initialProposal,onSaved,on
   const draftKey=`mymio:voice-generation-settings:v1:${API}:${voiceId}`;
   const current={generation,speed,speech_traits:speechTraits};
   const valid=allowed(current),dirty=Boolean(saved&&valid&&!same(saved,current)),traitError=speechTraitsError(speechTraits);
+  const fishFixedDuration=usesFish&&generation?.duration!=null;
 
   function restoreValues(settings:VoiceGenerationSettingsProposal,defaultTraits?:SpeechTraits|null){
     setGeneration(settings.generation);setSpeed(settings.speed);
@@ -96,7 +100,8 @@ export function VoiceGenerationSettingsModal({voiceId,initialProposal,onSaved,on
         }
       }else{
         const restored=proposal.current?null:restore.current;
-        const candidate=proposal.current?{...proposal.current,speed:proposal.current.speed??value.speed}:null;
+        const candidate=proposal.current?{...proposal.current,speed:proposal.current.speed??value.speed,
+          generation:usesFish?value.generation:proposal.current.generation}:null;
         const next=candidate&&allowed(candidate)?candidate:restored?.settings??value;
         restoreValues(next,value.speech_traits);setUncertain(Boolean(restored?.unconfirmed));
         if(restored?.unconfirmed){
@@ -127,7 +132,7 @@ export function VoiceGenerationSettingsModal({voiceId,initialProposal,onSaved,on
     const observer=new ResizeObserver(sync);observer.observe(header);sync();return()=>observer.disconnect();
   },[ready]);
   async function save(event:FormEvent){
-    event.preventDefault();if(!saved||busy||!online||!valid||!dirty||uncertain||traitError)return;
+    event.preventDefault();if(!saved||busy||!online||!valid||!dirty||uncertain||traitError||fishFixedDuration)return;
     if(hasProfileDraft()){setProfileDraftBlocked(true);setNotice('Your pending voice settings are kept. Finish or cancel the separate profile draft before saving these controls.');return;}
     const sendsTraits=Boolean(saved.speech_traits||speechTraits);
     const submitted={...choices(current),...(sendsTraits?{speech_traits:normalizeSpeechTraits(speechTraits)??null}:{})};
@@ -165,24 +170,29 @@ export function VoiceGenerationSettingsModal({voiceId,initialProposal,onSaved,on
       {ready&&saved&&<>
         {proposal.current&&<p className="voice-generation-settings-proposal">Proposed settings need a listening comparison. Save only when you want future generations of <strong>{saved.name}</strong> to use these controls.</p>}
         <fieldset className="voice-generation-settings-controls" disabled={blocking}>
-          <div className="voice-generation-quality">
+          {usesFish?<>
+            <p className="muted">Fish Audio Drama 3 handles expressive delivery and uses the speaking pace below.</p>
+            {fishFixedDuration&&<div className="notice"><p>Switch to natural speech length to use this voice with Fish Audio Drama 3.</p><button type="button" className="button small" onClick={()=>edit(()=>setGeneration(value=>value?{...value,duration:null}:value))}>Use natural speech length</button></div>}
+            <details><summary>Repeatability</summary><label>Seed<input aria-label="Fish Audio seed" type="number" min={-1} max={4294967295} step={1} value={generation?.seed??-1} onChange={event=>edit(()=>setGeneration({...generation??NATIVE_GENERATION_DEFAULTS,seed:Number(event.target.value)}))}/><small>Use −1 for a different take each time. Use a fixed number to compare settings.</small></label></details>
+            <label className="check-label"><input type="checkbox" checked={generation?.normalize_text??false} onChange={event=>edit(()=>setGeneration({...generation??NATIVE_GENERATION_DEFAULTS,normalize_text:event.target.checked}))}/>Write out whole numbers in the speech language</label>
+          </>:<div className="voice-generation-quality">
             <VoiceRenderingQuality steps={(generation??NATIVE_GENERATION_DEFAULTS).num_step} describedBy="voice-rendering-quality-help"
               onChange={num_step=>edit(()=>setGeneration(updateGeneration(generation??NATIVE_GENERATION_DEFAULTS,{num_step})))}/>
             <p id="voice-rendering-quality-help">Fast uses fewer processing steps and can change the delivery. Standard uses 32 steps. Both use the same model, so peak memory needs are similar.</p>
-          </div>
-          {profile&&<VoiceStepComparison key={profile.id} profile={profile} language={generation?.language_id??profile.samples?.find(s=>s.reference_id===profile.reference_id)?.language_id??references.find(r=>r.id===profile.reference_id)?.language_id}
-            generation={generation} speed={speed} traits={speechTraits} disabled={blocking||!valid||Boolean(traitError)||!health?.engine_available} onChoose={value=>edit(()=>setGeneration(value))}/>}
-          <label>Speaking pace<input aria-label="Voice speaking speed" type="number" min={.5} max={2} step={.01} required value={speed} onChange={event=>edit(()=>setSpeed(Number(event.target.value)))}/><small>Controls how quickly the words are spoken. 1× is normal. A fixed output duration overrides this setting.</small></label>
+          </div>}
+          {profile&&!usesFish&&<VoiceStepComparison key={profile.id} profile={profile} language={generation?.language_id??profile.samples?.find(s=>s.reference_id===profile.reference_id)?.language_id??references.find(r=>r.id===profile.reference_id)?.language_id}
+            generation={generation} speed={speed} traits={speechTraits} disabled={blocking||!valid||Boolean(traitError)||!engineAvailable} onChoose={value=>edit(()=>setGeneration(value))}/>}
+          <label>Speaking pace<input aria-label="Voice speaking speed" type="number" min={.5} max={2} step={.01} required value={speed} onChange={event=>edit(()=>setSpeed(Number(event.target.value)))}/><small>Controls how quickly the words are spoken. 1× is normal.{!usesFish&&' A fixed output duration overrides this setting.'}</small></label>
           <VoiceSpeechTraits value={speechTraits} onChange={value=>edit(()=>setSpeechTraits(value))}
             profile={profile} recordings={references} language={generation?.language_id??saved.generation?.language_id}
-            generation={generation} speed={speed} blocked={blocking} canRender={Boolean(valid&&health?.engine_available)}/>
-          <VoiceGenerationControls value={generation} onChange={value=>edit(()=>setGeneration(value))} disabled={blocking} allOptions qualityOutside/>
+            generation={generation} speed={speed} blocked={blocking} canRender={Boolean(valid&&engineAvailable)}/>
+          {!usesFish&&<VoiceGenerationControls value={generation} onChange={value=>edit(()=>setGeneration(value))} disabled={blocking} allOptions qualityOutside/>}
         </fieldset>
         {!valid&&<p className="notice error-text" role="alert">Check the generation controls and keep speaking speed between 0.5× and 2× before saving.</p>}
-        <details className="voice-generation-settings-saved"><summary>Currently saved settings</summary><p>{saved.name} · {saved.speed}× speed · {saved.generation?`${saved.generation.num_step} generation steps`:'OmniVoice engine defaults'}</p><pre>{JSON.stringify(choices(saved),null,2)}</pre></details>
+        <details className="voice-generation-settings-saved"><summary>Currently saved settings</summary><p>{saved.name} · {saved.speed}× speed · {usesFish?'Fish Audio Drama 3':saved.generation?`${saved.generation.num_step} generation steps`:'OmniVoice engine defaults'}</p><pre>{JSON.stringify(choices(saved),null,2)}</pre></details>
         {uncertain&&<p className="notice" role="status">The earlier save is unconfirmed or another window changed these settings. Check saved settings before retrying. Your pending values stay here.</p>}
         {discarding&&<div className="voice-generation-settings-exit" role="status"><p>{uncertain?'The last save may still have completed.':'Your edits have not been saved.'} Keep this draft for later, or discard the pending edit. Saved voice settings and recordings stay in place.</p><div><button type="button" className="button" onClick={onClose}>Close and keep draft</button><button type="button" className="button" onClick={()=>{remember(null);onClose();}}>Discard draft and close</button><button type="button" className="text-button" onClick={()=>setDiscarding(false)}>Keep editing</button></div></div>}
-        <footer className="voice-generation-settings-actions"><button type="submit" className="button primary" disabled={blocking||!dirty||!valid||Boolean(traitError)}>{busy==='save'?<LoaderCircle size={15} className="spin"/>:dirty?<Save size={15}/>:<Check size={15}/>}Save settings</button><button type="button" className="button" disabled={Boolean(busy)} onClick={close}>{dirty||uncertain?'Cancel':'Done'}</button><button type="button" className="text-button" disabled={blocking} onClick={()=>edit(()=>{setGeneration(null);setSpeed(1);setSpeechTraits(null);})}><RotateCcw size={14}/>Restore defaults in draft</button>{uncertain&&<button type="button" className="button" disabled={Boolean(busy)||!online} onClick={()=>void load(true)}>Check saved settings</button>}</footer>
+        <footer className="voice-generation-settings-actions"><button type="submit" className="button primary" disabled={blocking||!dirty||!valid||Boolean(traitError)||fishFixedDuration}>{busy==='save'?<LoaderCircle size={15} className="spin"/>:dirty?<Save size={15}/>:<Check size={15}/>}Save settings</button><button type="button" className="button" disabled={Boolean(busy)} onClick={close}>{dirty||uncertain?'Cancel':'Done'}</button><button type="button" className="text-button" disabled={blocking} onClick={()=>edit(()=>{setGeneration(null);setSpeed(1);setSpeechTraits(null);})}><RotateCcw size={14}/>Restore defaults in draft</button>{uncertain&&<button type="button" className="button" disabled={Boolean(busy)||!online} onClick={()=>void load(true)}>Check saved settings</button>}</footer>
         <p className="voice-generation-settings-scope">These settings apply to new audio generated with this voice.</p>
       </>}
     </form>

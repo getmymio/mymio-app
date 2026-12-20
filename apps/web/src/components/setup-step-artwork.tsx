@@ -166,7 +166,7 @@ function Training({variant}:{variant:SetupArtVariant}) {
 }
 type Finish={origin:string;what:string;icon:LucideIcon;destination:string;action:string;next:LucideIcon};
 const nextActions:Partial<Record<SetupArtVariant,Finish>>={
-  test:{origin:'Saved voice',what:'Reference and transcript',icon:UserRound,destination:'Speech Sandbox',action:'Test a sentence privately',next:Headphones},
+  test:{origin:'Saved voice',what:'Reference and transcript',icon:UserRound,destination:'Greenroom',action:'Test a sentence privately',next:Headphones},
   record:{origin:'Voice library',what:'Start with a voice source',icon:Folder,destination:'Add a voice',action:'Record, upload or import',next:Mic},
   review:{origin:'Voice library',what:'A saved item to review',icon:FileAudio,destination:'My Voices',action:'Review the suggested item',next:SquarePen},
   profile:{origin:'Saved recording',what:'Transcript available',icon:FileCheck2,destination:'Add a voice',action:'Name your first voice',next:UserRound},

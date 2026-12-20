@@ -315,7 +315,7 @@ export function VoiceCapture({source,onUploadInstead,onSaved,styleRequest,hasDef
           <small>One .wav file at a time · up to 25 MB.</small>
         </section></div>
       </div>
-      <p className="voice-audio-limits">OmniVoice works best with 3–10 seconds of clear speech in the language you want to speak. The library accepts 0.3–30 second recordings.</p>
+      <p className="voice-audio-limits">Start with 3–10 seconds of one person speaking clearly in the language you want to use. The library accepts 0.3–30 second recordings.</p>
       {firstVoice&&<VoiceOnboarding current={guideStep} state={guideBusy?'working':guideBlocked?'blocked':'ready'} detail={guideDetail}/>}
       {captureActive&&<p role="status" className="voice-recording-state">{recording?'Recording now. Choose Stop recording when you finish; it stops automatically at 30 seconds.':'Preparing microphone audio…'} Your previous clip stays here until the new recording is ready.</p>}
       {draftError&&<p role="alert" className="notice">{draftError}</p>}

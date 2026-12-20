@@ -4,7 +4,7 @@ import {mockProcessingPresets} from './processing-presets-fixture';
 
 test('sandbox language dictionaries, currency and clock choices stay private and survive reload',async({page})=>{
   const fixture=await mockSpeechSandbox(page);fixture.config.profile_languages!['sandbox-voice']='pl';
-  await page.goto('/sandbox/');await page.getByRole('combobox',{name:'What would you like to test?',exact:true}).selectOption('donation');await page.getByRole('button',{name:'Options',exact:true}).click();await page.getByRole('tab',{name:'Text & pronunciation',exact:true}).click();
+  await page.goto('/sandbox/?tab=tts');await page.getByRole('combobox',{name:'What would you like to test?',exact:true}).selectOption('donation');await page.getByRole('button',{name:'Options',exact:true}).click();await page.getByRole('tab',{name:'Text & pronunciation',exact:true}).click();
   await page.getByRole('checkbox',{name:'Prepare text before speech',exact:true}).check();
   const dictionaries=page.getByRole('group',{name:'Sandbox pronunciation dictionaries',exact:true});
   await dictionaries.getByRole('checkbox',{name:'Sandbox read currency amounts',exact:true}).check();
@@ -28,7 +28,7 @@ test('sandbox language dictionaries, currency and clock choices stay private and
 });
 
 test('preset full editor saves dictionaries and both modes without applying them to Live',async({page})=>{
-  const fixture=await mockProcessingPresets(page);await page.setViewportSize({width:320,height:900});await page.goto('/sandbox/');
+  const fixture=await mockProcessingPresets(page);await page.setViewportSize({width:320,height:900});await page.goto('/sandbox/?tab=tts');
   await page.getByRole('button',{name:'Presets',exact:true}).click();await page.getByRole('button',{name:'Save current settings as preset',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Save processing preset',exact:true});
   await dialog.getByRole('textbox',{name:'Preset name',exact:true}).fill('Clock and game names');
@@ -49,7 +49,7 @@ test('preset full editor saves dictionaries and both modes without applying them
 
 test('Simple sandbox exposes the two local reading switches without dictionary editing',async({page})=>{
   await mockSpeechSandbox(page);await page.addInitScript(()=>localStorage.setItem('mymio-interface-mode','simple'));
-  await page.goto('/sandbox/');await page.getByRole('button',{name:'Options',exact:true}).click();await page.getByRole('tab',{name:'Text & pronunciation',exact:true}).click();await page.getByRole('checkbox',{name:'Prepare text before speech',exact:true}).check();
+  await page.goto('/sandbox/?tab=tts');await page.getByRole('button',{name:'Options',exact:true}).click();await page.getByRole('tab',{name:'Text & pronunciation',exact:true}).click();await page.getByRole('checkbox',{name:'Prepare text before speech',exact:true}).check();
   const quick=page.getByRole('group',{name:'Sandbox pronunciation dictionaries',exact:true});
   await expect(quick.getByRole('checkbox',{name:'Sandbox read currency amounts',exact:true})).toBeEnabled();
   await expect(quick.getByRole('checkbox',{name:'Sandbox read clock times',exact:true})).toBeEnabled();

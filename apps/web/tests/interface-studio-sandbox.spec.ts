@@ -47,7 +47,7 @@ test('Simple Studio explains a hidden invalid parser draft and reveals it withou
 });
 
 test('Simple Sandbox can analyse and generate speech while retaining hidden test overrides and receipts',async({page})=>{
- const heart=await mockSpeechSandbox(page);await page.goto('/sandbox/');
+ const heart=await mockSpeechSandbox(page);await page.goto('/sandbox/?tab=tts');
  await page.getByRole('button',{name:'Text to speech',exact:true}).click();
  await page.getByRole('textbox',{name:'Sandbox message',exact:true}).fill('Keep my private test choices.');
  await page.getByText('Text cleanup & reading',{exact:true}).click();

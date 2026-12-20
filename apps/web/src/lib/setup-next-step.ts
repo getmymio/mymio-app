@@ -1,5 +1,5 @@
 import type {Checkpoint,Profile,Reference} from './api';
-import {isReadyVoiceCheckpoint} from './voice-checkpoint';
+import {FISH_DRAMA3_CHECKPOINT,isReadyVoiceCheckpoint} from './voice-checkpoint';
 
 export type VoiceNextStep = {message:string;label:string;href?:string;recordingId?:string;offline?:boolean};
 
@@ -12,16 +12,19 @@ export function isEverydayRecording(reference:Reference) {
 }
 
 export function savedVoiceIssue(profile:Profile,primary:Reference|undefined,checkpoints:Checkpoint[]):VoiceNextStep|null {
-  if(!checkpoints.some(model=>model.id===profile.checkpoint_id&&isReadyVoiceCheckpoint(model)))return {message:'This voice needs its speech model installed.',label:'Find the required model',href:'/models/'};
+  if(!checkpoints.some(model=>model.id===profile.checkpoint_id&&isReadyVoiceCheckpoint(model)))return {message:'This voice needs its speech model installed.',label:'Find the required model',href:profile.checkpoint_id===FISH_DRAMA3_CHECKPOINT?'/models/#fish-drama3':'/models/'};
+  if(profile.checkpoint_id===FISH_DRAMA3_CHECKPOINT&&profile.generation?.duration!=null)return {message:'Fish Audio Drama 3 needs natural speech length for this voice.',label:'Review speech length'};
   if(!primary)return {message:'The default recording is missing. Choose a saved recording or add a new one.',label:'Choose a recording'};
   if(unsuitableRecording(primary))return {message:'The default recording needs one person speaking clearly. Choose another take.',label:'Change default recording'};
   if(!primary.transcript.trim())return {message:`Add the words spoken in “${primary.name}” so this voice can read a new message.`,label:'Add recording transcript',recordingId:primary.id};
   return null;
 }
 
-export function nextVoiceStep(profiles:Profile[],references:Reference[],checkpoints:Checkpoint[],libraryError:string|null) {
+export function nextVoiceStep(profiles:Profile[],references:Reference[],checkpoints:Checkpoint[],libraryError:string|null,readyModels=checkpoints.filter(isReadyVoiceCheckpoint)) {
   const byId=new Map(references.map(recording=>[recording.id,recording]));
-  const choices=profiles.map(profile=>({profile,issue:savedVoiceIssue(profile,byId.get(profile.reference_id),checkpoints)}));
+  const readyIds=new Set(readyModels.map(model=>model.id));
+  const choices=profiles.map(profile=>({profile,issue:savedVoiceIssue(profile,byId.get(profile.reference_id),checkpoints)
+    ??(readyIds.has(profile.checkpoint_id)?null:{message:'This voice’s speech runtime needs setup.'})}));
   const ready=choices.filter(choice=>!choice.issue);
   if(ready.length) {
     const query=new URLSearchParams({tab:'tts'});
@@ -29,7 +32,7 @@ export function nextVoiceStep(profiles:Profile[],references:Reference[],checkpoi
     const suggested=ready.length===1||ready.length<profiles.length?ready[0].profile:null;
     if(suggested)query.set('voice',suggested.id);
     return {href:'/sandbox/?'+query, label:'Test a saved voice privately',
-      message:suggested?`Hear ${suggested.name} in the Speech Sandbox before using it live.`:'Choose a saved voice in the Speech Sandbox to hear a private test.'};
+      message:suggested?`Hear ${suggested.name} in the Greenroom before using it live.`:'Choose a saved voice in the Greenroom to hear a private test.'};
   }
   if(libraryError)return {href:'/voices/',label:'Open My Voices',message:'Open My Voices to check your saved recordings and profiles.'};
   const repair=choices[0];

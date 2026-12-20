@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
-import {mockHeart} from './heart-fixture';
+import {HEART,mockHeart} from './heart-fixture';
+import {mockSeekableStudioAudio} from './studio-media-fixture';
 
 const sampleVideo={name:'My holiday video.mp4',mimeType:'video/mp4',buffer:Buffer.from('Unplayable local video fixture; no model or media export runs.')};
 const entry=(process.env.MYMIO_STUDIO_TEST_ENTRY??'/studio/')+'?tool=voiceover';
@@ -18,6 +19,47 @@ test('first-time Studio can open local editing and hand off to caption setup wit
  await expect(guide).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Set up speech analysis',exact:true})).toBeVisible();
  expect(heart.requests).toEqual([]);
+});
+
+test('keyboard navigation changes the inspector without resetting a range or source playhead',async({page})=>{
+ await mockHeart(page);
+ const base='/api/studio/video/sources',id='c'.repeat(32);
+ const source={id,name:'Round recap.mp4',duration:8,width:320,height:180,has_audio:true,media_url:base+'/'+id+'/media'};
+ await page.route(HEART+base,route=>route.fulfill({json:{sources:[source]}}));
+ await page.route(HEART+base+'/'+id,route=>route.fulfill({json:source}));
+ await mockSeekableStudioAudio(page,source.media_url,8);
+ await page.goto((process.env.MYMIO_STUDIO_TEST_ENTRY??'/studio/')+'?tool=video');
+ await page.getByLabel('Recent recordings',{exact:true}).selectOption(id);
+ const cut=page.getByRole('tab',{name:'Cut',exact:true});
+ const captions=page.getByRole('tab',{name:'Captions',exact:true});
+ const tools=page.getByRole('tab',{name:'Tools',exact:true});
+ const output=page.getByRole('tab',{name:'Export',exact:true});
+ const inPoint=page.getByLabel('In point',{exact:true});
+ const video=page.getByLabel('Original recording',{exact:true});
+ await expect(cut).toHaveAttribute('aria-selected','true');
+ await expect.poll(()=>video.evaluate((media:HTMLVideoElement)=>media.readyState)).toBeGreaterThan(0);
+ await video.evaluate((media:HTMLVideoElement)=>{media.currentTime=1.25;});
+ await page.getByText('Exact times',{exact:true}).click();
+ await inPoint.fill('1.25');
+ await page.getByLabel('Out point',{exact:true}).fill('3.5');
+ await cut.focus();
+ await page.keyboard.press('ArrowRight');
+ await expect(captions).toBeFocused();
+ await expect(page.getByRole('button',{name:'Analyze speech',exact:true})).toBeVisible();
+ await expect(inPoint).toBeHidden();
+ await page.keyboard.press('ArrowRight');
+ await expect(tools).toBeFocused();
+ await expect(page.getByRole('button',{name:'Make an edit draft',exact:true})).toBeVisible();
+ await page.keyboard.press('End');
+ await expect(output).toHaveAttribute('aria-selected','true');
+ await expect(page.getByText('Add a cut to export',{exact:true})).toBeVisible();
+ await page.keyboard.press('Home');
+ await expect(cut).toBeFocused();
+ await expect(inPoint).toHaveValue('1.25');
+ await expect.poll(()=>video.evaluate((media:HTMLVideoElement)=>media.currentTime)).toBeCloseTo(1.25);
+ await page.getByRole('button',{name:'Add to edit',exact:true}).click();
+ await output.click();
+ await expect(page.getByRole('button',{name:'Export MP4',exact:true})).toBeEnabled();
 });
 
 test('navigates between the project and export by keyboard and returns from subtitle blocks to the script',async({page})=>{
@@ -61,7 +103,7 @@ test('imports from the project toolbar, identifies the chosen file and explains 
  await expect(page.locator('#studio-video-preview').getByRole('button',{name:/Replace video/})).toBeVisible();
  await expect(output).toHaveAttribute('aria-selected','true');
  await edit.click();
- await expect(page.locator('.studio-draft-scope')).toContainText('Add your video again after reopening.');
+ await expect(page.locator('.studio-draft-scope')).toContainText('This browser saves your draft and attached video.');
  await expect(page.getByRole('button',{name:'Replace video',exact:true})).toBeVisible();
  await output.click();
  await page.getByRole('button',{name:'Remove video',exact:true}).click();

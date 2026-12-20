@@ -9,6 +9,12 @@ import regex
 
 Emotion = Literal["neutral", "happy", "sad", "angry", "excited", "calm", "tender"]
 SpeechType = Literal["normal", "whisper", "shout", "narration", "conversation", "chant"]
+FishMood = Literal['balanced', 'warm', 'cheerful', 'calm', 'tense', 'playful', 'irritated', 'dramatic']
+MoodIntensity = Annotated[int, Field(ge=0, le=100, strict=True)]
+DEFAULT_MOOD_INTENSITY = 60
+FishActingCue = Literal['matter_of_fact', 'gentle_reassurance', 'warm_smile', 'dry_teasing',
+                       'bright_anticipation', 'held_back_frustration', 'quiet_tension', 'theatrical_build',
+                       'curious_turn']
 SpeechTraitKind = Literal['articulation', 'phonological', 'fluency', 'stuttering', 'cluttering',
                           'voice_quality', 'dysarthria', 'apraxia', 'lisping', 'rhotacism', 'lambdacism']
 SpeechTraitLanguage = Literal['pl', 'en', 'de', 'fr', 'it', 'sv', 'es']
@@ -164,6 +170,7 @@ class SpeechSegment(BaseModel):
     speech_type: SpeechType = "normal"
     speed: float | None = Field(default=None, ge=0.5, le=2, allow_inf_nan=False)
     intonation: Literal['statement', 'question', 'exclamation'] = 'statement'
+    acting_cue: FishActingCue | None = None
     pause_after_ms: int = Field(default=0, ge=0, le=1200, strict=True,
         description='Target pause at the join. Retained quiet edges count toward it; raw output adds the literal gap.')
 
@@ -183,6 +190,10 @@ class SynthesisRequest(SpeechTraitRequest):
     checkpoint_id: str = "omnivoice"
     speed: float = Field(default=1.0, ge=0.5, le=2)
     generation: GenerationOptions | None = None
+    mood: FishMood | None = None
+    mood_intensity: MoodIntensity | None = None
+    fish_director_cues: bool = Field(default=False, strict=True, exclude=True,
+        description="Interpret authored Fish delivery directions in this private synthesis HTTP request.")
     segments: list[SpeechSegment] | None = Field(default=None, min_length=1, max_length=24)
     align_words: bool = Field(default=True, strict=True,
         description="Request audio-derived word timestamps. Turn off only when the consumer does not use them; speech audio is unchanged.")
@@ -230,6 +241,8 @@ class TimelineRequest(SpeechTraitRequest):
     checkpoint_id: str = "omnivoice"
     speed: float = Field(default=1, ge=0.5, le=2)
     generation: GenerationOptions | None = None
+    mood: FishMood | None = None
+    mood_intensity: MoodIntensity | None = None
     reuse_cues: bool = Field(default=True, strict=True)
     force_regenerate: bool = Field(default=False, strict=True)
     blocks: list[ScriptBlock] = Field(min_length=1, max_length=100)
@@ -242,6 +255,11 @@ class TimelineRequest(SpeechTraitRequest):
         if len({b.id for b in value}) != len(value):
             raise ValueError("Timeline block IDs must be unique.")
         return value
+
+
+class FishInstallRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    model_path: str | None = Field(default=None, min_length=1, max_length=4096, pattern=r'^[^\x00-\x1f]+$')
 
 
 class VoiceSample(BaseModel):
@@ -356,10 +374,13 @@ class ModerationSettings(BaseModel):
         return result
 
 
+MAX_APPEARANCE_PRESETS = 20
+
+
 class LiveSettings(ModerationSettings):
     rules: list[VoiceRule] = Field(default_factory=list, max_length=30)
     default_profile_id: str | None = None
-    appearances: list[AppearancePreset] = Field(default_factory=list, max_length=20)
+    appearances: list[AppearancePreset] = Field(default_factory=list, max_length=MAX_APPEARANCE_PRESETS)
     default_appearance_id: str | None = None
     alert_sound_id: str | None = None
 

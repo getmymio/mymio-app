@@ -348,6 +348,18 @@ def test_repeated_neighboring_asr_words_get_the_specific_review_card():
     assert result[0]['confidence'] == 'possible'
 
 
+def test_fish_recognition_treats_only_supported_reactions_as_nonspoken():
+    receipt = {'text': 'Cześć, gramy!', 'words': [
+        {'word': 'Cześć,', 'start': 0, 'end': .2}, {'word': 'gramy!', 'start': .6, 'end': .8}]}
+    source = 'Cześć,[laughs]gramy! [sigh]'
+    flags, comparison = review._recognition_flags(receipt, source, 0, 1, 'pl', fish=True)
+    assert not flags and comparison['exact_normalized_match']
+    flags, _ = review._recognition_flags(receipt, source, 0, 1, 'pl')
+    assert [row['issue_id'] for row in flags] == ['missing_words']
+    flags, _ = review._recognition_flags(receipt, 'Cześć, [literal] gramy!', 0, 1, 'pl', fish=True)
+    assert [row['issue_id'] for row in flags] == ['missing_words']
+
+
 def test_asr_text_without_word_alignment_does_not_invent_missing_words():
     result, comparison = review._recognition_flags({'text': 'Hello world.', 'words': []},
                                                   'Hello world.', 0, 1, None)

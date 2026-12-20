@@ -26,6 +26,39 @@ def api(tmp_path):
     return TestClient(app)
 
 
+@pytest.mark.parametrize('language,model', [
+    ('en', 'qwen3.5-0.8b-q4'), ('pl', 'bielik-1.5b-v3-q4'), ('fr', 'croissant-1.3b-q4'),
+    ('es', 'salamandra-2b-instruct-q4'), ('de', 'qwen3-1.7b-q4'), ('it', 'qwen3-1.7b-q4'),
+    ('sv', 'eurollm-1.7b-it-q4'),
+])
+def test_automatic_speech_text_tasks_reuse_installed_compatible_models(tmp_path, monkeypatch, language, model):
+    from mymio_heart import chat, speech_expression
+
+    store = Store(tmp_path)
+    monkeypatch.setattr(chat, '_ready', lambda _store, entry: entry['id'] == model)
+    monkeypatch.setattr(chat, '_runtime_installed', lambda: (True, '0.3.36'))
+    repair = analysis.status(store, preferences(language=language))
+    assert repair['repair_available'] and repair['selected_model_id'] == model
+    expression_value = speech_expression.settings(store)
+    assert speech_expression._model(store, expression_value, language)['id'] == model
+
+    explicit = analysis.status(store, preferences(language=language, model_id='qwen3-0.6b-q8'))
+    assert explicit['requested_model_id'] == 'qwen3-0.6b-q8' and explicit['selected_model_id'] is None
+    assert speech_expression._model(store, {**expression_value, 'model_selection': 'manual'}, language) is None
+
+
+@pytest.mark.parametrize('runtime,expected', [(False, 'Install the local AI engine'), (True, 'Download a compatible repair model')])
+def test_repair_status_distinguishes_runtime_and_model_setup(tmp_path, monkeypatch, runtime, expected):
+    from mymio_heart import chat
+
+    store = Store(tmp_path)
+    monkeypatch.setattr(chat, '_ready', lambda _store, entry: entry['id'] in ('smollm2-360m-q8', 'ccore-qwen3.5-4b-3d-coder-q4'))
+    monkeypatch.setattr(chat, '_runtime_installed', lambda: (runtime, None))
+    status = analysis.status(store, preferences(language='pl'))
+    assert status['selected_model_id'] is None and not status['repair_available']
+    assert status['message'].startswith(expected)
+
+
 def test_default_does_not_mutate_store_or_call_model(tmp_path, monkeypatch):
     store = Store(tmp_path)
     before = store.path.read_bytes()

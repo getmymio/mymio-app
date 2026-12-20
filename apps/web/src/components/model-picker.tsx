@@ -4,6 +4,7 @@ import Link from '@/components/app-link';
 import { useEffect, useId, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import type { Checkpoint } from '@/lib/api';
+import {isVoiceCheckpoint} from '@/lib/voice-checkpoint';
 import {modelLanguageSummary,PRIORITY_MODEL_LANGUAGES} from '@/lib/model-languages';
 import { parameterLabel } from './model-profile';
 
@@ -23,7 +24,7 @@ export function ModelPicker({ models, value, onChange, label, languageLabel, dis
   const [language, setLanguage] = useState('all');
   const [restored, setRestored] = useState(false);
   const storageKey = `mymio:model-language:${languageLabel}`;
-  const compatible = models.filter(model => model.model === 'OmniVoice' && (!trainingOnly || !model.is_adapter));
+  const compatible = models.filter(model => trainingOnly ? model.model === 'OmniVoice' && !model.is_adapter : isVoiceCheckpoint(model));
   const languages = [...new Set(compatible.flatMap(languagesOf))].sort((left, right) => {
     const a = favorites.indexOf(left), b = favorites.indexOf(right);
     return (a < 0 ? favorites.length : a) - (b < 0 ? favorites.length : b) || left.localeCompare(right);

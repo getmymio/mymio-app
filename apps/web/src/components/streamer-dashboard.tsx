@@ -8,6 +8,7 @@ import {pollWhileVisible} from '@/lib/visible-polling';
 import {readDonationWebhooks,readyDonationWebhooks} from '@/lib/donation-webhook-status';
 import { useStreamer,type TestAlertDraft } from '@/lib/streamer-context';
 import { useHeart } from './workspace';
+import {speechRuntimeAvailable} from '@/lib/voice-checkpoint';
 import { OverlayPreview } from './live';
 import type { ProviderConnection } from './connections';
 import type { QueueSummary } from '@/lib/live-queue';
@@ -15,6 +16,7 @@ import {StreamerQueueSummary} from './streamer-queue-summary';
 import {money,when} from '@/lib/streamer-format';
 import {GoalSource} from './goal-source';
 import {StreamSources} from './stream-sources';
+import {LiveCaptionsPanel} from './live-captions';
 import './streamer-dashboard.css';
 
 type StreamerDestination = 'dashboard' | 'overlay' | 'voices' | 'moderation' | 'connections' | 'queue';
@@ -24,8 +26,8 @@ const freshGoal = (): GoalDraft => ({ name: '', currency: 'GBP', target_amount: 
 const message = (error: unknown) => error instanceof Error ? error.message : 'This request could not finish. Please try again.';
 
 export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDestination) => void }) {
-  const { health, profiles, notify } = useHeart();
-  const { voiceReadiness, voiceCheckError, player, connected, history, refreshHistory,testDraft,setTestDraft,setup,acknowledgeSetup,dirty } = useStreamer();
+  const { health, checkpoints, profiles, notify } = useHeart();
+  const { voiceReadiness, voiceCheckError, refreshVoiceReadiness, player, connected, history, refreshHistory,testDraft,setTestDraft,setup,acknowledgeSetup,dirty } = useStreamer();
   const online = Boolean(health);
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [connections, setConnections] = useState<ProviderConnection[] | null>(null);
@@ -121,12 +123,15 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
   const recovering = connections?.some(item => item.dispatch_status && item.dispatch_status !== 'ready');
   const defaultVoice = profiles.find(item => item.id === voiceReadiness?.default_profile_id);
   const speaking = Boolean(voiceReadiness?.profile_ids.length);
+  const needsRuntime=profiles.some(profile=>voiceReadiness?.profile_ids.includes(profile.id)&&!speechRuntimeAvailable(health,checkpoints,profile.checkpoint_id));
   const voiceLabel = !voiceReadiness ? (voiceCheckError?'Voice status unavailable':'Checking alert voices…')
     : defaultVoice?.name ?? (speaking?'Voices selected by rules':'Visual alerts only');
   const voiceHelp = !voiceReadiness ? 'Open voice rules to check the saved settings.'
-    : voiceReadiness.issues[0]?.message ?? (speaking && !health?.engine_available ? 'Start the speech runtime in Mymio Setup.'
+    : voiceReadiness.issues[0]?.message ?? voiceReadiness.warnings?.[0]?.message ?? (needsRuntime ? 'Check the speech runtime for your alert voice in Models & training.'
     : !speaking ? 'Choose a voice to let your alerts speak.' : defaultVoice ? 'The saved voice files are available.'
     : 'Matching rules use speech. Other alerts are visual only.');
+  const recheckVoiceMemory = voiceReadiness?.issues.some(issue=>issue.code==='insufficient_voice_memory') ||
+    voiceReadiness?.warnings?.some(note=>note.code==='voice_memory_recheck');
   const recent = snapshot?.recent ?? [];
   const goals = snapshot?.goals ?? [];
   const firstAlert=setup.ready&&voiceReadiness!==null&&!speaking&&!setup.obsAdded&&!setup.filtersReviewed&&!setup.visualOnly&&
@@ -201,7 +206,7 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
   const activeGuide=guideDestinations.filter(target=>target==='goal'?goalFormOpen:target.isConnected&&target.open).at(-1);
   const guideChoice=typeof activeGuide==='string'?activeGuide:activeGuide?.dataset.guideDestination;
   return <div ref={dashboard} className="sd-dashboard" data-guide-navigation="streamer-dashboard" data-guide-choice={guideChoice}>
-    {!online && <div className="sd-alert" role="status"><Radio size={18}/><p>Heart is offline. Start Mymio to receive live alerts.{snapshot ? ' Your last loaded snapshot is shown below.' : ''}</p></div>}
+    {!online && <div className="sd-alert" role="status"><Radio size={18}/><p>Heart is offline. Start Yap! to receive live alerts.{snapshot ? ' Your last loaded snapshot is shown below.' : ''}</p></div>}
     {error && <div className="sd-alert is-error" role="alert"><ShieldCheck size={18}/><p>{error}{snapshot ? ' Showing the last loaded snapshot.' : ' Your statistics have not loaded yet.'}</p><button className="button small" disabled={!online || loading} onClick={() => void refresh()}>Retry dashboard</button></div>}
     <StreamerQueueSummary queue={queue} error={queueError} online={online} onOpen={()=>onNavigate('queue')} firstAlert={firstAlert}/>
     <div className="sd-toolbar"><div className="sd-toolbar-actions"><button type="button" className="button" onClick={openTest}><Sparkles size={14}/>Set up test alert</button><button className="button" disabled={!online || loading} onClick={() => void refresh()}><RefreshCw size={14} className={loading ? 'spin' : ''}/>Refresh</button></div></div>
@@ -244,10 +249,10 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
       </div></section>
 
 
-      <section className="panel sd-readiness"><div className="panel-header"><h2><Radio size={17}/>Connection and voice status</h2><span className={`sd-connection-badge ${online && connected ? 'is-online' : ''}`}><span className={`status-dot ${online && connected ? 'online' : ''}`}/>{online && connected ? 'Feed connected' : 'Feed offline'}</span></div><div className="panel-content"><div className="sd-readiness-row"><span className="sd-readiness-icon"><Radio size={16}/></span><div><strong>Live alert feed</strong><small>{online ? connected ? 'Receiving events from Heart' : 'Waiting for the alert connection' : 'Start Mymio Heart to connect'}</small></div></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Mic2 size={16}/></span><div><strong>{voiceLabel}</strong><small>{voiceHelp}</small></div><button className="icon-button" aria-label="Choose Streamer voice rules" onClick={() => onNavigate('voices')}><ArrowRight size={15}/></button></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Link2 size={16}/></span><div><strong>{providerError ? 'Provider status unavailable' : providerCount ? `${providerCount} provider${providerCount === 1 ? '' : 's'} connected` : 'Connect your community'}</strong><small>{recovering ? 'Alert delivery needs attention' : 'Donation connections'}</small></div><button className="icon-button" aria-label="Open provider connections" onClick={() => onNavigate('connections')}><ArrowRight size={15}/></button></div><div className="sd-quick-actions"><button onClick={() => onNavigate('overlay')}><Sparkles size={15}/><span>Design your overlay</span><ArrowUpRight size={14}/></button><button onClick={() => onNavigate('moderation')}><ShieldCheck size={15}/><span>Review moderation</span><ArrowUpRight size={14}/></button></div></div></section>
+      <section className="panel sd-readiness"><div className="panel-header"><h2><Radio size={17}/>Connection and voice status</h2><span className={`sd-connection-badge ${online && connected ? 'is-online' : ''}`}><span className={`status-dot ${online && connected ? 'online' : ''}`}/>{online && connected ? 'Feed connected' : 'Feed offline'}</span></div><div className="panel-content"><div className="sd-readiness-row"><span className="sd-readiness-icon"><Radio size={16}/></span><div><strong>Live alert feed</strong><small>{online ? connected ? 'Receiving events from Heart' : 'Waiting for the alert connection' : 'Start Mymio Heart to connect'}</small></div></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Mic2 size={16}/></span><div><strong>{voiceLabel}</strong><small>{voiceHelp}</small>{recheckVoiceMemory&&<button type="button" className="text-button" onClick={refreshVoiceReadiness}>Check memory again</button>}</div><button className="icon-button" aria-label="Choose Streamer voice rules" onClick={() => onNavigate('voices')}><ArrowRight size={15}/></button></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Link2 size={16}/></span><div><strong>{providerError ? 'Provider status unavailable' : providerCount ? `${providerCount} provider${providerCount === 1 ? '' : 's'} connected` : 'Connect your community'}</strong><small>{recovering ? 'Alert delivery needs attention' : 'Donation connections'}</small></div><button className="icon-button" aria-label="Open provider connections" onClick={() => onNavigate('connections')}><ArrowRight size={15}/></button></div><div className="sd-quick-actions"><button onClick={() => onNavigate('overlay')}><Sparkles size={15}/><span>Design your overlay</span><ArrowUpRight size={14}/></button><button onClick={() => onNavigate('moderation')}><ShieldCheck size={15}/><span>Review moderation</span><ArrowUpRight size={14}/></button></div></div></section>
       <div className="sd-alert-monitor"><OverlayPreview/></div>
       <details ref={sandbox} open={testDraft.open} onToggle={event=>setTestOpen(event.currentTarget.open)} className="panel sd-sandbox" data-guide-destination="obs-test"><summary><span className="sd-sandbox-icon"><Sparkles size={19}/></span><span><strong>Send a test alert</strong><small>Runs through your live queue and OBS</small></span><Plus size={16}/></summary><form className="panel-content" onSubmit={event => void sendTest(event)}>
-        <p className="sd-data-note">These tests enter your live queue and can appear in OBS. For a private donation test, use the <Link href="/sandbox/?tab=donation">Speech sandbox</Link>.</p>
+        <p className="sd-data-note">These tests enter your live queue and can appear in OBS. For a private donation test, use the <Link href="/sandbox/?tab=donation">Greenroom</Link>.</p>
         <div className="form-grid">
           <label>From<input ref={testSender} required maxLength={80} value={testUser} onChange={event => setTestUser(event.target.value)}/></label>
           <label>Amount<input aria-label="Test donation amount" required type="number" min="0" max="1000000" step="0.01" value={testAmount} onChange={event => setTestAmount(event.target.value)}/></label>
@@ -271,5 +276,6 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
         </div>}
       </form></details>
     </div>
+    <LiveCaptionsPanel/>
   </div>;
 }

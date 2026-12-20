@@ -1,4 +1,4 @@
-﻿import {test,expect} from '@playwright/test';
+import {test,expect} from '@playwright/test';
 import {HEART,mockHeart,silentWav} from './heart-fixture';
 import {mockSpeechSandbox} from './speech-sandbox-fixture';
 import {mockProcessingPresets} from './processing-presets-fixture';
@@ -103,7 +103,7 @@ test('HTML wrapper follows the donation-selected appearance by default',async({p
 test('sandbox restores drafts containing overlay-only rules',async({page})=>{
   const heart=await mockSpeechSandbox(page);
   heart.config.defaults.filters.rules=[{min_amount:10,command:null,tier:null,profile_id:null,appearance_id:null,sound_mode:'none',display_seconds:12}];
-  await page.goto('/sandbox/');
+  await page.goto('/sandbox/?tab=tts');
   await page.getByRole('textbox',{name:'Sandbox message'}).fill('Keep this draft');
   await page.reload();
   await expect(page.getByRole('textbox',{name:'Sandbox message'})).toHaveValue('Keep this draft');
@@ -127,7 +127,7 @@ test('an intro error and its late playback rejection cannot cancel the voice',as
 test('processing presets retain optional sounds and per-amount timing',async({page})=>{
   const fixture=await mockProcessingPresets(page);
   await page.route(`${HEART}/api/live/sounds`,route=>route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:[sound]}));
-  await page.goto('/sandbox/');await page.getByRole('button',{name:'Presets',exact:true}).click();
+  await page.goto('/sandbox/?tab=tts');await page.getByRole('button',{name:'Presets',exact:true}).click();
   await page.getByRole('button',{name:'Save current settings as preset'}).click();
   const editor=page.getByRole('dialog',{name:'Save processing preset'});
   await editor.getByRole('textbox',{name:'Preset name'}).fill('Amount alerts');

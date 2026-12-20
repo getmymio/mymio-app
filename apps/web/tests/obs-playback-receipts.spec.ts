@@ -85,7 +85,7 @@ test('a new streamer can pair one direct source in Simple view and open playback
   await toggle.check();
   await expect(card.getByLabel('Browser source URL',{exact:true})).toHaveValue(new RegExp('#playback='+token+'$'));
   await page.getByText('Open the live browser source', {exact:true}).click();
-  await expect(card.getByRole('link',{name:'Speech Sandbox',exact:true})).toHaveAttribute('href',/\/sandbox\/\?tab=donation$/);
+  await expect(card.getByRole('link',{name:'Greenroom',exact:true})).toHaveAttribute('href',/\/sandbox\/\?tab=donation$/);
   await expect(card.getByRole('link',{name:'Open source',exact:true})).not.toHaveAttribute('href',/playback/);
   await card.getByRole('link',{name:'Recent queue activity'}).click();
   await expect(page.getByLabel('Queue view')).toHaveValue('all');

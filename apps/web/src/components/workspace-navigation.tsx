@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useRef,useState,type MouseEvent} from 'react';
-import {Activity,ChevronDown,Mic2,Radio,Puzzle,FlaskConical,Globe2,MoreHorizontal,Settings2,CircleHelp,ArrowUpRight,X} from 'lucide-react';
+import {Activity,ChevronDown,Mic2,Radio,Puzzle,Clapperboard,Globe2,MoreHorizontal,Settings2,CircleHelp,ArrowUpRight,X} from 'lucide-react';
 import Link from './app-link';
 import {application} from '@/lib/application';
 import {addOnIcons,canOpenAddOn} from '@/lib/add-ons';
@@ -18,7 +18,7 @@ const addOnsItem={id:'addons',label:'Add-ons',short:'Add-ons',href:'/addons/',ic
 const items=[
   {id:'voices',label:'My voices',short:'My voices',href:'/voices/',icon:Mic2,group:'work'},
   {id:'streamer',label:'Streamer',short:'Streamer',href:'/streamer/',icon:Radio,group:'work'},
-  {id:'sandbox',label:'Speech sandbox',short:'Sandbox',href:'/sandbox/',icon:FlaskConical,group:'work'},
+  {id:'sandbox',label:'Speech sandbox',short:'Sandbox',href:'/sandbox/',icon:Clapperboard,group:'work'},
   {id:'models',label:'Voice models & training',short:'Voice models',href:'/models/',icon:Globe2,group:'tools'},
   observabilityItem,
 ] as const;
@@ -72,7 +72,7 @@ function WorkspaceAddOns({view}: {view: View}) {
           <a href={extension.open_path} title={extension.name} aria-current={active ? 'page' : undefined}
             className={`nav-item ${active ? 'active' : ''}`} onClick={event=>{
               const id=extension.id;
-              if (id==='launchpad' || id==='studio') guideArrival(id,event);
+              if (id==='studio') guideArrival(id,event);
             }}>
             <Icon size={16} aria-hidden="true"/><span>{extension.name}</span>
           </a>
@@ -126,7 +126,7 @@ function MoreNavigation({view,onClose,onHelp}:{view:View;onClose:()=>void;onHelp
     <nav aria-label="More navigation">
       {items.filter(item=>item.group==='tools'&&(!('advanced' in item)||advanced)).map(item=><Link key={item.id} href={item.href} aria-label={item.label} aria-describedby={`more-${item.id}-help`} aria-current={selected(item.id,view)?'page':undefined} onClick={onClose}><item.icon size={19}/><span>{item.label}<small id={`more-${item.id}-help`}>{item.id==='models'?'Manage speech models and fine-tuning':'Follow operation progress and search local logs'}</small></span><ArrowUpRight size={15}/></Link>)}
       <Link href="/settings/" aria-label="Settings" aria-describedby="more-settings-help" aria-current={view==='settings'?'page':undefined} onClick={onClose}><Settings2 size={19}/><span>Settings<small id="more-settings-help">Hardware, performance, speech defaults and privacy</small></span><ArrowUpRight size={15}/></Link>
-      <button type="button" aria-label="Help and getting started" aria-describedby="more-help-description" onClick={()=>{onClose();onHelp();}}><CircleHelp size={19}/><span>Help & getting started<small id="more-help-description">Set up Mymio and find your tools</small></span></button>
+      <button type="button" aria-label="Help and getting started" aria-describedby="more-help-description" onClick={()=>{onClose();onHelp();}}><CircleHelp size={19}/><span>Help & getting started<small id="more-help-description">Set up Yap! and find your tools</small></span></button>
     </nav>
     {!advanced&&<p className="workspace-more-note">Fine-tuning is available in Advanced view. Use the Simple / Advanced switch above any screen.</p>}
   </dialog>;

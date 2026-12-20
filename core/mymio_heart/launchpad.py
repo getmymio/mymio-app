@@ -10,6 +10,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
 from . import chat, live_queue, streamer
+from .chat_overlay import FeaturedCommand
 from .launchpad_activity import feed_snapshot
 from .launchpad_twitch import TWITCH_COMMANDS, PredictionStart, TwitchControl
 from .kick_chat import KickChatControl
@@ -86,6 +87,18 @@ class Media(Validated):
     source: OBSName
     scene: OBSName | None = None
     show: bool = False
+
+
+class MediaPlaylist(Validated):
+    action: Literal['media_playlist'] = 'media_playlist'
+    operation: Literal['play', 'next', 'stop', 'pause', 'resume']
+    playlist_id: Annotated[str, Field(pattern=r'^[a-f0-9]{32}$')] | None = None
+
+    @model_validator(mode='after')
+    def validate_selection(self):
+        if (self.operation == 'play') != (self.playlist_id is not None):
+            raise ValueError('Choose a saved playlist for Play. Other playlist commands control the active playlist.')
+        return self
 
 
 class LarynxPreset(Validated):
@@ -216,6 +229,40 @@ class CountdownControl(Validated):
     operation: Literal['start', 'pause', 'resume', 'reset']
 
 
+class OnAirWidget(Validated):
+    action: Literal['on_air_widget'] = 'on_air_widget'
+    widget: Literal['levels','countdown','clock','lower-third','sponsor','viewers','now-playing']
+    visible: bool
+
+
+class CueStep(Validated):
+    action: Literal['cue_step'] = 'cue_step'
+    direction: Literal['next', 'previous'] = 'next'
+
+
+class ClearFeaturedQuestion(Validated):
+    action: Literal['clear_featured_question'] = 'clear_featured_question'
+
+
+class ShowHighlight(Validated):
+    action: Literal['show_highlight'] = 'show_highlight'
+    title: str = Field(default='', max_length=120)
+
+
+class RequestViewerHighlight(Validated):
+    action: Literal['viewer_highlight'] = 'viewer_highlight'
+
+
+class RunInteraction(Validated):
+    action: Literal['run_interaction'] = 'run_interaction'
+    recipe_id: Identifier
+
+
+class ControlInteractions(Validated):
+    action: Literal['interaction_control'] = 'interaction_control'
+    operation: Literal['pause_clear', 'resume', 'clear']
+
+
 class AutomationSwitch(Validated):
     action: Literal['automations_enabled'] = 'automations_enabled'
     value: SwitchValue
@@ -265,9 +312,10 @@ class Wait(Validated):
 
 
 Step = Annotated[
-    Alert | Scene | CaptureReplay | Mute | MuteTemporary | Visibility | Media | LarynxPreset | LarynxBypass | LarynxCycle | LarynxTemporary |
+    Alert | Scene | CaptureReplay | Mute | MuteTemporary | Visibility | Media | MediaPlaylist | LarynxPreset | LarynxBypass | LarynxCycle | LarynxTemporary |
     QueuePause | QueueMute | QueueSkip | SnoozeAd | StartPrediction | StartQuickPoll | PromptQuickPoll | SetBotPresence |
-    AdjustCounter | CountdownControl | AutomationSwitch | Voice | Persona | Wait, Field(discriminator='action')]
+    AdjustCounter | CountdownControl | OnAirWidget | CueStep | ClearFeaturedQuestion | ShowHighlight | RequestViewerHighlight |
+    RunInteraction | ControlInteractions | AutomationSwitch | Voice | Persona | Wait, Field(discriminator='action')]
 ActionSequence = Annotated[list[Step], Field(min_length=1, max_length=10)]
 OptionLabel = Annotated[str, Field(min_length=1, max_length=32)]
 Gesture = Literal['press', 'hold', 'release', 'double_tap']
@@ -408,14 +456,15 @@ _COMMANDS = {'save_board': SaveBoard, 'create_board': CreateBoard, 'rename_board
              'obs_preview': Validated, 'se_command': StreamElementsCommand, 'se_alert': StreamElementsAlert,
              'twitch_snooze_ad': SnoozeAd, 'chatbot_poll_start': QuickPoll, 'chatbot_poll_end': QuickPollEnd,
              'chatbot_enabled': SetBotPresence, 'youtube_polls': Validated, 'countdown_control': CountdownControl,
-             'counter_adjust': AdjustCounter, 'automations_enabled': AutomationSwitch}
+             'counter_adjust': AdjustCounter, 'automations_enabled': AutomationSwitch,
+             'featured_question': FeaturedCommand}
 _DESKTOP_CHAT = frozenset({'twitch_delete_chat_message', 'twitch_ban_user', 'twitch_unban_user', 'twitch_find_user',
                            'twitch_rewards', 'twitch_create_reward', 'twitch_update_redemption'})
 MODERATOR_COMMANDS = frozenset({
     'queue_pause', 'queue_mute', 'queue_skip', 'queue_replay', 'review_alert', 'run_tile',
     'twitch_channel', 'twitch_stream', 'twitch_polls', 'twitch_predictions',
     'twitch_create_poll', 'twitch_end_poll', 'twitch_create_prediction', 'twitch_end_prediction',
-    'chatbot_poll_start', 'chatbot_poll_end', 'youtube_polls',
+    'chatbot_poll_start', 'chatbot_poll_end', 'youtube_polls', 'featured_question',
 })
 _ALERT_FIELDS = ('id', 'user', 'amount', 'currency', 'text', 'status', 'is_test', 'review_reason', 'created_at', 'kind', 'delivery_phase')
 _PENDING = {'reviewing', 'held', 'queued', 'delivering'}
@@ -529,6 +578,8 @@ class LaunchpadService:
                                 yield key
 
     async def snapshot(self):
+        from .production_setups import show_selections
+
         queue = self.app.state.live_queue.snapshot('summary')
         summary = await streamer.dashboard(self.request, view='summary')
         settings = self.store.data.get('live_settings') or {}
@@ -540,12 +591,26 @@ class LaunchpadService:
         active = next((_brief_alert(item) for item in recent if item['status'] == 'delivering'), None)
         boards = [_public_board(board) for board in self._boards()]
         bot = self.app.state.chatbot_live
-        tools = self.app.state.chatbot_tools.snapshot()
-        return {'boards': boards, 'board': boards[0], 'toggle_positions': self.toggle_positions(), 'larynx_fx_controls': True,
+        # A voice-only installation can still monitor Studio and OBS.
+        chat_tools = getattr(self.app.state, 'chatbot_tools', None)
+        counters = getattr(self.app.state, 'stream_counters', None)
+        automations = getattr(self.app.state, 'stream_automation', None)
+        tools = chat_tools.snapshot() if chat_tools else {'settings': {'enabled': False}, 'poll': None}
+        overlay = getattr(self.app.state, 'chat_overlay', None)
+        interactions = getattr(self.app.state, 'live_interactions', None)
+        media = getattr(self.app.state, 'production_media', None)
+        return {'boards': boards, 'board': boards[0], 'show_board_id': show_selections(self.app.state)['board'],
+                'toggle_positions': self.toggle_positions(), 'larynx_fx_controls': True,
                 'input_buttons': True, 'live_state_buttons': True, 'obs_mute_restore': True,
+                'cue_cards_controls': getattr(self.app.state, 'cue_cards', None) is not None,
+                'show_highlights_controls': True,
+                'viewer_highlight_controls': getattr(self.app.state, 'viewer_highlights', None) is not None,
+                'interaction_recipes': interactions.launchpad_options() if interactions else None,
+                'media_playlists': [{'id': key, 'name': value['name']} for key, value in media.lists.items()] if media else None,
+                'featured_question': overlay.featured_state() if overlay else None,
                 'feed': feed_snapshot(self.app), 'twitch': self.twitch.status(),
-                'stream_tools': {**self.app.state.stream_counters.snapshot(), **countdown_snapshot(self.store),
-                                 'automations_enabled': self.app.state.stream_automation.settings.enabled},
+                'stream_tools': {**(counters.snapshot() if counters else {'counters': []}), **countdown_snapshot(self.store),
+                                 'automations_enabled': bool(automations and automations.settings.enabled)},
                 'chatbot': {'enabled': bot.settings.enabled, 'platforms': bot.settings.platforms,
                             'chat_tools': tools['settings']['enabled'], 'poll': tools['poll'],
                             'chat_inputs': {platform: bot.chat_input_available(platform) for platform in ('twitch', 'kick', 'youtube')},
@@ -581,6 +646,11 @@ class LaunchpadService:
         if op == 'run_tile':
             return await self._run_tile(payload.tile_id, role=role, owner=owner, gesture=payload.gesture,
                                         activation_id=payload.activation_id, prompt=payload.prompt)
+        if op == 'featured_question':
+            overlay = getattr(self.app.state, 'chat_overlay', None)
+            if overlay is None:
+                raise HTTPException(503, 'Featured questions are unavailable. Reopen Mymio and try again.')
+            return overlay.featured_command(payload, role=role)
         if op == 'obs_targets':
             return await self.app.state.obs.targets(payload.scene)
         if op == 'obs_larynx_filters':
@@ -591,6 +661,8 @@ class LaunchpadService:
             return await self._quick_poll(payload)
         if isinstance(payload, QuickPollEnd):
             if payload.target == 'chat':
+                if not getattr(self.app.state, 'chatbot_tools', None):
+                    raise HTTPException(409, 'Chat polls are unavailable in this workspace.')
                 result = await self.app.state.chatbot_tools.execute('poll_end', {})
                 return {'message': result['message'], 'poll': result['poll']}
             if not payload.id:
@@ -630,6 +702,8 @@ class LaunchpadService:
         bot = self.app.state.chatbot_live
         if not bot._selected(payload.platform) or not bot.chat_input_available(payload.platform) or not bot.provider(payload.platform).status()['capabilities'].get('chat_send'):
             raise HTTPException(409, 'Connect and turn on chat for this platform before opening a chat vote. Kick needs an active StreamElements chat feed.')
+        if not getattr(self.app.state, 'chatbot_tools', None):
+            raise HTTPException(409, 'Chat polls are unavailable in this workspace. Choose a connected platform poll.')
         result = await self.app.state.chatbot_tools.execute('poll_start', {**options, 'platform': payload.platform, 'duration': payload.duration})
         return {'message': result['message'], 'poll': result['poll']}
 
@@ -925,6 +999,59 @@ class LaunchpadService:
         if isinstance(step, CaptureReplay):
             from .studio_obs import clip_from_board
             return await clip_from_board(self.app.state)
+        if isinstance(step, ShowHighlight):
+            from .show_highlights import mark_show_highlight
+            await mark_show_highlight(self.app.state, title=step.title or 'Launchpad highlight', kind='launchpad')
+            return {'message': 'Highlight marked. Open Show highlights in Studio to make a clip.'}
+        if isinstance(step, RequestViewerHighlight):
+            desk = getattr(self.app.state, 'viewer_highlights', None)
+            if desk is None:
+                raise HTTPException(503, 'Reopen Mymio to use viewer highlights.')
+            await desk.request(viewer='Launchpad')
+            return {'message':'Saving the highlight for review in Streamer.'}
+        if isinstance(step, MediaPlaylist):
+            from .broadcast_playlist import program
+            from .production_media import Start
+
+            media = getattr(self.app.state, 'production_media', None)
+            if media is None:
+                raise HTTPException(503, 'Reopen Mymio to use media playlists.')
+            obs = self.app.state.obs
+            if obs.status != 'connected':
+                raise HTTPException(409, 'Connect OBS to use the playlist buttons.')
+            if step.operation == 'play':
+                socket = obs._connected_socket()
+                scene = await program(obs, socket)
+                if not isinstance(scene, str) or not scene:
+                    raise HTTPException(409, 'OBS did not confirm its current program scene.')
+                if obs._connected_socket() is not socket:
+                    raise HTTPException(409, 'OBS changed its connection. Press Play again after reconnecting.')
+                await media.start(Start(identifier=step.playlist_id, expected_program=scene))
+                return {'message':'Preparing the playlist from its first clip.'}
+            async with obs.commands:
+                run = media.active
+                if not run:
+                    raise HTTPException(409, 'Start a media playlist before using this button.')
+                if run.stop and step.operation != 'stop':
+                    raise HTTPException(409, 'Wait for the current playlist to stop.')
+                await media.current_scope(run, allow_stopped=step.operation=='stop')
+                if media.active is not run:
+                    raise HTTPException(409, 'The playlist changed. Check the current clip and try again.')
+                if run.stop and step.operation != 'stop':
+                    raise HTTPException(409, 'Wait for the current playlist to stop.')
+                media.control(step.operation)
+            return {'message':{'next':'Advancing to the next clip.', 'stop':'Stopping the media playlist.',
+                               'pause':'Pausing the media playlist.', 'resume':'Resuming the media playlist.'}[step.operation]}
+        if isinstance(step, (RunInteraction, ControlInteractions)):
+            runner = getattr(self.app.state, 'live_interactions', None)
+            if runner is None:
+                raise HTTPException(503, 'Reopen Mymio to use the interaction tools.')
+            if isinstance(step, RunInteraction):
+                runner.run_recipe(step.recipe_id)
+                return {'message':'Interaction queued.'}
+            runner.control(step.operation)
+            return {'message':{'pause_clear':'Interaction effects paused and cleared.',
+                               'resume':'Interaction effects resumed.', 'clear':'Active interaction effects cleared.'}[step.operation]}
         if isinstance(step, Alert):
             if step.sound_id and find_sound(self.store.data, INTRO_LIBRARY, step.sound_id) is None:
                 raise ValueError('This intro sound was removed. Choose another sound in the button editor.')
@@ -973,6 +1100,19 @@ class LaunchpadService:
             return await self.app.state.stream_counters.adjust(step.counter_id, operation=step.operation, amount=step.amount)
         if isinstance(step, CountdownControl):
             return control_countdown(self.app, step.operation)
+        if isinstance(step, OnAirWidget):
+            tools = getattr(self.app.state, 'on_air_tools', None)
+            if not tools:
+                raise HTTPException(503, 'On-air widgets are unavailable. Reopen Mymio and try again.')
+            return {'message':tools.display(step.widget, step.visible)}
+        if isinstance(step, CueStep):
+            cards = getattr(self.app.state, 'cue_cards', None)
+            if cards is None:
+                raise HTTPException(503, 'Cue Cards is unavailable. Reopen Mymio and try again.')
+            return {'message': await cards.advance(direction=1 if step.direction == 'next' else -1)}
+        if isinstance(step, ClearFeaturedQuestion):
+            await self.command('featured_question', {'action': 'clear'})
+            return {'message': 'The featured question was cleared.'}
         if isinstance(step, AutomationSwitch):
             automation = self.app.state.stream_automation
             result = await automation.set_enabled(_switch_value(step.value, automation.settings.enabled))

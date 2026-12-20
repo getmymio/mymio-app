@@ -61,7 +61,7 @@ test('a saved voice carries into Live as an explicit draft choice before saving'
 });
 
 test('private test options explain their saved owners and opening the guide changes nothing',async({page})=>{
-  const heart=await mockSpeechSandbox(page);await page.setViewportSize({width:320,height:900});await page.goto('/sandbox/');
+  const heart=await mockSpeechSandbox(page);await page.setViewportSize({width:320,height:900});await page.goto('/sandbox/?tab=tts');
   await page.getByText('Where do I save changes for my stream?',{exact:true}).click();
   const destinations=page.getByRole('navigation',{name:'Where do I save changes for my stream?',exact:true});
   await expect(destinations.getByRole('link',{name:'Voice recordings & profiles',exact:true})).toHaveAttribute('href','/voices/');
@@ -76,7 +76,7 @@ test('Test voice opens a private TTS test with the saved message and never start
   const heart=await mockSpeechSandbox(page);
   const linked={...heart.config.profiles[0],id:'linked-narrator',name:'Linked narrator'};
   heart.config.profiles.push(linked);heart.profiles.push(linked);
-  await page.goto('/sandbox/');
+  await page.goto('/sandbox/?tab=tts');
   await page.getByRole('textbox',{name:'Sandbox message',exact:true}).fill('Keep this private test message.');
   await page.getByRole('combobox',{name:'Sandbox language',exact:true}).selectOption('pl');
   await page.getByRole('group',{name:'Test type',exact:true}).getByRole('button',{name:'Ask the persona',exact:true}).click();

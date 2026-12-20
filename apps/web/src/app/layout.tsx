@@ -1,4 +1,4 @@
 import type { Metadata } from 'next';
 import './globals.css';
-export const metadata: Metadata = { title: 'Mymio — A little voice. Endless possibility.', description: 'Your local voice production workspace. Create, edit, and go live with Mymio.', icons: { icon: '/icon.svg' } };
+export const metadata: Metadata = { title: 'Yap! by Mymio', description: 'Your local workspace for voice cloning, spoken alerts, and video dubbing.', icons: { icon: '/icon.svg' } };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) { return <html lang="en"><body>{children}</body></html>; }

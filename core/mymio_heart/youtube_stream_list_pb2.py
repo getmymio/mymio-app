@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n%mymio_heart/youtube_stream_list.proto\x12\x0eyoutube.api.v3\"T\n\x1aLiveChatMessageListRequest\x12\x14\n\x0clive_chat_id\x18\x01 \x01(\t\x12\x12\n\npage_token\x18\x63 \x01(\t\x12\x0c\n\x04part\x18\x64 \x03(\t\"\xb9\x01\n\x1bLiveChatMessageListResponse\x12\x12\n\noffline_at\x18\x02 \x01(\t\x12\x19\n\x0fnext_page_token\x18\xfa\x91\x06 \x01(\t\x12/\n\x05items\x18\xef\x07 \x03(\x0b\x32\x1f.youtube.api.v3.LiveChatMessage\x12:\n\x10\x61\x63tive_poll_item\x18\xf0\x07 \x01(\x0b\x32\x1f.youtube.api.v3.LiveChatMessage\"\x9c\x01\n\x0fLiveChatMessage\x12\n\n\x02id\x18\x65 \x01(\t\x12\x37\n\x07snippet\x18\x02 \x01(\x0b\x32&.youtube.api.v3.LiveChatMessageSnippet\x12\x44\n\x0e\x61uthor_details\x18\x03 \x01(\x0b\x32,.youtube.api.v3.LiveChatMessageAuthorDetails\"d\n\x1cLiveChatMessageAuthorDetails\x12\x13\n\nchannel_id\x18\xf5N \x01(\t\x12\x14\n\x0c\x64isplay_name\x18g \x01(\t\x12\x19\n\x11is_chat_moderator\x18\x07 \x01(\x08\"\xba\x03\n\x16LiveChatMessageSnippet\x12\x39\n\x04type\x18\x01 \x01(\x0e\x32+.youtube.api.v3.LiveChatMessageSnippet.Type\x12\x15\n\x0clive_chat_id\x18\xc9\x01 \x01(\t\x12\x1a\n\x11\x61uthor_channel_id\x18\xad\x02 \x01(\t\x12\x14\n\x0cpublished_at\x18\x04 \x01(\t\x12\x17\n\x0f\x64isplay_message\x18\x10 \x01(\t\x12J\n\x14text_message_details\x18\x13 \x01(\x0b\x32*.youtube.api.v3.LiveChatTextMessageDetailsH\x00\x12;\n\x0cpoll_details\x18! \x01(\x0b\x32#.youtube.api.v3.LiveChatPollDetailsH\x00\"e\n\x04Type\x12\x10\n\x0cINVALID_TYPE\x10\x00\x12\x16\n\x12TEXT_MESSAGE_EVENT\x10\x01\x12\r\n\tTOMBSTONE\x10\x02\x12\x14\n\x10\x43HAT_ENDED_EVENT\x10\x04\x12\x0e\n\nPOLL_EVENT\x10\x14\x42\x13\n\x11\x64isplayed_content\"2\n\x1aLiveChatTextMessageDetails\x12\x14\n\x0cmessage_text\x18\x01 \x01(\t\"\xf4\x02\n\x13LiveChatPollDetails\x12\x42\n\x08metadata\x18\x01 \x01(\x0b\x32\x30.youtube.api.v3.LiveChatPollDetails.PollMetadata\x12>\n\x06status\x18\x02 \x01(\x0e\x32..youtube.api.v3.LiveChatPollDetails.PollStatus\x1a\xa5\x01\n\x0cPollMetadata\x12\x15\n\rquestion_text\x18\x01 \x01(\t\x12L\n\x07options\x18\x02 \x03(\x0b\x32;.youtube.api.v3.LiveChatPollDetails.PollMetadata.PollOption\x1a\x30\n\nPollOption\x12\x13\n\x0boption_text\x18\x01 \x01(\t\x12\r\n\x05tally\x18\x02 \x01(\x03\"1\n\nPollStatus\x12\x0b\n\x07UNKNOWN\x10\x00\x12\n\n\x06\x41\x43TIVE\x10\x01\x12\n\n\x06\x43LOSED\x10\x02\x32\x87\x01\n\x1cV3DataLiveChatMessageService\x12g\n\nStreamList\x12*.youtube.api.v3.LiveChatMessageListRequest\x1a+.youtube.api.v3.LiveChatMessageListResponse0\x01')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n%mymio_heart/youtube_stream_list.proto\x12\x0eyoutube.api.v3\"T\n\x1aLiveChatMessageListRequest\x12\x14\n\x0clive_chat_id\x18\x01 \x01(\t\x12\x12\n\npage_token\x18\x63 \x01(\t\x12\x0c\n\x04part\x18\x64 \x03(\t\"\xb9\x01\n\x1bLiveChatMessageListResponse\x12\x12\n\noffline_at\x18\x02 \x01(\t\x12\x19\n\x0fnext_page_token\x18\xfa\x91\x06 \x01(\t\x12/\n\x05items\x18\xef\x07 \x03(\x0b\x32\x1f.youtube.api.v3.LiveChatMessage\x12:\n\x10\x61\x63tive_poll_item\x18\xf0\x07 \x01(\x0b\x32\x1f.youtube.api.v3.LiveChatMessage\"\x9c\x01\n\x0fLiveChatMessage\x12\n\n\x02id\x18\x65 \x01(\t\x12\x37\n\x07snippet\x18\x02 \x01(\x0b\x32&.youtube.api.v3.LiveChatMessageSnippet\x12\x44\n\x0e\x61uthor_details\x18\x03 \x01(\x0b\x32,.youtube.api.v3.LiveChatMessageAuthorDetails\"\x7f\n\x1cLiveChatMessageAuthorDetails\x12\x13\n\nchannel_id\x18\xf5N \x01(\t\x12\x14\n\x0c\x64isplay_name\x18g \x01(\t\x12\x19\n\x11profile_image_url\x18h \x01(\t\x12\x19\n\x11is_chat_moderator\x18\x07 \x01(\x08\"\xba\x03\n\x16LiveChatMessageSnippet\x12\x39\n\x04type\x18\x01 \x01(\x0e\x32+.youtube.api.v3.LiveChatMessageSnippet.Type\x12\x15\n\x0clive_chat_id\x18\xc9\x01 \x01(\t\x12\x1a\n\x11\x61uthor_channel_id\x18\xad\x02 \x01(\t\x12\x14\n\x0cpublished_at\x18\x04 \x01(\t\x12\x17\n\x0f\x64isplay_message\x18\x10 \x01(\t\x12J\n\x14text_message_details\x18\x13 \x01(\x0b\x32*.youtube.api.v3.LiveChatTextMessageDetailsH\x00\x12;\n\x0cpoll_details\x18! \x01(\x0b\x32#.youtube.api.v3.LiveChatPollDetailsH\x00\"e\n\x04Type\x12\x10\n\x0cINVALID_TYPE\x10\x00\x12\x16\n\x12TEXT_MESSAGE_EVENT\x10\x01\x12\r\n\tTOMBSTONE\x10\x02\x12\x14\n\x10\x43HAT_ENDED_EVENT\x10\x04\x12\x0e\n\nPOLL_EVENT\x10\x14\x42\x13\n\x11\x64isplayed_content\"2\n\x1aLiveChatTextMessageDetails\x12\x14\n\x0cmessage_text\x18\x01 \x01(\t\"\xf4\x02\n\x13LiveChatPollDetails\x12\x42\n\x08metadata\x18\x01 \x01(\x0b\x32\x30.youtube.api.v3.LiveChatPollDetails.PollMetadata\x12>\n\x06status\x18\x02 \x01(\x0e\x32..youtube.api.v3.LiveChatPollDetails.PollStatus\x1a\xa5\x01\n\x0cPollMetadata\x12\x15\n\rquestion_text\x18\x01 \x01(\t\x12L\n\x07options\x18\x02 \x03(\x0b\x32;.youtube.api.v3.LiveChatPollDetails.PollMetadata.PollOption\x1a\x30\n\nPollOption\x12\x13\n\x0boption_text\x18\x01 \x01(\t\x12\r\n\x05tally\x18\x02 \x01(\x03\"1\n\nPollStatus\x12\x0b\n\x07UNKNOWN\x10\x00\x12\n\n\x06\x41\x43TIVE\x10\x01\x12\n\n\x06\x43LOSED\x10\x02\x32\x87\x01\n\x1cV3DataLiveChatMessageService\x12g\n\nStreamList\x12*.youtube.api.v3.LiveChatMessageListRequest\x1a+.youtube.api.v3.LiveChatMessageListResponse0\x01')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -38,21 +38,21 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_LIVECHATMESSAGE']._serialized_start=332
   _globals['_LIVECHATMESSAGE']._serialized_end=488
   _globals['_LIVECHATMESSAGEAUTHORDETAILS']._serialized_start=490
-  _globals['_LIVECHATMESSAGEAUTHORDETAILS']._serialized_end=590
-  _globals['_LIVECHATMESSAGESNIPPET']._serialized_start=593
-  _globals['_LIVECHATMESSAGESNIPPET']._serialized_end=1035
-  _globals['_LIVECHATMESSAGESNIPPET_TYPE']._serialized_start=913
-  _globals['_LIVECHATMESSAGESNIPPET_TYPE']._serialized_end=1014
-  _globals['_LIVECHATTEXTMESSAGEDETAILS']._serialized_start=1037
-  _globals['_LIVECHATTEXTMESSAGEDETAILS']._serialized_end=1087
-  _globals['_LIVECHATPOLLDETAILS']._serialized_start=1090
-  _globals['_LIVECHATPOLLDETAILS']._serialized_end=1462
-  _globals['_LIVECHATPOLLDETAILS_POLLMETADATA']._serialized_start=1246
-  _globals['_LIVECHATPOLLDETAILS_POLLMETADATA']._serialized_end=1411
-  _globals['_LIVECHATPOLLDETAILS_POLLMETADATA_POLLOPTION']._serialized_start=1363
-  _globals['_LIVECHATPOLLDETAILS_POLLMETADATA_POLLOPTION']._serialized_end=1411
-  _globals['_LIVECHATPOLLDETAILS_POLLSTATUS']._serialized_start=1413
-  _globals['_LIVECHATPOLLDETAILS_POLLSTATUS']._serialized_end=1462
-  _globals['_V3DATALIVECHATMESSAGESERVICE']._serialized_start=1465
-  _globals['_V3DATALIVECHATMESSAGESERVICE']._serialized_end=1600
+  _globals['_LIVECHATMESSAGEAUTHORDETAILS']._serialized_end=617
+  _globals['_LIVECHATMESSAGESNIPPET']._serialized_start=620
+  _globals['_LIVECHATMESSAGESNIPPET']._serialized_end=1062
+  _globals['_LIVECHATMESSAGESNIPPET_TYPE']._serialized_start=940
+  _globals['_LIVECHATMESSAGESNIPPET_TYPE']._serialized_end=1041
+  _globals['_LIVECHATTEXTMESSAGEDETAILS']._serialized_start=1064
+  _globals['_LIVECHATTEXTMESSAGEDETAILS']._serialized_end=1114
+  _globals['_LIVECHATPOLLDETAILS']._serialized_start=1117
+  _globals['_LIVECHATPOLLDETAILS']._serialized_end=1489
+  _globals['_LIVECHATPOLLDETAILS_POLLMETADATA']._serialized_start=1273
+  _globals['_LIVECHATPOLLDETAILS_POLLMETADATA']._serialized_end=1438
+  _globals['_LIVECHATPOLLDETAILS_POLLMETADATA_POLLOPTION']._serialized_start=1390
+  _globals['_LIVECHATPOLLDETAILS_POLLMETADATA_POLLOPTION']._serialized_end=1438
+  _globals['_LIVECHATPOLLDETAILS_POLLSTATUS']._serialized_start=1440
+  _globals['_LIVECHATPOLLDETAILS_POLLSTATUS']._serialized_end=1489
+  _globals['_V3DATALIVECHATMESSAGESERVICE']._serialized_start=1492
+  _globals['_V3DATALIVECHATMESSAGESERVICE']._serialized_end=1627
 # @@protoc_insertion_point(module_scope)

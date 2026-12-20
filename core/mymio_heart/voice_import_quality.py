@@ -43,6 +43,18 @@ def _tokens(text):
     return re.findall(r"\w+(?:['’]\w+)*", unicodedata.normalize('NFKC', str(text)).casefold())
 
 
+def without_reaction_tags(text, *, fish=False):
+    """Remove only approved nonspoken reactions before measuring word coverage."""
+    from .native_controls import FISH_POINT_TAGS, NONVERBAL_TAGS
+
+    for tag in NONVERBAL_TAGS:
+        text = text.replace(tag, ' ')
+    if fish:
+        for tag in FISH_POINT_TAGS:
+            text = text.replace(f'[{tag}]', ' ')
+    return text.strip()
+
+
 def _word_text(words):
     return ' '.join(str(word.get('word', '')).strip() for word in words)
 

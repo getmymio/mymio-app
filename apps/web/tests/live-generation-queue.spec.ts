@@ -102,3 +102,47 @@ test('the Live queue keeps playback, generation and moderation independent in th
     {method:'PUT',path:`${endpoint}/settings`,body:{review_mode:'off',review_model_id:null,display_seconds:8,cooldown_seconds:2,max_pending:100,prepare_next:false,caption_timing:'precise',audio_retention_days:0}},
   ]);
 });
+
+test('the Live queue can mute audio, skip exactly the active alert and confirm a replay',async({page})=>{
+  test.skip(!process.env.MYMIO_TEST_PACKAGED_LIVE,'Yap! Live owns the on-air alert controls.');
+  await mockHeart(page);
+  const displaying={...alert('active','On-air viewer','delivering'),delivery_phase:'displaying'} as const;
+  const delivered={...alert('past','Earlier viewer','delivered'),delivery_phase:'finished'} as const;
+  let state:OperatorQueue={muted:false,settings:{paused:false,display_seconds:8,cooldown_seconds:2,max_pending:100,review_mode:'manual'},
+    active:displaying,items:[displaying,delivered],classifier:null,
+    counts:{reviewing:0,held:0,queued:0,delivering:1,rejected:0,delivered:1,failed:0}};
+  const writes:string[]=[];
+  await page.route(`${HEART}${endpoint}**`,async route=>{
+    const request=route.request(),url=new URL(request.url()),method=request.method();
+    if(method==='OPTIONS'){await route.fulfill({headers,status:204});return;}
+    if(method==='GET'){await route.fulfill({headers,json:state});return;}
+    expect(url.searchParams.get('view')).toBe('operator');
+    writes.push(`${method} ${url.pathname}`);
+    if(url.pathname===`${endpoint}/mute`){
+      state={...state,muted:request.postDataJSON().muted};
+    }else if(url.pathname===`${endpoint}/${displaying.id}/skip`){
+      state={...state,active:null,items:[{...displaying,status:'rejected',delivery_phase:'skipped'},delivered]};
+    }else if(url.pathname===`${endpoint}/${delivered.id}/replay`){
+      state={...state,items:[{...alert('new-replay',delivered.user,'held'),is_test:true},...state.items]};
+    }
+    await route.fulfill({headers,json:state});
+  });
+  await page.goto(`${prefix}/streamer/?tab=queue`);
+  await page.getByRole('button',{name:'Mute alert audio',exact:true}).click();
+  await expect(page.getByText('Alert audio is muted. The queue still shows alerts on your overlay.')).toBeVisible();
+  await page.getByRole('button',{name:'Skip current alert',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Skip current alert',exact:true})).toHaveCount(0);
+  await page.getByRole('combobox',{name:'Queue view',exact:true}).selectOption('all');
+  await expect(page.getByRole('article',{name:'Alert from On-air viewer',exact:true})).toContainText('Skipped');
+  const replay=page.getByRole('article',{name:'Alert from Earlier viewer',exact:true}).getByRole('button',{name:'Replay alert',exact:true});
+  await replay.click();
+  const confirmation=page.getByRole('dialog',{name:'Replay alert',exact:true});
+  await expect(confirmation).toContainText('leaves donation totals unchanged');
+  await confirmation.getByRole('button',{name:'Cancel',exact:true}).click();
+  expect(writes).toHaveLength(2);
+  await replay.click();
+  await confirmation.getByRole('button',{name:'Queue replay',exact:true}).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(page.getByRole('article',{name:'Alert from Earlier viewer',exact:true}).filter({hasText:'Test alert'})).toContainText('Needs approval');
+  expect(writes).toEqual([`PUT ${endpoint}/mute`,`POST ${endpoint}/${displaying.id}/skip`,`POST ${endpoint}/${delivered.id}/replay`]);
+});

@@ -4,23 +4,50 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta, timezone
 import hmac
+import json
+import logging
 import re
 import secrets
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import Field, model_validator
 
 from .launchpad_network import desktop_request
+from .stream_intelligence import Strict
 
 
+logger = logging.getLogger(__name__)
 PLATFORMS = frozenset(('twitch', 'kick', 'youtube'))
 MAX_CONNECTIONS = 24
 MAX_ROWS = 30
 MAX_AGE = timedelta(minutes=2)
 KEY = re.compile(r'[a-zA-Z0-9_-]{32}')
 KEY_FIELD = 'chat_overlay_key'
+FEATURED_KEY_FIELD = 'featured_question_overlay_key'
+FEATURED_SETTINGS_FIELD = 'featured_question_settings'
 FIELDS = ('id', 'platform', 'user', 'text', 'created_at')
 router = APIRouter(prefix='/api/streamer/chat-overlay', tags=['Chat overlay'])
+NO_CACHE = {'Cache-Control': 'no-store'}
+
+
+class FeaturedCommand(Strict):
+    action: Literal['show', 'clear']
+    source: Literal['chat', 'pin'] | None = None
+    id: Annotated[str, Field(min_length=1, max_length=128)] | None = None
+
+    @model_validator(mode='after')
+    def validate_action(self):
+        if self.action == 'show' and (self.source is None or self.id is None):
+            raise ValueError('Choose a message to show first.')
+        if self.action == 'clear' and (self.source is not None or self.id is not None):
+            raise ValueError('Clear does not require a message selection.')
+        return self
+
+
+class FeaturedSettings(Strict):
+    paired_moderators: bool
 
 
 def selection(platforms, limit):
@@ -37,31 +64,110 @@ class ChatOverlay:
     def __init__(self, app, feed):
         self.app, self.feed = app, feed
         self.subscribers = {}
+        self.featured_subscribers = set()
+        self.featured = None
+        self.marker_tasks = set()
         self.refresh_timer = None
         self.expire_timer = None
         feed.chat_changed = self.schedule_refresh
 
-    def source_key(self):
+    def source_key(self, field=KEY_FIELD):
         store = self.app.state.store
         with store.lock:
-            key = store.data.get(KEY_FIELD)
+            key = store.data.get(field)
             if isinstance(key, str) and KEY.fullmatch(key):
                 return key
             token = secrets.token_urlsafe(24)
-            store.data[KEY_FIELD] = token
+            store.data[field] = token
             try:
                 store.save()
             except OSError as exc:
                 if key is None:
-                    store.data.pop(KEY_FIELD, None)
+                    store.data.pop(field, None)
                 else:
-                    store.data[KEY_FIELD] = key
+                    store.data[field] = key
                 raise HTTPException(503, 'Could not save this chat overlay. Check Mymio’s data folder.') from exc
             return token
 
-    def authorized(self, supplied):
-        value = self.app.state.store.data.get(KEY_FIELD)
+    def authorized(self, supplied, field=KEY_FIELD):
+        value = self.app.state.store.data.get(field)
         return bool(supplied and KEY.fullmatch(supplied) and isinstance(value, str) and hmac.compare_digest(value, supplied))
+
+    def featured_state(self):
+        settings = self.app.state.store.data.get(FEATURED_SETTINGS_FIELD) or {}
+        return {'card': self.featured, 'paired_moderators': bool(settings.get('paired_moderators'))}
+
+    def save_featured_settings(self, payload):
+        store = self.app.state.store
+        with store.lock:
+            previous = store.data.get(FEATURED_SETTINGS_FIELD)
+            store.data[FEATURED_SETTINGS_FIELD] = payload.model_dump()
+            try:
+                store.save()
+            except OSError as exc:
+                if previous is None:
+                    store.data.pop(FEATURED_SETTINGS_FIELD, None)
+                else:
+                    store.data[FEATURED_SETTINGS_FIELD] = previous
+                raise HTTPException(503, 'Could not save featured question permissions.') from exc
+        self.notify_launchpad()
+        return self.featured_state()
+
+    def featured_command(self, payload, *, role='operator'):
+        if role == 'moderator' and not self.featured_state()['paired_moderators']:
+            raise HTTPException(403, 'Ask the host to allow paired moderators to feature questions.')
+        if payload.action == 'clear':
+            card = None
+        else:
+            if payload.source == 'pin':
+                rows = self.app.state.cue_cards.data['questions']
+                row = next((item for item in rows if item['id'] == payload.id), None)
+            else:
+                row = next((item for item in self.feed.chat.values()
+                            if item['id'] == payload.id and item['platform'] in PLATFORMS), None)
+            if not row or not row['text'].strip():
+                raise HTTPException(404, 'That message is no longer available. Refresh the list and choose it again.')
+            card = {'id': row['id'], 'user': row['user'][:160], 'text': row['text'].strip()[:500],
+                    'platform': row['platform']}
+        if card == self.featured:
+            return self.featured_state()
+        self.featured = card
+        for queue in self.featured_subscribers:
+            if queue.full():
+                queue.get_nowait()
+            queue.put_nowait(card)
+        self.notify_launchpad()
+        if card is not None and len(self.marker_tasks) < MAX_CONNECTIONS:
+            task = asyncio.create_task(self.mark_featured_question(card), name='mymio-featured-question-marker')
+            self.marker_tasks.add(task)
+            task.add_done_callback(self.marker_tasks.discard)
+        return self.featured_state()
+
+    async def mark_featured_question(self, card):
+        from .show_highlights import mark_show_highlight
+        try:
+            await mark_show_highlight(self.app.state, title=f"{card['user'] or 'Question'}: {card['text']}", kind='comment')
+        except OSError:
+            logger.warning('Could not save a featured question highlight.', exc_info=True)
+
+    def notify_launchpad(self):
+        transport = getattr(self.app.state, 'launchpad_connection', None)
+        if transport is not None:
+            transport.notify()
+
+    async def featured_events(self, queue, platforms):
+        try:
+            while True:
+                try:
+                    card = await asyncio.wait_for(queue.get(), 12)
+                except TimeoutError:
+                    yield 'event: heartbeat\ndata: {}\n\n'
+                    continue
+                visible = card and (card['platform'] is None or card['platform'] in platforms)
+                value = {key: card[key] for key in ('user', 'text', 'platform')} if visible else None
+                yield 'event: featured\ndata: ' + json.dumps({'card': value}, ensure_ascii=False) + '\n\n'
+        finally:
+            self.featured_subscribers.discard(queue)
 
     def setup(self):
         integrations = self.app.state.integrations
@@ -170,11 +276,57 @@ class ChatOverlay:
         self._cancel_timers()
         self.feed.chat_changed = None
         self.subscribers.clear()
+        self.featured_subscribers.clear()
+        for task in self.marker_tasks:
+            task.cancel()
+        await asyncio.gather(*self.marker_tasks, return_exceptions=True)
+
+
+def _desktop(request):
+    desktop_request(request, changing=True)
+    if (origin := request.headers.get('origin')) is not None and origin not in request.app.state.allowed_origins:
+        raise HTTPException(403, 'Open this setting in Mymio Live.')
 
 
 @router.get('')
 async def setup(request: Request):
-    desktop_request(request, changing=True)
-    if (origin := request.headers.get('origin')) is not None and origin not in request.app.state.allowed_origins:
-        raise HTTPException(403, 'Open this setting in Mymio Live.')
-    return JSONResponse(request.app.state.chat_overlay.setup(), headers={'Cache-Control': 'no-store'})
+    _desktop(request)
+    return JSONResponse(request.app.state.chat_overlay.setup(), headers=NO_CACHE)
+
+
+@router.get('/featured')
+async def featured_setup(request: Request):
+    _desktop(request)
+    overlay = request.app.state.chat_overlay
+    return JSONResponse({**overlay.featured_state(), 'key': overlay.source_key(FEATURED_KEY_FIELD)}, headers=NO_CACHE)
+
+
+@router.post('/featured')
+async def featured_command(payload: FeaturedCommand, request: Request):
+    _desktop(request)
+    return JSONResponse(request.app.state.chat_overlay.featured_command(payload), headers=NO_CACHE)
+
+
+@router.put('/featured/settings')
+async def featured_settings(payload: FeaturedSettings, request: Request):
+    _desktop(request)
+    return JSONResponse(request.app.state.chat_overlay.save_featured_settings(payload), headers=NO_CACHE)
+
+
+@router.get('/featured/events')
+async def featured_events(request: Request, key: Annotated[str, Query(max_length=32)],
+                          platforms: Annotated[str | None, Query(max_length=60)] = None):
+    overlay = request.app.state.chat_overlay
+    if not overlay.authorized(key, FEATURED_KEY_FIELD):
+        raise HTTPException(403, 'Copy the featured question source link from Mymio Live.')
+    try:
+        selected, _ = selection(platforms, None)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if len(overlay.featured_subscribers) >= MAX_CONNECTIONS:
+        raise HTTPException(429, 'Close an unused featured question source and retry.')
+    queue = asyncio.Queue(maxsize=1)
+    queue.put_nowait(overlay.featured)
+    overlay.featured_subscribers.add(queue)
+    return StreamingResponse(overlay.featured_events(queue, selected), media_type='text/event-stream',
+                             headers={**NO_CACHE, 'X-Accel-Buffering': 'no', 'Referrer-Policy': 'no-referrer'})

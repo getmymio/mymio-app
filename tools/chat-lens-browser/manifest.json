@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Mymio Chat Lens",
+  "version": "0.1.0",
+  "description": "Send visible live chat from the chosen tab to Chat Lens on this computer.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["http://127.0.0.1/*"],
+  "background": {"service_worker": "background.js"},
+  "action": {"default_title": "Mymio Chat Lens", "default_popup": "popup.html"}
+}

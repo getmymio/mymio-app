@@ -89,7 +89,7 @@ test('supports precise time syntax and point annotations without accepting rever
 
 test('starts a fresh recommendation after the previous result was acknowledged',async({page})=>{
   const fixture=await mockReview(page);
-  await page.goto(livePrefix+'/sandbox/');
+  await page.goto(livePrefix+'/sandbox/?tab=tts');
   await startUploadReview(page);
   const suggest=page.getByRole('button',{name:'Suggest generation settings',exact:true});
   const proposal=page.getByRole('region',{name:'Proposed generation settings',exact:true});
@@ -104,7 +104,7 @@ test('starts a fresh recommendation after the previous result was acknowledged',
 });
 
 test('keeps automatic flags separate and prepares a private baseline without overwriting an existing draft',async({page})=>{
-  const fixture=await mockReview(page);await page.goto(livePrefix+'/sandbox/');
+  const fixture=await mockReview(page);await page.goto(livePrefix+'/sandbox/?tab=tts');
   await expect(page.getByRole('combobox',{name:'What would you like to test?'})).toBeEnabled();
   expect(fixture.requests).toEqual([]);
   await startUploadReview(page);
@@ -163,7 +163,7 @@ test('listening issue guides follow all nine categories and preserve an unfinish
   const sourceGuide=page.locator('dialog[open][aria-labelledby="screen-walkthrough-title"]');
   await expect(sourceGuide.locator('.screen-tour')).toHaveAttribute('data-tour','voices-review-upload');
   await sourceGuide.getByRole('button',{name:'Close walkthrough',exact:true}).click();
-  await page.goto(livePrefix+'/sandbox/');
+  await page.goto(livePrefix+'/sandbox/?tab=tts');
   await startUploadReview(page);
   const note=page.getByRole('textbox',{name:'Audio issue listening note',exact:true});
   await note.fill('Check this moment again.');
@@ -182,7 +182,7 @@ test('listening issue guides follow all nine categories and preserve an unfinish
 });
 
 test('shows the complete searchable taxonomy, preserves failed notes, bounds detailed checks and requires explicit model setup',async({page})=>{
-  const fixture=await mockReview(page);await page.goto(livePrefix+'/sandbox/');await startUploadReview(page);
+  const fixture=await mockReview(page);await page.goto(livePrefix+'/sandbox/?tab=tts');await startUploadReview(page);
   await expect(page.getByRole('group',{name:'Audio issue categories',exact:true}).getByRole('button')).toHaveCount(9);
   await page.getByRole('searchbox',{name:'Search audio issue cards',exact:true}).fill('laughter');
   await expect(page.getByRole('group',{name:'Choose audio issues',exact:true})).toBeVisible();
@@ -224,7 +224,7 @@ for(const localCopy of [true,false])test(`captures the actual sandbox output set
   fixture.heart.control.receipt.language='en';
   const generation={...NATIVE_GENERATION_DEFAULTS,num_step:16,seed:4321};
   await page.route(url=>url.origin===HEART&&url.pathname==='/api/sandbox/render',async route=>route.fulfill({headers,json:{id:'captured-preview',audio_url:'/api/audio/captured-preview.wav',duration:12,sample_rate:24000,delivery_plan:{generation,speed:1.15,segments:[],...(localCopy?{language:'pl'}:{})},run_id:'sandbox-1',private:true}}));
-  await page.goto(livePrefix+'/sandbox/');await page.getByRole('textbox',{name:'Sandbox message',exact:true}).fill(script);
+  await page.goto(livePrefix+'/sandbox/?tab=tts');await page.getByRole('textbox',{name:'Sandbox message',exact:true}).fill(script);
   await page.getByRole('button',{name:'Generate preview',exact:true}).click();
   await expect(page.getByRole('button',{name:'Play preview',exact:true})).toBeEnabled();
   await page.getByRole('button',{name:'Review this audio',exact:true}).click();
@@ -248,7 +248,7 @@ for(const localCopy of [true,false])test(`captures the actual sandbox output set
 test('restores the original preview identity and only enables A/B for the test of this review revision',async({page})=>{
   const fixture=await mockReview(page);
   const voice=fixture.heart.profiles[0];
-  await page.goto(livePrefix+'/sandbox/');
+  await page.goto(livePrefix+'/sandbox/?tab=tts');
   await startUploadReview(page,voice.id);
   await page.getByRole('button',{name:'Suggest generation settings',exact:true}).click();
   await expect(page.getByRole('region',{name:'Proposed generation settings'})).toBeVisible();
@@ -269,7 +269,7 @@ test('restores the original preview identity and only enables A/B for the test o
 });
 
 test('auditions a point note with surrounding speech and releases previous input on clearing a review',async({page})=>{
-  const fixture=await mockReview(page);await page.goto(livePrefix+'/sandbox/');await startUploadReview(page,'sandbox-voice');
+  const fixture=await mockReview(page);await page.goto(livePrefix+'/sandbox/?tab=tts');await startUploadReview(page,'sandbox-voice');
   await page.getByRole('textbox',{name:'Issue start timestamp'}).fill('1.250');
   await page.getByRole('textbox',{name:'Issue end timestamp'}).fill('1.250');
   const player=page.getByLabel('Original generated speech',{exact:true});
@@ -333,7 +333,7 @@ test('shows signal findings early and lets a streamer save notes while detailed 
   fixture.config.model.status='ready';fixture.config.model.runtime_available=true;
   Object.assign(fixture.session,{analysis:null,active_job:task,analysis_job:task,notes_revision:0});
   await page.setViewportSize({width:390,height:844});
-  await page.goto(livePrefix+'/sandbox/');await startUploadReview(page,'sandbox-voice',true);
+  await page.goto(livePrefix+'/sandbox/?tab=tts');await startUploadReview(page,'sandbox-voice',true);
   const note=page.getByRole('textbox',{name:'Audio issue listening note'});
   const waveform=page.getByRole('button',{name:'Seek within generated speech waveform'});
   const adviser=page.getByRole('button',{name:'Suggest generation settings',exact:true});
@@ -388,7 +388,7 @@ for(const status of ['failed','cancelled'] as const)test('keeps partial findings
     Object.assign(fixture.session,{revision:1,active_job:null,analysis:{...report,stage:'signal'}});
   }
   await page.route(HEART+'/api/audio-review/jobs/'+task.id+'/cancel',route=>{finish();return route.fulfill({headers,json:task});});
-  await page.goto(livePrefix+'/sandbox/');await startUploadReview(page,'sandbox-voice',true);
+  await page.goto(livePrefix+'/sandbox/?tab=tts');await startUploadReview(page,'sandbox-voice',true);
   if(status==='cancelled')await page.getByRole('button',{name:'Stop review task'}).click();else finish();
   await expect(page.getByRole('heading',{name:'Signal flags · 1'})).toBeVisible();
   await expect(page.getByRole('region',{name:'Audio review task'})).toContainText(task.message);
@@ -403,7 +403,7 @@ for(const status of ['failed','cancelled'] as const)test('keeps partial findings
 test('a concurrent listening note edit refreshes saved notes and preserves the local draft for retry',async({page})=>{
   const fixture=await mockReview(page);
   fixture.session.notes_revision=0;
-  await page.goto(livePrefix+'/sandbox/');await startUploadReview(page);
+  await page.goto(livePrefix+'/sandbox/?tab=tts');await startUploadReview(page);
   await page.getByRole('button',{name:'Use as a listening note'}).click();
   const note=page.getByRole('textbox',{name:'Audio issue listening note'});
   await note.fill('Sprawdź zakończenie.');
@@ -420,7 +420,7 @@ test('a concurrent listening note edit refreshes saved notes and preserves the l
 test('keeps the listening workflow usable in Simple view on a narrow screen and restores the saved review',async({page})=>{
   await mockReview(page);
   await page.setViewportSize({width:390,height:844});
-  await page.goto(livePrefix+'/sandbox/');
+  await page.goto(livePrefix+'/sandbox/?tab=tts');
   await page.getByRole('button',{name:'Simple',exact:true}).click();
   await startUploadReview(page);
   await page.getByRole('button',{name:'Use as a listening note',exact:true}).click();
@@ -452,7 +452,7 @@ test('runs Qwen only on explicit advice and reviews per-voice candidate settings
     }
     await route.fulfill({headers,json:settings});
   });
-  await page.goto(livePrefix+'/sandbox/');await startUploadReview(page,'',true);
+  await page.goto(livePrefix+'/sandbox/?tab=tts');await startUploadReview(page,'',true);
   await page.getByRole('combobox',{name:'Voice for saved generation settings',exact:true}).selectOption(voice.id);
   const suggestions=()=>fixture.requests.filter(item=>item.path.endsWith('/recommend'));
   expect(suggestions()).toEqual([]);
@@ -491,7 +491,7 @@ test('excludes the settings adviser from ordinary Sandbox model routing',async({
   const fixture=await mockReview(page);
   fixture.heart.config.models.push({...fixture.heart.config.models[0],id:fixture.config.model.id,
     name:'Reserved settings adviser',audio_settings_adviser:true,automatic_selection_allowed:false,task_scope:'audio-review'});
-  await page.goto(livePrefix+'/sandbox/');
+  await page.goto(livePrefix+'/sandbox/?tab=tts');
   await expect(page.getByRole('combobox',{name:'What would you like to test?'})).toBeEnabled();
   await page.getByRole('button',{name:'Advanced',exact:true}).click();
   await page.getByRole('button',{name:'Options',exact:true}).click();
@@ -510,7 +510,7 @@ test('prepares the audio adviser engine in context without opening unrelated per
     await route.fulfill({headers,json:{id:'explicit-engine-install',kind:'chat:runtime',status:'complete',progress:100,
       eta_seconds:null,message:'Local engine ready.',result:{}}});
   });
-  await page.goto(livePrefix+'/sandbox/');await startUploadReview(page,'',true);
+  await page.goto(livePrefix+'/sandbox/?tab=tts');await startUploadReview(page,'',true);
   await expect(page.getByRole('button',{name:'Suggest generation settings',exact:true})).toBeDisabled();
   await expect(page.getByRole('link',{name:'AI companion',exact:true})).toHaveCount(0);
   expect(installs).toBe(0);

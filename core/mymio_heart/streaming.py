@@ -9,19 +9,21 @@ from .engine import EngineUnavailable
 async def send_native_stream(websocket, engine, payload: dict, cancelled: threading.Event, queue_size: int = 16):
     """Keep the native worker owned until it exits, including after disconnect.
 
-    The caller holds the engine's async scheduling lock for this whole await.
-    A flow-matching batch cannot be interrupted mid-kernel; cancellation stops
-    at its next output packet and closes the generator/partial WAV safely.
+    The scheduler keeps device and training work excluded until this bridge
+    joins its worker. A private Fish render can still yield its speech turn
+    between passages. Disconnect closes the generator and its partial WAV.
     """
     loop = asyncio.get_running_loop()
     packets: asyncio.Queue = asyncio.Queue(maxsize=queue_size)
     end = object()
+    closed = threading.Event()
 
     def emit(packet) -> bool:
-        if cancelled.is_set():
+        terminal = packet is end
+        if closed.is_set() or (cancelled.is_set() and not terminal):
             return False
         future = asyncio.run_coroutine_threadsafe(packets.put(packet), loop)
-        while not cancelled.is_set():
+        while not closed.is_set() and (terminal or not cancelled.is_set()):
             try:
                 future.result(timeout=0.1)
                 return True
@@ -66,6 +68,7 @@ async def send_native_stream(websocket, engine, payload: dict, cancelled: thread
                     failed = True
                 await websocket.send_json(packet)
     finally:
+        closed.set()
         cancelled.set()
         # Shielding stops task cancellation from abandoning the still-running
         # native thread and releasing the engine scheduling lock prematurely.

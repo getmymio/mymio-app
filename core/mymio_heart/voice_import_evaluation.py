@@ -9,10 +9,10 @@ from __future__ import annotations
 from pathlib import Path
 import time
 
+from .fish_assets import CHECKPOINT_ID
 from .language_codes import whisper_language_id
-from .native_controls import NONVERBAL_TAGS
 from .voice_import_models import DEFAULT_OPTIONS, asset_paths, model_ready
-from .voice_import_quality import transcript_errors
+from .voice_import_quality import transcript_errors, without_reaction_tags
 
 
 def evaluate_clone(root, generated_path, reference_path, expected_text, language=None, *, options=None,
@@ -25,8 +25,8 @@ def evaluate_clone(root, generated_path, reference_path, expected_text, language
     root = Path(root)
     if not isinstance(expected_text, str) or not 1 <= len(expected_text.strip()) <= 2000:
         raise ValueError('Evaluate a short generated excerpt with its expected spoken text.')
-    for tag in NONVERBAL_TAGS:
-        expected_text = expected_text.replace(tag, ' ')
+    fish = (options or {}).get('checkpoint_id') == CHECKPOINT_ID
+    expected_text = without_reaction_tags(expected_text, fish=fish)
     if not any(character.isalnum() for character in expected_text):
         raise ValueError('Enter a short sentence with spoken words to compare.')
     if language is not None:
@@ -71,7 +71,7 @@ def evaluate_clone(root, generated_path, reference_path, expected_text, language
     progress('evaluate_transcript', {'progress': None})
     receipt = models.transcribe(audio, language) if speech_seconds >= .3 else {
         'text': '', 'words': [], 'detected_language': None, 'language_confidence': 0., 'language_probabilities': []}
-    errors = transcript_errors(expected_text, receipt['text'])
+    errors = transcript_errors(expected_text, without_reaction_tags(receipt['text'], fish=fish))
     recognition = {**receipt, **errors, 'expected_text': expected_text, 'transcription_language': language,
                    'language_conflict': bool(language and receipt.get('detected_language') not in (None, language))}
     progress('evaluate_speaker', {'progress': None})

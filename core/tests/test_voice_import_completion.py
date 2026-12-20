@@ -280,13 +280,16 @@ def test_explicit_confirm_then_withdraw_and_idempotent_retry_never_republishes(s
     assert len(store.data['references']) == len(store.data['profiles']) == 1
 
 
-def test_clone_audition_is_independent_and_bound_to_saved_settings(saved):
+@pytest.mark.parametrize('checkpoint_id', ['omnivoice', 'fish-drama3'])
+def test_clone_audition_is_independent_and_bound_to_saved_settings(saved, checkpoint_id):
     app, store, manager, record, reference, profile = saved
+    profile['checkpoint_id'] = checkpoint_id
     audio_id = 'a' * 32
     route = f'/api/voice-import/imports/{record["id"]}'
 
     async def render(request):
         assert request.reference_id == reference['id'] and request.profile_id == profile['id']
+        assert request.checkpoint_id == checkpoint_id
         assert request.generation.language_id == reference['language_id']
         assert not request.align_words
         shutil.copyfile(reference['path'], store.file('audio', audio_id, 'wav'))

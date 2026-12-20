@@ -276,12 +276,14 @@ def test_automatic_uses_one_existing_planner_and_exposes_honest_fallback(setup, 
     async def planner(store, text, language):
         calls.append((text, language))
         return expressive._plain_plan(text, language, 'off', reason='Automatic delivery is off.')
-    monkeypatch.setattr(expression, 'plan_text', planner)
     value = {'profile_id': 'profile', 'text': 'Hello. Welcome!', 'mode': 'automatic', 'language': 'pl'}
-    result = client.post('/api/speech-expression/plan', json=value).json()
+    with monkeypatch.context() as mock:
+        mock.setattr(expression, 'plan_text', planner)
+        result = client.post('/api/speech-expression/plan', json=value).json()
     assert calls == [('Hello. Welcome!', 'pl')]
     assert result['source'] == 'off' and result['reason'] == 'Automatic delivery is off.'
     assert len(result['segments']) == 1 and result['segments'][0]['reference_id'] == 'primary'
+    monkeypatch.setattr(expression, '_model', lambda *_args: pytest.fail('A long script must skip the model.'))
     long = client.post('/api/speech-expression/plan', json={**value, 'text': 'x' * 4001}).json()
     assert len(calls) == 1 and long['source'] == 'punctuation' and 'too long' in long['reason']
     assert long['segments'][0]['text'] == 'x' * 4001

@@ -55,7 +55,7 @@ const providers:Record<WebhookProvider,ProviderDetails>={
     help:'https://wiki.streampay.pl/pl/api/webhooks',
     dashboard:'https://panel.streampay.pl',
     setup:'In StreamPay, open Webhooks (Webhooki) and add this URL for message:new. Edit that webhook to copy the signing key (Klucz sygnatury).',
-    test:'You can preview the look and sound of an alert in Speech Sandbox without making a payment.',
+    test:'You can preview the look and sound of an alert in Greenroom without making a payment.',
     ...paidTipModeHelp,
   },
   tipped:{
@@ -63,7 +63,7 @@ const providers:Record<WebhookProvider,ProviderDetails>={
     help:'https://tipped.pl/blog/webhook-integracja-wplat-w-czasie-rzeczywistym',
     dashboard:'https://panel.tipped.pl/api',
     setup:'Copy this private URL and enable the webhook in Mymio. Then open API in the Tipped dashboard and save it as the webhook address.',
-    test:'You can preview the look and sound of an alert in Speech Sandbox without making a payment.',
+    test:'You can preview the look and sound of an alert in Greenroom without making a payment.',
     ...paidTipModeHelp,
   },
 };
@@ -133,7 +133,7 @@ export function DonationWebhookConnections({online,active,onReadyCount}:{
     }catch(error){
       if(!signal?.aborted&&current===version.current){
         setReadError((error as {status?:number})?.status===404
-          ?'Restart Mymio to load donation webhooks.'
+          ?'Restart Yap! to load donation webhooks.'
           :'Mymio could not check webhook status. Try refreshing it.');
       }
     }finally{reading.current=false;}
@@ -226,7 +226,7 @@ export function DonationWebhookConnections({online,active,onReadyCount}:{
           </div>;
         })}
       </div>
-      {!online&&<p className="muted">Open Mymio Live to connect a provider.</p>}
+      {!online&&<p className="muted">Open Yap! to connect a provider.</p>}
       {readError&&<p role="alert">{readError} <button type="button" className="text-button" onClick={()=>void refresh()}><RefreshCw size={14}/>Refresh status</button></p>}
       {status?.listener==='error'&&<p role="alert">{status.message}</p>}
     </div>
@@ -236,7 +236,7 @@ export function DonationWebhookConnections({online,active,onReadyCount}:{
       description="New tips follow your saved moderation, voice, and overlay rules."
       onClose={close}
     >
-      {available&&!state?<p role="status">Restart Mymio to load {meta.name}.</p>:<form className="donation-webhook-form" onSubmit={submit}>
+      {available&&!state?<p role="status">Restart Yap! to load {meta.name}.</p>:<form className="donation-webhook-form" onSubmit={submit}>
         <fieldset disabled={busy}>
           <ol>
             <li>

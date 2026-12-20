@@ -16,7 +16,7 @@ const sceneText = 'The sun is rising. The city is waking up.';
 
 const voiceTabs = ['Voices', 'Add a voice', 'Recordings', 'Review generated audio'];
 const studioTabs = ['Edit project', 'Preview & export'];
-const sandboxTabs = ['Voices', 'Personas'];
+const sandboxTabs = ['Rehearsal', 'Voices', 'Personas'];
 type Place = [surface:string, tabs:string[], selected:string];
 const library: Place = ['My Voices',voiceTabs,'Voices'];
 const capture: Place = ['My Voices',voiceTabs,'Add a voice'];
@@ -25,8 +25,9 @@ const recordings: Place = ['My Voices',voiceTabs,'Recordings'];
 const review: Place = ['My Voices',voiceTabs,'Review generated audio'];
 const sourceTabs=['Record microphone','Upload WAV','YouTube / media'];
 const media: Place = ['Add a voice',sourceTabs,'YouTube / media'];
-const sandbox: Place = ['Speech sandbox',sandboxTabs,'Voices'];
-const personas: Place = ['Speech sandbox',sandboxTabs,'Personas'];
+const rehearsal: Place = ['Greenroom',sandboxTabs,'Rehearsal'];
+const sandbox: Place = ['Greenroom',sandboxTabs,'Voices'];
+const personas: Place = ['Greenroom',sandboxTabs,'Personas'];
 const design: Place = ['Sandbox overlay preview',sandboxTabs,'Voices'];
 const editor: Place = ['Mymio Studio',studioTabs,'Edit project'];
 const output: Place = ['Mymio Studio',studioTabs,'Preview & export'];
@@ -34,6 +35,7 @@ const known = new Set([
   'voices-first','voices-saved-recording','voices-library','voices-capture','voices-profile','voices-edit',
   'voices-recordings','voices-audio-review','voices-media','voices-media-review','voices-media-saved',
   'sandbox-voice','sandbox-donation','sandbox-persona','sandbox-overlay','sandbox-review-trial',
+  'greenroom-rehearsal',
   'studio-edit','studio-edit-advanced','studio-blocks','studio-listen','studio-timeline','studio-video-export',
 ]);
 const withSharedChapters=new Set(['voices-record-microphone','voices-upload-wav','voices-media-upload','voices-media-youtube','voices-review-upload','voices-review-preview']);
@@ -178,6 +180,12 @@ export function creationDemo(tourId:string,step:TourStep):ScreenDemo|null {
 function testAndStudioDemo(tourId:string,step:TourStep,testing:Place):ScreenDemo|null {
   const advancedStudio = ['studio-edit-advanced','studio-blocks','studio-timeline'].includes(tourId);
   switch (step.demo?.action ?? step.title) {
+    case 'Check your scene and sound':
+      return display(rehearsal,'list','Run OBS checks',['Program scene','Game night'],['Mic and game','Recording track 1'],'Both inputs are unmuted.','OBS audio routing is shown');
+    case 'Record a quick rehearsal':
+      return display(rehearsal,'meter','Start private recording',['OBS output','Off air'],['Length','30 seconds'],'Send a sample donation and speak into the mic.','Rehearsal in progress');
+    case 'Review what came through':
+      return display(rehearsal,'wave','Play recording',['Recording','Ready'],['Audio','Track 1'],'Listen for the mic, game, and alert.','Audio tracks can be switched without losing your place');
     case 'Try different words':
     case 'Save and try a sentence':
     case 'Try your new voice':

@@ -35,7 +35,7 @@ test('each built-in desktop destination has a distinct illustrated overview that
   const heart=await mockHeart(page,{interfaceMode:'advanced'});
   await page.goto(app+'/settings/');
   const nav=page.getByRole('navigation',{name:'Main navigation'});
-  const parents=[['My voices','voices'],['Speech sandbox','sandbox'],['Streamer','streamer'],['Voice models & training','models'],['Observability','observability']];
+  const parents=[['My voices','voices'],['Greenroom','sandbox'],['Streamer','streamer'],['Voice models & training','models'],['Observability','observability']];
   await expect(nav.getByRole('link',{name:'Add-ons',exact:true})).toHaveAttribute('href',app+'/addons/');
   await expect(nav.getByRole('link',{name:'Studio',exact:true})).toHaveAttribute('href','/studio/editor/');
   await expect(nav.getByRole('link',{name:'Launchpad',exact:true})).toHaveAttribute('href','/live/launchpad/board/');
@@ -57,7 +57,7 @@ test('a menu visit, an already-selected tab and the tabs inside its dialog each 
   const sandbox=await mockSpeechSandbox(page,{automaticGuides:true,interfaceMode:'advanced'});
   await page.goto(app+'/settings/');
   await expectTour(page,'settings-status');await dismiss(page);
-  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Speech sandbox'}).click();
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Greenroom'}).click();
   await expectTour(page,'menu-sandbox');await dismiss(page);
   await page.getByRole('tab',{name:'Voices',exact:true}).click();
   const kind=page.locator('#sandbox-test-kind');

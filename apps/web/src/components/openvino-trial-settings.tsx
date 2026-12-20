@@ -1,6 +1,6 @@
 'use client';
 
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {FlaskConical,LoaderCircle,RefreshCw} from 'lucide-react';
 import {api,mediaUrl} from '@/lib/api';
 import {useHeart} from './heart-context';
@@ -22,7 +22,8 @@ function validStatus(value:unknown):value is Status{
 }
 
 export function OpenVinoTrialSettings(){
-  const {advanced}=useInterfaceMode(),{profiles,notify}=useHeart();
+  const {advanced}=useInterfaceMode(),{profiles:allProfiles,checkpoints,notify}=useHeart();
+  const profiles=useMemo(()=>allProfiles.filter(profile=>checkpoints.some(model=>model.id===profile.checkpoint_id&&model.model==='OmniVoice'&&model.status==='ready'&&!model.is_adapter)),[allProfiles,checkpoints]);
   const [status,setStatus]=useState<Status|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[working,setWorking]=useState(false);
   const [profile,setProfile]=useState(''),[language,setLanguage]=useState<Language>('pl'),[steps,setSteps]=useState('16'),[seed,setSeed]=useState('42'),[threads,setThreads]=useState('8'),[repetitions,setRepetitions]=useState('1'),[passes,setPasses]=useState('16');
   const [customPrompts,setCustomPrompts]=useState<string|null>(null),[customText,setCustomText]=useState<string|null>(null),[install,setInstall]=useState(false),[selected,setSelected]=useState('');
@@ -35,7 +36,7 @@ export function OpenVinoTrialSettings(){
     finally{if(!controller.signal.aborted)setLoading(false);}
   },[]);
   useEffect(()=>{if(advanced)void refresh();return()=>refreshRequest.current?.abort();},[advanced,refresh]);
-  useEffect(()=>{if(!profile&&profiles.length){const first=profiles[0],code=first.generation?.language_id??first.samples?.[0]?.language_id;setProfile(first.id);if(languages.some(([id])=>id===code))setLanguage(code as Language);}},[profiles,profile]);
+  useEffect(()=>{if(profiles.some(row=>row.id===profile))return;const first=profiles[0],code=first?.generation?.language_id??first?.samples?.[0]?.language_id;setProfile(first?.id??'');if(languages.some(([id])=>id===code))setLanguage(code as Language);},[profiles,profile]);
   useEffect(()=>{if(!advanced||!status?.active.length)return;const timer=setInterval(()=>void refresh(),2000);return()=>clearInterval(timer);},[advanced,status?.active.length,refresh]);
   if(!advanced)return null;
   const trial=status?.trials.find(row=>row.id===selected)??status?.trials[0],running=Boolean(status?.active.length);
@@ -43,7 +44,7 @@ export function OpenVinoTrialSettings(){
   const count=prompts.split(/\r?\n/u).map(line=>line.trim()).filter(Boolean).length;
   const whole=(value:string,min:number,max:number)=>value.trim()!==''&&Number.isInteger(Number(value))&&Number(value)>=min&&Number(value)<=max;
   const numeric=whole(steps,8,64)&&whole(seed,0,4294967295)&&whole(threads,1,16)&&whole(repetitions,1,3)&&whole(passes,16,32);
-  const canStart=Boolean(profile&&status?.resources.ready&&(status.tools_ready||install)&&!running&&!working&&numeric&&count>=10&&count<=20&&testText.trim());
+  const canStart=Boolean(profiles.some(row=>row.id===profile)&&status?.resources.ready&&(status.tools_ready||install)&&!running&&!working&&numeric&&count>=10&&count<=20&&testText.trim());
   async function start(){
     if(!canStart)return;setWorking(true);setError('');setLogs(null);
     try{const row=await api<Trial>(`${ENDPOINT}/trials`,{method:'POST',body:JSON.stringify({profile_id:profile,language,num_step:Number(steps),seed:Number(seed),threads:Number(threads),repetitions:Number(repetitions),calibration_steps:Number(passes),calibration_prompts:prompts.split(/\r?\n/u).map(line=>line.trim()).filter(Boolean),test_text:testText,install_tools:install})});setSelected(row.id);await refresh();notify('The isolated OpenVINO trial is queued. Production speech settings are unchanged.');}
@@ -54,7 +55,7 @@ export function OpenVinoTrialSettings(){
   async function showLogs(){if(!trial)return;setWorking(true);try{const data=await api<{logs:Array<{name:string;text:string}>}>(`${ENDPOINT}/trials/${trial.id}/logs`);setLogs(data.logs);}catch(reason){setError(String(reason));}finally{setWorking(false);}}
   async function remove(){if(!trial||active(trial))return;setWorking(true);try{await api(`${ENDPOINT}/trials/${trial.id}`,{method:'DELETE'});setSelected('');setLogs(null);await refresh();notify('The selected experiment files were removed. Saved voices and production models are kept.');}catch(reason){setError(String(reason));}finally{setWorking(false);}}
   return <section id="runtime-experiments" className="panel openvino-trial" aria-label="Experimental OpenVINO trial"><div className="panel-header"><h2><FlaskConical size={18}/>Build and compare an optimized CPU model</h2><span className="tag subtle">OPTIONAL · GUIDED TRIAL</span></div><div className="panel-content">
-    <p>Create an optimized OpenVINO model from a saved voice, then compare its recording with the current CPU engine. A completed result can be made available in Speech backend; preparing it does not activate it.</p>
+    <p>Choose a saved voice that uses a base OmniVoice model. The trial prepares an optimized OpenVINO model and compares its recording with the current OmniVoice CPU engine. Activate a finished variant from Speech backend.</p>
     <p className="muted"><a href="#speech-backend">Check prepared models in Speech backend first.</a> Build another variant here when you want a new calibration or comparison. Performance and voice quality vary by hardware, recording and text.</p>
     <p className="muted">This exports a local model, captures calibration data, quantizes selected generator layers, then produces two recordings for comparison. It can take a long time and uses the speech queue exclusively. Runs stop after two hours; completed files and logs are retained.</p>
     {error&&<p className="notice" role="alert">{error}</p>}

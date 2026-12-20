@@ -21,7 +21,7 @@ from typing import Annotated, Literal
 import anyio
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -43,7 +43,8 @@ from .training_data import router as training_data_router
 from .training_evaluation import router as training_evaluation_router
 from .alignment import router as alignment_router
 from .streaming import send_native_stream
-from .speech_scheduler import SpeechScheduler, SpeechTrainingBusy, require_training_idle, speech_admission, while_connected
+from .speech_scheduler import (FISH_PRIVATE_TIMEOUT, SpeechScheduler, SpeechTrainingBusy, private_fish_turn,
+                               require_training_idle, speech_admission, while_connected)
 from .moderation import filtered_text
 from .streamer import WidgetFeed, commit_donation, public_donation, router as streamer_router, widget_key
 from .processing import router as processing_router
@@ -64,17 +65,23 @@ from .expressive_speech import router as expressive_speech_router
 from .reference_details import router as reference_details_router
 from .response_compression import CatalogCompressionMiddleware
 from .extensions import Extensions, router as extensions_router
-from .trivioza_extension import TriviozaExtension, accepts_overlay_origin, overlay_origin, router as trivioza_router
 from .akustia_extension import AkustiaExtension, router as akustia_router
+from .revoice_batch import RevoiceBatches, router as revoice_batch_router
+from .revoice_extension import Revoice, router as revoice_router
+from .revoice_timeline import router as revoice_timeline_router
+from .revoice_timeline_audio_tools import router as revoice_timeline_audio_tools_router
+from .revoice_timeline_exchange import router as revoice_timeline_exchange_router
+from .revoice_timeline_workflow import router as revoice_timeline_workflow_router
 from .desktop_address import LOCAL_HOST, LOCAL_ORIGIN, TLS_ORIGIN, desktop_https
 from .launchpad_discovery import HOSTNAME as MYMIO_LOCAL_HOST
 from .sandbox import router as sandbox_router
+from .cue_cards import CueCards
 from .processing_presets import capture_alert, live_options, router as processing_presets_router
 from .voice_import import VoiceImportManager, router as voice_import_router
 from .voice_package_api import VoicePackageManager, router as voice_package_router
 from .audio_review import AudioReviewManager, router as audio_review_router
 from .request_receipts import RequestReceipt, fingerprint, owned_thread, upload_digest
-from .schemas import DonationRequest, Emotion, GenerationOptions, LiveAppearance, LiveSettings, ModerationPreview, SpeechTraits, SpeechType, SynthesisRequest, TimelineRequest, TrainingRequest, VoiceGenerationSettingsPatch, VoiceProfile
+from .schemas import DonationRequest, Emotion, FishInstallRequest, GenerationOptions, LiveAppearance, LiveSettings, ModerationPreview, SpeechTraits, SpeechType, SynthesisRequest, TimelineRequest, TrainingRequest, VoiceGenerationSettingsPatch, VoiceProfile
 from .storage import Store, new_id, safe_id
 from .observability import Observer, current_operation_id, get_observer, observe, observer_scope, operation, router as observability_router
 from .observability_integration import ProjectLogHandler, WorkspaceActivity, router as diagnostics_router
@@ -259,6 +266,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         application.state.stream_connections = 0
         application.state.pending_donations = 0
         application.state.training_controls = {}
+        application.state.fish_install_controls = {}
         application.state.voice_import = VoiceImportManager(application.state.store, application)
         application.state.voice_packages = VoicePackageManager(application.state.store, application)
         application.state.audio_review = AudioReviewManager(application.state.store, application)
@@ -266,8 +274,37 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         application.state.facecast_game = FacecastGame(application.state.store.root / 'facecast' / 'game.sqlite3')
         application.state.live_queue.facecast_game = application.state.facecast_game
         application.state.obs = LaunchpadOBSConnection(application.state.store, application.state.events, application.state.live_queue.wake)
+        from .obs_audio_mixer import OBSAudioMixer
+        from .live_captions import LiveCaptions
+        from .producer_draw import ProducerDraw
+        from .production_replay import ReplayDesk
+        from .production_source_record import SourceRecords
+        from .viewer_highlights import ViewerHighlights
+        application.state.obs_audio_mixer = OBSAudioMixer(application.state)
+        application.state.obs.audio_mixer = application.state.obs_audio_mixer
+        application.state.production_replay = ReplayDesk(application.state)
+        application.state.obs.production_replay = application.state.production_replay
         from .studio_obs import StudioOBSRecordings
         application.state.obs.studio_recordings = StudioOBSRecordings(application.state)
+        application.state.source_records = SourceRecords(application.state)
+        application.state.viewer_highlights = ViewerHighlights(application.state)
+        from .guest_room import GuestRoom
+        from .camera_studio import CameraRelay
+        from .phone_camera import PhoneCamera
+        from .episode_capture import EpisodeCapture
+        from .episode_producer import EpisodeProducer
+        from .studio_episode_review import EpisodeReview
+        application.state.guest_room = GuestRoom(application.state)
+        application.state.camera_relay = CameraRelay()
+        application.state.phone_camera = PhoneCamera(application.state)
+        application.state.episode_capture = EpisodeCapture(application.state)
+        application.state.episode_producer = EpisodeProducer(application.state)
+        application.state.studio_episode_review = EpisodeReview(application.state)
+        application.state.live_captions = LiveCaptions(application.state, production_shortcuts=False)
+        application.state.producer_draw = ProducerDraw(application.state)
+        # Saved Cue Cards scripts remain available to video guest integrations.
+        # Yap! does not run the production board, broadcaster, or interaction queues.
+        application.state.cue_cards = CueCards(application)
         application.state.live_queue.scene_policy = application.state.obs.policy
         application.state.live_queue.start()
         application.state.chat_triggers = ChatTriggers(application)
@@ -286,36 +323,19 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         from .launchpad import LaunchpadService
         from .launchpad_network import LaunchpadTransport
         from .chatbot_live import LiveChatbot
-        from .chatbot_tools import ChatbotTools
-        from .chat_overlay import ChatOverlay
-        from .stream_automation import StreamAutomation
-        from .stream_counters import StreamCounters
         application.state.launchpad = LaunchpadService(application)
         application.state.launchpad_connection = LaunchpadTransport(application, application.state.launchpad)
-        def counters_changed():
-            application.state.events.widgets.refresh('counter')
-            application.state.launchpad_connection.notify()
-
-        application.state.stream_counters = StreamCounters(application.state.store, changed=counters_changed)
-        application.state.stream_automation = StreamAutomation(application)
-        application.state.stream_automation.start()
-
-        def follow_delivery(item):
-            application.state.events.widgets.refresh('activity')
-            application.state.stream_automation.offer_donation(item)
-
-        application.state.live_queue.on_delivered = follow_delivery
-        application.state.integrations.launchpad_feed.activity_changed = lambda: application.state.events.widgets.refresh('activity')
-        application.state.chatbot_tools = ChatbotTools(application.state.store)
-        application.state.chat_overlay = ChatOverlay(application, application.state.integrations.launchpad_feed)
-        application.state.chatbot_live = LiveChatbot(application)
-        application.state.trivioza = TriviozaExtension(application)
+        application.state.chatbot_live = LiveChatbot(application, production_tools=False)
         application.state.akustia = AkustiaExtension(application)
+        application.state.revoice = Revoice(application)
+        application.state.revoice_batches = RevoiceBatches(application.state.revoice)
         application.state.integrations.chat_handler = application.state.chatbot_live.receive_astro
-        application.state.chatbot_tools.start(application.state.chatbot_live.send)
-        await application.state.trivioza.initialize()
         await application.state.chatbot_live.start()
         application.state.integrations.start()
+        await application.state.revoice_batches.recover()
+        await application.state.revoice.recover()
+        await application.state.episode_capture.resume_receiver()
+        await application.state.studio_episode_review.resume_receiver()
 
     async def shutdown(application):
         # Initialization can fail after one worker starts but before the next
@@ -331,7 +351,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                         message='A background component could not close normally.',
                         details={'module': name, 'error_type': type(error).__name__})
 
-        for name in ('extensions', 'trivioza', 'akustia', 'launchpad_connection', 'stream_automation', 'launchpad', 'chat_overlay', 'chatbot_tools', 'chatbot_live', 'donation_webhooks', 'integrations', 'chat_triggers', 'obs', 'live_queue', 'voice_import', 'voice_packages', 'audio_review'):
+        for name in ('revoice_batches', 'revoice', 'extensions', 'akustia', 'launchpad_connection', 'launchpad',
+                     'cue_cards', 'chatbot_live', 'donation_webhooks', 'integrations', 'chat_triggers', 'episode_capture',
+                     'phone_camera', 'camera_relay', 'guest_room', 'production_replay', 'obs_audio_mixer', 'obs',
+                     'live_queue', 'voice_import', 'voice_packages', 'audio_review'):
             component = getattr(application.state, name, None)
             if component is not None:
                 await release(name, component.close)
@@ -356,12 +379,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         if hasattr(application.state, 'activity'):
             await release('activity_monitor', application.state.activity.close)
 
-    application = FastAPI(title="Mymio Heart", version=APP_VERSION, lifespan=lifespan)
+    application = FastAPI(title="Yap! by Mymio", version=APP_VERSION, lifespan=lifespan)
     # WebSocket routes do not pass through the HTTP Origin middleware.
     application.state.allowed_origins = frozenset(origins)
-    application.state.trivioza_overlay_origin = overlay_origin()
     application.add_middleware(CatalogCompressionMiddleware)
-    application.add_middleware(CORSMiddleware, allow_origins=sorted(origins | {TLS_ORIGIN}), allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Mymio-Webhook-Key", "Authorization", "X-Mymio-Launchpad", "X-Mymio-Request-Id"])
+    application.add_middleware(CORSMiddleware, allow_origins=sorted(origins | {TLS_ORIGIN}), allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Mymio-Webhook-Key", "Authorization", "X-Mymio-Launchpad", "X-Mymio-Request-Id", "X-Mymio-Greenroom", "X-Mymio-Cue-Cards", "X-Mymio-Chat-Lens", "X-Mymio-Revoice", "X-Mymio-Guest-Room", "X-Mymio-Broadcast-Outputs", "X-Mymio-Broadcast-Schedule", "X-Mymio-Obs-Production", "X-Mymio-Production-Tools", "X-Mymio-Audio-Mixer", "X-Mymio-Phone-Camera"])
     application.add_middleware(TrustedHostMiddleware, allowed_hosts=[
         "localhost", "127.0.0.1", "[::1]", "testserver", LOCAL_HOST, MYMIO_LOCAL_HOST,
     ])
@@ -369,10 +391,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @application.middleware("http")
     async def local_browser_only(request: Request, call_next):
         if request.url.hostname == MYMIO_LOCAL_HOST and request.url.scheme != 'https':
-            return JSONResponse({"detail": "Use https://mymio.local or http://mymio.localhost:8765 to open Mymio."}, status_code=400)
-        if (request.headers.get("origin") and request.headers["origin"] not in request.app.state.allowed_origins
-                and not accepts_overlay_origin(request)):
-            return JSONResponse({"detail": "This browser origin cannot access Mymio Heart."}, status_code=403)
+            return JSONResponse({"detail": "Open Yap! at https://mymio.local or http://mymio.localhost:8765."}, status_code=400)
+        if request.headers.get("origin") and request.headers["origin"] not in request.app.state.allowed_origins:
+            return JSONResponse({"detail": "Yap! does not accept requests from this browser origin."}, status_code=403)
         observer = getattr(request.app.state, 'observability', None)
         started = time.monotonic()
         # Requests run in a separate ASGI context from lifespan/background work.
@@ -438,15 +459,25 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         if item.get('kind') == 'training' and changes.get('status') in ('complete', 'cancelled', 'failed'):
             application.state.live_queue.wake()
 
+    def with_saved_checkpoint(payload):
+        if 'checkpoint_id' not in payload.model_fields_set and payload.profile_id:
+            profile = store().find('profiles', payload.profile_id)
+            if profile and profile.get('checkpoint_id'):
+                return payload.model_copy(update={'checkpoint_id': profile['checkpoint_id']})
+        return payload
+
     async def speech(payload: SynthesisRequest) -> dict:
         with operation(store(), 'speech', 'Speech generation') as identifier:
             get_observer(store()).update(identifier, status='queued', stage='Waiting for the speech engine', progress=None)
-            return await run_speech(payload)
+            return await run_speech(with_saved_checkpoint(payload))
 
     async def run_speech(payload: SynthesisRequest) -> dict:
-        async with speech_admission(application.state):
+        from .fish_assets import CHECKPOINT_ID
+
+        is_fish = payload.checkpoint_id == CHECKPOINT_ID
+        cancelled = threading.Event()
+        async with speech_admission(application.state) as turn, private_fish_turn(turn, cancelled, enabled=is_fish) as expired:
             try:
-                cancelled = threading.Event()
                 timing_options = {} if payload.align_words else {"align_words": False}
                 if payload.segments is not None:
                     native = asyncio.create_task(asyncio.to_thread(application.state.engine.synthesize_segments,
@@ -454,7 +485,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                         payload.checkpoint_id, payload.speed,
                         cancelled=cancelled,
                         **timing_options,
-                        **payload.model_dump(include={'profile_id', 'speech_traits'}, exclude_none=True),
+                        **payload.model_dump(include={'profile_id', 'speech_traits', 'mood', 'mood_intensity'}, exclude_none=True),
                         **({'generation': payload.generation.model_dump()} if payload.generation is not None else {})))
                 else:
                     native = asyncio.create_task(asyncio.to_thread(application.state.engine.synthesize,
@@ -467,9 +498,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     except asyncio.CancelledError:
                         interrupted = True
                         cancelled.set()
+                        turn.stop()
                     except Exception:
                         break  # Consume the native outcome below, even after a late cancellation.
-                if interrupted:
+                timed_out = expired is not None and expired.is_set()
+                if interrupted or timed_out:
                     if not native.cancelled() and native.exception() is None:
                         # The native thread can finish its last cancellation
                         # check and rename its WAV just before cancellation
@@ -478,11 +511,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                             discard_unpublished(store(), native.result())
                         except OSError:
                             logging.getLogger(__name__).warning('Could not remove an unpublished speech file.', exc_info=True)
-                    raise asyncio.CancelledError()
+                    if interrupted:
+                        raise asyncio.CancelledError()
+                    raise HTTPException(504, FISH_PRIVATE_TIMEOUT)
                 return native.result()
-            except (EngineUnavailable, ValueError):
+            except (EngineUnavailable, ValueError, HTTPException):
                 raise
             except Exception as error:
+                if is_fish:
+                    raise HTTPException(500, 'Fish Audio Drama 3 could not finish this request. Check Models and Logs, then try a shorter message.') from error
                 raise HTTPException(500, "Speech generation failed. Check that the complete OmniVoice package is installed and enough memory is available.") from error
 
     @application.get("/api/health")
@@ -500,7 +537,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 capabilities = {**capabilities, 'engine_available':fallback['engine_available'], 'device':fallback['device'],
                     'message':(native['message'] if native.get('state') in ('cpu_fallback', 'device_unavailable') and fallback['engine_available'] else
                                'Vulkan is unavailable. Speech will use the PyTorch CPU fallback.' if fallback['engine_available']
-                               else 'Vulkan and its CPU fallback are unavailable. Open Mymio Setup to repair speech.')}
+                               else 'Vulkan and its CPU fallback are unavailable. Open Yap! Setup to repair speech.')}
         elif backend == 'openvino':
             # The explicit CPU backend must not be hidden behind an unrelated
             # unavailable CUDA preference. Training/hardware flags still come
@@ -514,13 +551,84 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 capabilities = {**capabilities, 'engine_available': True, 'device': 'cpu', 'message': message}
         elif reason := application.state.engine.pytorch_fallback(capabilities['device']):
             capabilities = {**capabilities, 'device': 'cpu', 'message': 'Speech is temporarily using CPU. '+reason}
+        from .fish_assets import status as fish_status
+        fish = await asyncio.to_thread(fish_status, store())
+        omnivoice_available = capabilities['engine_available']
+        if not omnivoice_available and fish['available']:
+            capabilities.update(engine_available=True, device=fish['backend'], message=fish['message'])
         return {"status": "ok", **capabilities, "speech_backend_requested": backend,
+                "omnivoice_available": omnivoice_available, "fish_drama3_available": fish['available'],
                 "version": APP_VERSION, "ffmpeg_available": shutil.which("ffmpeg") is not None,
                 "desktop_browser_origin": application.state.desktop_browser_origin}
 
     @application.get("/api/checkpoints")
     async def checkpoints():
-        return await asyncio.to_thread(get_catalog, store())
+        from .fish_assets import public_checkpoint
+
+        def available_models():
+            models = get_catalog(store())
+            if fish := public_checkpoint(store()):
+                models.append(fish)
+            return models
+
+        return await asyncio.to_thread(available_models)
+
+    @application.get('/api/fish-drama3/status')
+    async def fish_drama_status():
+        from .fish_readiness import runtime_readiness
+
+        return await asyncio.to_thread(runtime_readiness, store(), application.state.engine)
+
+    @application.post('/api/fish-drama3/install', status_code=202)
+    async def install_fish_drama(payload: FishInstallRequest):
+        from .fish_assets import CHECKPOINT_ID, install, supported_platform
+
+        if not supported_platform():
+            raise HTTPException(409, 'Fish Audio Drama 3 currently installs on Windows x64.')
+        kind = f'download:{CHECKPOINT_ID}'
+        for existing in store().data['jobs']:
+            if existing['kind'] == kind and existing['status'] in ('queued', 'running'):
+                return existing
+        item = job(kind, 'Waiting to set up Fish Audio Drama 3.')
+        cancelled = threading.Event()
+        application.state.fish_install_controls[item['id']] = cancelled
+
+        async def run():
+            worker = None
+            def progress(stage, message, percent):
+                with store().lock:
+                    if not cancelled.is_set():
+                        update_job(item, stage=stage, message=message, progress=percent)
+            try:
+                if cancelled.is_set():
+                    raise InterruptedError
+                update_job(item, status='running', stage='check_local', setup_source='existing' if payload.model_path else 'download',
+                           message='Checking the local Fish Audio Drama 3 installation.')
+                worker = asyncio.create_task(asyncio.to_thread(install, store(), payload.model_path, progress, cancelled=cancelled))
+                await asyncio.shield(worker)
+                update_job(item, status='complete', stage='ready', progress=100, message='Fish Audio Drama 3 is ready in My Voices.',
+                           result={'checkpoint_id': CHECKPOINT_ID})
+            except asyncio.CancelledError:
+                cancelled.set()
+                if worker is not None:
+                    await asyncio.gather(worker, return_exceptions=True)
+                update_job(item, status='cancelled', progress=None, message='Fish Audio setup was interrupted. Try again to resume.')
+                raise
+            except InterruptedError:
+                update_job(item, status='cancelled', stage='stopped', progress=None,
+                           message='Fish Audio setup stopped. Start setup again to resume the download.')
+            except ValueError as error:
+                update_job(item, status='failed', progress=None, message=str(error))
+            except Exception as error:
+                observe(store(), category='model', event='fish_setup_failed', level='error',
+                        message='Fish Audio Drama 3 installation could not finish.', details={'error_type': type(error).__name__})
+                update_job(item, status='failed', progress=None,
+                           message='Fish Audio setup could not finish. Check your connection and storage, then try again to resume.')
+            finally:
+                application.state.fish_install_controls.pop(item['id'], None)
+
+        spawn(run())
+        return item
 
     @application.get("/api/catalog")
     async def model_catalog():
@@ -559,7 +667,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
     @application.post("/api/checkpoints/{checkpoint_id}/download", status_code=202)
     async def download(checkpoint_id: str):
+        from .fish_assets import CHECKPOINT_ID
+
         safe_id(checkpoint_id)
+        if checkpoint_id == CHECKPOINT_ID:
+            return await install_fish_drama(FishInstallRequest())
         entry = download_manifest(store(), checkpoint_id)
         if entry is None:
             raise HTTPException(404, "This model has no verified download manifest. Open its source or import a trusted compatible checkpoint.")
@@ -621,7 +733,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             if wav is not None:
                 return wav['duration']
             if not shutil.which("ffmpeg"):
-                raise ValueError("Use a PCM WAV file, or install FFmpeg through Mymio Setup to import this format.")
+                raise ValueError("Use a PCM WAV file, or install FFmpeg through Yap! Setup to import this format.")
             temporary = path.with_suffix(".source")
             path.replace(temporary)
             try:
@@ -722,10 +834,14 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
     @application.post("/api/synthesize")
     async def synthesize(payload: SynthesisRequest, request: Request, cancel_on_disconnect: bool = False):
-        if not cancel_on_disconnect:
-            return await speech(payload)
+        from .fish_assets import CHECKPOINT_ID
+        from .native_controls import fish_director_scope
 
-        return await while_connected(request, speech(payload), "The private preview was stopped.")
+        payload = with_saved_checkpoint(payload)
+        with fish_director_scope(payload.checkpoint_id == CHECKPOINT_ID and payload.fish_director_cues):
+            if not cancel_on_disconnect:
+                return await speech(payload)
+            return await while_connected(request, speech(payload), "The private preview was stopped.")
 
     @application.post("/api/timeline")
     @application.post("/api/timeline/compile", include_in_schema=False)
@@ -735,7 +851,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     async def timeline(payload: TimelineRequest):
         with operation(store(), 'speech', 'Timeline voiceover') as identifier:
             get_observer(store()).update(identifier, status='queued', stage='Waiting for the speech engine', progress=None)
-            return await run_timeline(payload)
+            return await run_timeline(with_saved_checkpoint(payload))
 
     async def run_timeline(payload: TimelineRequest):
         require_training_idle(store())
@@ -752,7 +868,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 native = asyncio.create_task(asyncio.to_thread(application.state.engine.compile_timeline,
                     blocks=[block.model_dump(exclude_none=True) for block in payload.blocks], reference_id=payload.reference_id,
                     checkpoint_id=payload.checkpoint_id, speed=payload.speed, cancelled=cancelled, between_cues=between_cues,
-                    **payload.model_dump(include={'profile_id', 'speech_traits'}, exclude_none=True),
+                    **payload.model_dump(include={'profile_id', 'speech_traits', 'mood', 'mood_intensity'}, exclude_none=True),
                     **({'reuse_cues': False} if not payload.reuse_cues else {}),
                     **({'force_regenerate': True} if payload.force_regenerate else {}),
                     **({'generation': payload.generation.model_dump()} if payload.generation is not None else {})))
@@ -932,10 +1048,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         workspace = store()
         options = workspace.data.get('live_processing_settings') or {}
         expression = workspace.data.get('speech_expression_settings') or {}
+        language = options.get('language', 'auto') if options else expression.get('donation_language', 'auto')
         return await asyncio.to_thread(inspect_routes, workspace, filters=workspace.data['live_settings'],
             profile_id=options.get('profile_id'), routing=options.get('routing', True),
-            language=options.get('language', 'auto'),
-            mode=(options.get('speech') or {}).get('mode', 'automatic' if expression.get('enabled') else 'natural'))
+            language=language,
+            generation=(options.get('speech') or {}).get('generation'),
+            mode=(options.get('speech') or {}).get('mode', 'automatic' if expression.get('enabled') else 'natural'),
+            engine=application.state.engine)
 
     @application.get("/api/live/appearance")
     async def live_appearance():
@@ -978,6 +1097,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             return {"text": payload.text, "changed": False, "blocked": True, "message": str(error)}
 
     async def publish_donation(payload: DonationRequest, source: str = "local", provider_event_id: str | None = None, *, review_result: dict | None = None, review_context: dict | None = None, speech_plan: dict | None = None, viewer_identity: dict | None = None, launchpad_overrides: dict | None = None, launchpad_replay: bool = False):
+        from .donation_flow import matching_voice_rule, routed_profile_id
+
         if source != "local":
             # Upstream financial events are real; a provider payload cannot opt
             # itself into or out of the simulator's test classification.
@@ -993,21 +1114,18 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         message = avatar_action[1] if avatar_action else payload.text
         text = (filtered_text(message, settings, native_sounds=source == 'assistant' and payload.kind == 'reply')
                 if message or not avatar_action else EFFECT_NAMES[avatar_action[0]['effect']])
-        profile_id = payload.profile_id or options['profile_id'] or settings.default_profile_id
+        rule = matching_voice_rule(settings, options, amount=payload.amount, text=payload.text, tier=payload.tier)
+        profile_id = routed_profile_id(settings, options, payload.profile_id, rule)
         appearance_id = settings.default_appearance_id if options['mapped_appearance'] else None
         sound_id = settings.alert_sound_id if payload.kind == 'donation' else None
         explicit_intro = False
         display_override = cooldown_override = None
-        for rule in sorted(settings.rules, key=lambda value: value.min_amount, reverse=True) if options['routing'] else []:
-            if payload.amount >= rule.min_amount and (not rule.command or payload.text.startswith(rule.command)) and (not rule.tier or payload.tier == rule.tier):
-                if not (payload.profile_id or options['profile_id']):
-                    profile_id = rule.profile_id or profile_id
-                appearance_id = rule.appearance_id or appearance_id
-                if payload.kind == 'donation':
-                    sound_id = None if rule.sound_mode == 'none' else rule.sound_id or sound_id
-                    explicit_intro = rule.sound_mode == 'none' or bool(rule.sound_id)
-                display_override, cooldown_override = rule.display_seconds, rule.cooldown_seconds
-                break
+        if rule:
+            appearance_id = rule.appearance_id or appearance_id
+            if payload.kind == 'donation':
+                sound_id = None if rule.sound_mode == 'none' else rule.sound_id or sound_id
+                explicit_intro = rule.sound_mode == 'none' or bool(rule.sound_id)
+            display_override, cooldown_override = rule.display_seconds, rule.cooldown_seconds
         if not options['mapped_appearance']:
             appearance_id = None
         if source == 'local' and payload.is_test and launchpad_overrides:
@@ -1121,11 +1239,19 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(404, "Task not found.")
         if item["status"] not in ("queued", "running"):
             return item
+        if item['kind'] == 'download:fish-drama3':
+            cancelled = application.state.fish_install_controls.get(job_id)
+            if cancelled is None:
+                raise HTTPException(409, 'This Fish Audio setup is no longer active. Start setup again to resume.')
+            if not cancelled.is_set():
+                cancelled.set()
+                update_job(item, stage='stopping', message='Stopping Fish Audio setup and saving download progress.')
+            return item
         if item["kind"] != "training":
             raise HTTPException(409, "This download cannot be stopped safely. Let it finish, or close Mymio and retry later.")
         control = application.state.training_controls.get(job_id)
         if not control:
-            raise HTTPException(409, "This training session is no longer managed by this Heart process. Restart Mymio to recover it.")
+            raise HTTPException(409, "This training session is no longer managed by this Heart process. Restart Yap! to recover it.")
         task = control["task"]
         if not control["requested"]:
             control["requested"] = True
@@ -1192,7 +1318,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         created_folder = False
         try:
             if not engine_available():
-                raise EngineUnavailable("Install the speech engine through Mymio Setup before training.")
+                raise EngineUnavailable("Install the speech engine through Yap! Setup before training.")
             selected_device = store().processing_device
             capabilities = await asyncio.to_thread(runtime_capabilities, selected_device)
             if application.state.processing_change or store().processing_device != selected_device:
@@ -1336,6 +1462,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             await websocket.close(code=1008)
             return
         query = websocket.query_params
+        if query.get('kind') not in {'goal','total','recent'}:
+            await websocket.close(code=1008)
+            return
         try:
             key = widget_key(query.get('kind'), query.get('id'), query.get('currency'))
         except ValueError:
@@ -1349,38 +1478,6 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             pass
         finally:
             feed.subscribers.pop(queue, None)
-
-    @application.websocket('/ws/chat-overlay')
-    async def chat_overlay_stream(websocket: WebSocket):
-        from .chat_overlay import MAX_CONNECTIONS, selection
-        from .launchpad_network import desktop
-
-        feed = application.state.chat_overlay
-        origin = websocket.headers.get('origin')
-        if not desktop(websocket) or not (check_ws_origin(websocket) or origin == 'null'):
-            await websocket.close(code=1008)
-            return
-        query = websocket.query_params
-        await websocket.accept()
-        if not feed.authorized(query.get('key')):
-            await websocket.close(code=4403)
-            return
-        try:
-            key = selection(query.get('platforms'), query.get('limit'))
-        except ValueError:
-            await websocket.close(code=4400)
-            return
-        if len(feed.subscribers) >= MAX_CONNECTIONS:
-            await websocket.close(code=1013)
-            return
-        queue = await feed.subscribe(key)
-        try:
-            await forward_events(websocket, queue)
-        except (WebSocketDisconnect, RuntimeError):
-            pass
-        finally:
-            with anyio.CancelScope(shield=True):
-                await feed.unsubscribe(queue)
 
     async def forward_events(websocket, queue, transform=None):
         # OBS may unload a hidden source. Release its slot on disconnect even
@@ -1482,13 +1579,19 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 return await run_forward(payload, cancelled)
 
         async def run_forward(payload: SynthesisRequest, cancelled: threading.Event):
+            from .fish_assets import CHECKPOINT_ID
+
             try:
-                async with speech_admission(application.state):
+                async with speech_admission(application.state) as turn:
                     if payload.segments is not None:
                         get_observer(store()).finish(current_operation_id(), 'failed', details={'reason_code': 'unsupported_stream_segments'})
-                        await websocket.send_json({'type': 'error', 'message': 'Multiple speech styles use the speech generation API. The PCM stream supports one reference, pace and OmniVoice generation controls.'})
+                        await websocket.send_json({'type': 'error', 'message': 'The PCM stream supports one reference and one continuous passage per request. Use the speech generation API for multiple speech styles.'})
                         return
-                    succeeded = await send_native_stream(websocket, application.state.engine, payload.model_dump(exclude_none=True), cancelled)
+                    async with private_fish_turn(turn, cancelled, enabled=payload.checkpoint_id == CHECKPOINT_ID) as expired:
+                        succeeded = await send_native_stream(websocket, application.state.engine, payload.model_dump(exclude_none=True), cancelled)
+                    if expired is not None and expired.is_set():
+                        await websocket.send_json({'type': 'error', 'message': FISH_PRIVATE_TIMEOUT})
+                        succeeded = False
                     if succeeded is False:
                         get_observer(store()).finish(current_operation_id(), 'failed')
             except SpeechTrainingBusy:
@@ -1512,7 +1615,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     break
                 try:
                     request_data = json.loads(next_request.result())
-                    payload = SynthesisRequest.model_validate(request_data)
+                    payload = with_saved_checkpoint(SynthesisRequest.model_validate(request_data))
                 except (ValueError, TypeError):
                     await websocket.send_json({"type": "error", "message": "Enter a valid speech request with text, a reference voice, and a checkpoint."})
                     continue
@@ -1583,6 +1686,26 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     application.include_router(expressive_speech_router)
     application.include_router(reference_details_router)
     application.include_router(sandbox_router)
+    from .guest_room import router as guest_room_router
+    application.include_router(guest_room_router)
+    from .obs_audio_mixer import router as obs_audio_mixer_router
+    from .live_captions import router as live_captions_router
+    from .producer_draw import router as producer_draw_router
+    from .camera_studio import router as camera_studio_router
+    from .phone_camera import router as phone_camera_router
+    from .production_replay import router as production_replay_router
+    from .production_source_record import router as production_source_record_router
+    application.include_router(obs_audio_mixer_router)
+    application.include_router(live_captions_router)
+    application.include_router(producer_draw_router)
+    application.include_router(camera_studio_router)
+    application.include_router(phone_camera_router)
+    from .viewer_highlights import router as viewer_highlights_router
+    for route in viewer_highlights_router.routes:
+        if 'GET' in route.methods:
+            application.router.routes.append(route)
+    application.include_router(production_replay_router)
+    application.include_router(production_source_record_router)
     application.include_router(processing_presets_router)
     application.include_router(voice_import_router)
     application.include_router(voice_package_router)
@@ -1590,42 +1713,50 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     from .studio import router as studio_router
     application.include_router(studio_router)
     from .studio_video import router as studio_video_router
+    from .studio_clip_farm import router as studio_clip_farm_router
+    from .studio_clip_preview import router as studio_clip_preview_router
+    from .studio_finish import router as studio_finish_router
+    from .studio_scene_plan import router as studio_scene_plan_router
+    from .studio_episode_delivery import router as studio_episode_delivery_router
+    from .studio_episode_review import router as studio_episode_review_router
+    from .episode_capture import router as episode_capture_router
     from .studio_versions import router as studio_versions_router
     from .studio_obs import router as studio_obs_router
     from .studio_voice_command import router as studio_voice_command_router
     from .studio_platforms import router as studio_platform_router
     from .studio_edit_brief import router as studio_edit_brief_router
     application.include_router(studio_video_router)
+    application.include_router(studio_clip_farm_router)
+    application.include_router(studio_clip_preview_router)
+    application.include_router(studio_finish_router)
+    application.include_router(studio_scene_plan_router)
+    application.include_router(studio_episode_delivery_router)
+    application.include_router(studio_episode_review_router)
+    application.include_router(episode_capture_router)
     application.include_router(studio_versions_router)
     application.include_router(studio_obs_router)
+    from .show_highlights import router as show_highlights_router
+    application.include_router(show_highlights_router)
     application.include_router(studio_voice_command_router)
     application.include_router(studio_platform_router)
     application.include_router(studio_edit_brief_router)
     from .studio_cue_cache import router as studio_cue_cache_router
     application.include_router(studio_cue_cache_router)
-    from .launchpad_network import router as launchpad_router
-    application.include_router(launchpad_router)
     from .launchpad_twitch import router as launchpad_twitch_router
     application.include_router(launchpad_twitch_router)
-    from .launchpad_deck import router as launchpad_deck_router
-    application.include_router(launchpad_deck_router)
+    # Existing desktop buttons can capture OBS replays without mounting the LAN remote.
+    from .launchpad_network import run_tile as run_desktop_tile
+    application.add_api_route("/api/launchpad/run/{tile_id}", run_desktop_tile, methods=["POST"])
     from .kick_chat import router as kick_chat_router
     from .youtube_chat import router as youtube_chat_router
     from .chatbot_live import router as chatbot_live_router
-    from .chatbot_tools import router as chatbot_tools_router
-    from .chat_overlay import router as chat_overlay_router
-    from .stream_automation import router as stream_automation_router
-    from .stream_counters import router as stream_counters_router
-    from .stream_widget_tools import router as countdown_router
-    from .viewer_loyalty import router as viewer_loyalty_router
     from .avatar_interactions import router as avatar_interactions_router
     from .avatar_interactions import settings as avatar_interaction_settings
     from .facecast_output import router as facecast_output_router
     from .facecast_tracking import FacecastTrackingRelay, router as facecast_tracking_router
     from .facecast_v2_effect_assets import router as facecast_v2_effect_assets_router
     from .facecast_game import FacecastGame, router as facecast_game_router
-    for stream_chat_router in (kick_chat_router, youtube_chat_router, chatbot_live_router, chatbot_tools_router, chat_overlay_router,
-                               stream_automation_router, stream_counters_router, countdown_router, viewer_loyalty_router, avatar_interactions_router):
+    for stream_chat_router in (kick_chat_router, youtube_chat_router, chatbot_live_router, avatar_interactions_router):
         application.include_router(stream_chat_router)
     application.include_router(facecast_output_router)
     application.state.facecast_tracking = FacecastTrackingRelay()
@@ -1634,8 +1765,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     application.include_router(facecast_v2_effect_assets_router)
     application.include_router(facecast_game_router)
     application.include_router(extensions_router)
-    application.include_router(trivioza_router)
     application.include_router(akustia_router)
+    application.include_router(revoice_router)
+    application.include_router(revoice_batch_router)
+    application.include_router(revoice_timeline_router)
+    application.include_router(revoice_timeline_audio_tools_router)
+    application.include_router(revoice_timeline_exchange_router)
+    application.include_router(revoice_timeline_workflow_router)
     from .applications import mount_applications
     mount_applications(application)
     return application

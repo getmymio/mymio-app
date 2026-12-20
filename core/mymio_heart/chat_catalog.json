@@ -729,10 +729,12 @@
   "language_task_models": {
     "repair": {
       "en": ["smollm2-360m-q8"],
-      "pl": ["bielik-1.5b-v3-q4"]
+      "pl": ["bielik-1.5b-v3-q4"],
+      "*": ["croissant-1.3b-q4", "salamandra-2b-instruct-q4", "qwen3-1.7b-q4", "eurollm-1.7b-it-q4"]
     },
     "expression": {
-      "pl": ["bielik-1.5b-v3-q4"]
+      "pl": ["bielik-1.5b-v3-q4"],
+      "*": ["croissant-1.3b-q4", "salamandra-2b-instruct-q4", "qwen3.5-0.8b-q4", "qwen3-1.7b-q4", "eurollm-1.7b-it-q4"]
     },
     "classify": {
       "pl": ["bielik-1.5b-v3-q4", "bielik-4.5b-v3-q4"]

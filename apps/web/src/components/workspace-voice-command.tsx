@@ -12,7 +12,8 @@ export function WorkspaceVoiceCommand(){
       <button type="button" className="icon-button" title={text+' Dismiss.'} aria-label="Dismiss voice command notice" onClick={dismissVoiceNotice}><X size={13}/></button>
     </div>;
   }
-  const label=voice.stage==='saving'?'Saving replay…':voice.stage==='listening'?(voice.message.startsWith('Replay saved')?'Listening · replay saved':'Voice trigger on'):'Arming voice trigger…';
+  const label=voice.stage==='saving'?'Saving replay…':voice.stage==='listening'?
+    (voice.mode==='captions'?'Live microphone on':voice.message.startsWith('Replay saved')?'Listening · replay saved':'Voice trigger on'):'Arming microphone…';
   return <div className="workspace-voice-command" title={voice.problem||voice.message}>
     <span role="status">{label}</span><button type="button" className="icon-button" title="Disarm microphone" aria-label="Disarm microphone" onClick={disarmVoiceCommand}><MicOff size={14}/></button>
   </div>;

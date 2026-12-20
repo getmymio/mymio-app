@@ -20,7 +20,9 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "bootstrap"))
-from setup_gui import CREATE_NO_WINDOW, runtime_env, show_error, stop_process_tree, local_port_in_use  # noqa: E402
+from setup_gui import (  # noqa: E402
+    CREATE_NO_WINDOW, PRODUCT_NAME, local_port_in_use, runtime_env, show_error, stop_process_tree,
+)
 
 BASE = "http://127.0.0.1:8765"
 NAMED_ORIGIN = "http://mymio.localhost:8765"
@@ -113,7 +115,7 @@ class MymioTray:
             if healthy():
                 self.open_page(self.home_path)
             else:
-                show_error("Mymio is already starting, or its local control port is busy. Wait a moment and open Mymio again.")
+                show_error("Yap! is already starting, or its local control port is busy. Wait a moment and open Yap! again.")
             self.lock.close()
             return False
 
@@ -134,7 +136,7 @@ class MymioTray:
                 if healthy():
                     self.ready.set()
                     if self.icon:
-                        self.icon.title = "Mymio · Ready"
+                        self.icon.title = f"{PRODUCT_NAME} · Ready"
                     self.open_voices()
                     return
                 if self.server.poll() is not None or time.monotonic() > deadline:
@@ -173,7 +175,7 @@ class MymioTray:
                 return
             owned = self.server is not None and self.server.poll() is None
             if not owned and heart_port_in_use():
-                show_error("This Heart was started outside this tray. Quit it using its own tray or launcher, then choose Setup / repair in Start Mymio.ps1. Mymio will not stop a process it does not own.")
+                show_error("This engine was started outside this tray. Quit it using its own tray or launcher, then choose Setup / repair in the Yap! launcher.")
                 return
             self.repair_requested.set()
             self.ready.clear()
@@ -186,10 +188,10 @@ class MymioTray:
             raise RuntimeError("Repair must be handed off from the tray's main thread.")
         self.repair_requested.clear()
         if self.shutdown_failure is not None or (self.server is not None and self.server.poll() is None):
-            show_error("Heart could not be stopped safely, so setup has not opened. Quit the remaining Mymio process, then choose Setup / repair in Start Mymio.ps1. Details are in the Heart log.")
+            show_error("Heart could not be stopped safely, so setup has not opened. Quit the remaining Yap! process, then choose Setup / repair in the launcher. Details are in the Heart log.")
             return
         if heart_port_in_use():
-            show_error("Mymio's local port is still in use. Quit the Heart started by its other tray or launcher before opening Setup / repair. No running process has been replaced.")
+            show_error("The Yap! local port is still in use. Quit the engine started by its other tray or launcher before opening Setup / repair.")
             return
         try:
             python = Path(sys.executable)
@@ -199,7 +201,7 @@ class MymioTray:
             with (LOG.parent / "repair-launcher.log").open("ab", buffering=0) as output:
                 subprocess.Popen([str(python), str(ROOT / "bootstrap" / "setup_gui.py")], cwd=ROOT, env=runtime_env(), stdout=output, stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW)
         except Exception as error:
-            show_error(f"Setup could not open. Start Mymio.ps1 and choose Setup / repair.\n\n{error}")
+            show_error(f"Setup could not open. Open the Yap! launcher and choose Setup / repair.\n\n{error}")
 
     def open_logs(self, *args) -> None:
         folder = LOG.parent
@@ -228,7 +230,7 @@ class MymioTray:
             with LOG.open("a", encoding="utf-8") as output:
                 output.write(traceback.format_exc())
             if not self.repair_requested.is_set():
-                show_error(f"Mymio could not finish stopping Heart.\n\n{error}\n\nDetails: {LOG}")
+                show_error(f"Yap! could not finish stopping Heart.\n\n{error}\n\nDetails: {LOG}")
         finally:
             if self.icon:
                 self.icon.stop()
@@ -241,7 +243,7 @@ class MymioTray:
         if not self.acquire():
             return
         if not all((ROOT / "apps" / name / "out" / "voices" / "index.html").is_file() for name in ("studio", "live")):
-            show_error("Mymio's web workspace has not been built. Open setup and choose Repair or change installation, then Install and open Mymio.")
+            show_error("The Yap! workspace has not been built. Open setup and choose Repair or change installation, then apply your choices.")
             self.lock.close()
             return
         try:
@@ -251,15 +253,15 @@ class MymioTray:
             brush = ImageDraw.Draw(artwork)
             for x, height in ((12, 19), (22, 32), (32, 44), (42, 27), (52, 17)):
                 brush.rounded_rectangle((x - 3, (64 - height) / 2, x + 3, (64 + height) / 2), radius=3, fill="#ef957f")
-            self.icon = pystray.Icon("mymio", artwork, "Mymio · Starting", pystray.Menu(
+            self.icon = pystray.Icon("mymio", artwork, f"{PRODUCT_NAME} · Starting", pystray.Menu(
                 pystray.MenuItem("Open My Voices", self.open_voices, default=True),
-                pystray.MenuItem("Open Mymio Studio", self.open_studio),
-                pystray.MenuItem("Open Mymio Live", self.open_live),
+                pystray.MenuItem("Open Studio", self.open_studio),
+                pystray.MenuItem("Open Live alerts", self.open_live),
                 pystray.MenuItem("Manage extensions", self.open_extensions),
                 pystray.MenuItem("Setup / repair", self.open_setup),
                 pystray.MenuItem("Open logs", self.open_logs),
                 pystray.Menu.SEPARATOR,
-                pystray.MenuItem("Quit Mymio", self.stop),
+                pystray.MenuItem("Quit Yap!", self.stop),
             ))
             self.startup_started = True
             threading.Thread(target=self.start_server, daemon=True).start()
@@ -271,12 +273,12 @@ class MymioTray:
             if self.stopping.is_set():
                 return
             self.fallback_window = tk.Tk()
-            self.fallback_window.title("Mymio · Local engine")
+            self.fallback_window.title(f"{PRODUCT_NAME} · Local engine")
             self.fallback_window.geometry("350x230")
-            tk.Label(self.fallback_window, text="Mymio is running locally", font=("Arial", 16)).pack(pady=22)
+            tk.Label(self.fallback_window, text="Yap! is running locally", font=("Arial", 16)).pack(pady=22)
             tk.Button(self.fallback_window, text="Open My Voices", command=self.open_voices).pack()
             tk.Button(self.fallback_window, text="Manage extensions", command=self.open_extensions).pack(pady=(8, 0))
-            tk.Button(self.fallback_window, text="Quit Mymio", command=self.stop).pack(pady=12)
+            tk.Button(self.fallback_window, text="Quit Yap!", command=self.stop).pack(pady=12)
             self.fallback_window.protocol("WM_DELETE_WINDOW", self.stop)
             if not self.startup_started:
                 self.startup_started = True
@@ -300,5 +302,5 @@ if __name__ == "__main__":
         LOG.parent.mkdir(parents=True, exist_ok=True)
         with LOG.open("a", encoding="utf-8") as output:
             output.write(traceback.format_exc())
-        show_error(f"Mymio could not open.\n\n{error}\n\nDetails: {LOG}")
+        show_error(f"Yap! could not open.\n\n{error}\n\nDetails: {LOG}")
         sys.exit(1)

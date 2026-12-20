@@ -115,7 +115,7 @@ def save_version(source_id: str, version_id: str, body: SaveVersion, request: Re
         raise HTTPException(400, "Finish the current task and save a version of the open recording.")
     cuts = draft.get("cuts")
     frame = draft.get("format")
-    if not isinstance(cuts, list) or len(cuts) > 32 or frame not in ("source", "square", "vertical", "landscape", "channel_pair"):
+    if not isinstance(cuts, list) or len(cuts) > 180 or frame not in ("source", "square", "vertical", "landscape", "channel_pair"):
         raise HTTPException(400, "Studio could not read this edit. Reopen the recording and try again.")
     duration = 0.
     for cut in cuts:

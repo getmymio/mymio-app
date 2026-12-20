@@ -11,6 +11,7 @@
 .extension-status{color:var(--muted);font-size:12px}
 .extension-content p,.extensions-notice{margin:4px 0 0;font-size:13px;line-height:1.65}
 .extension-content .extension-message{color:var(--text);margin-top:8px}
+.extension-progress{width:min(100%,20rem);margin-top:8px;accent-color:var(--accent)}
 .extension-details{grid-column:2/-1;color:var(--muted);font-size:12px}
 .extension-details summary{width:max-content;cursor:pointer}
 .extension-details summary:hover{color:var(--text)}
@@ -23,4 +24,14 @@
 @media(max-width:700px){
   .extension-row{grid-template-columns:auto minmax(0,1fr);padding:16px;gap:12px}
   .extension-actions{grid-column:2;justify-content:flex-start}
+}
+.extension-builds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  padding: 0;
+  margin: 0.65rem 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  list-style: none;
 }

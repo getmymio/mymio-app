@@ -1,3 +1,4 @@
+import json
 import subprocess
 import threading
 import time
@@ -26,6 +27,26 @@ def wait_job(client, job):
             return item
         time.sleep(.05)
     pytest.fail("Studio job did not settle")
+
+
+def test_episode_audio_can_be_auditioned_without_cluttering_the_recording_picker(tmp_path):
+    from mymio_heart.app import create_app
+    from mymio_heart.studio_video import directory
+
+    app = create_app(tmp_path / "data")
+    source_id = "9" * 32
+    with TestClient(app) as client:
+        folder = directory(app.state.store, "sources", source_id)
+        folder.mkdir(parents=True)
+        media = b"managed WebM test payload"
+        (folder / "source.media").write_bytes(media)
+        (folder / "source.json").write_text(json.dumps({"id": source_id, "name": "Guest microphone.webm",
+            "origin": "episode_track", "has_audio": True, "has_video": False, "audio_tracks": [], "duration": 2}), encoding="utf-8")
+        audition = client.get(f"/api/studio/video/sources/{source_id}/media", headers={"Range": "bytes=0-6"})
+        assert audition.status_code == 206
+        assert audition.headers["content-type"] == "audio/webm"
+        assert audition.content == media[:7]
+        assert client.get("/api/studio/video/sources").json() == {"sources": []}
 
 
 @pytest.mark.parametrize("audio,layout", [(True, "vertical"), (False, "square")])
@@ -66,6 +87,8 @@ def test_upload_and_real_out_of_order_video_edit(tmp_path, audio, layout):
         assert result["status"] == "complete", result
         shot = result["result"]
         assert shot["duration"] == pytest.approx(.9)
+        assert shot["source_id"] == meta["id"]
+        assert shot["ranges"] == [{"start": 1.3, "end": 1.7}, {"start": .1, "end": .6}]
         recording = tmp_path / "out.mp4"
         recording.write_bytes(client.get(shot["video_url"]).content)
         captions = client.get(shot["srt_url"]).text

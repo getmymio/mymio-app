@@ -32,7 +32,7 @@ const trial=guide('settings-experiment','Compare an experimental engine',
 const expression=guide('settings-expression','Set how messages are spoken',
   step('Check speaking styles','Read the status under Automatic speaking styles to see how Mymio can interpret a message.','inspect','Message','Style cues'),
   step('Choose when to use them','Set whether to analyse donations and AI replies. Your voice recordings supply the available styles.','settings','Style cues','Voice'),
-  step('Test a sentence','Save voice expression after a change. Try the same sentence in the speech sandbox and listen.','wave','Sentence','Preview'));
+  step('Test a sentence','Save voice expression after a change. Try the same sentence in Greenroom and listen.','wave','Sentence','Preview'));
 const privacy=guide('settings-data','Find your saved work',
   step('Find workspace files','Your local data explains where Mymio keeps saved recordings, generated audio and models.','storage','Workspace','Local files'),
   step('Identify browser drafts','Unfinished My Voices recordings stay in this browser for up to seven days.','inspect','Browser','Draft'),
@@ -96,7 +96,7 @@ export function workspaceToolsTour(ctx:TourContext):Tour|null {
     if(selected==='true'||(selected==null&&view==='training')){
       if(!advanced)return guide('training-intro','Choose how to make your voice',
         step('Start with a recording','Open My Voices to make a voice from a short recording and its exact words.','capture','Recording','My Voices'),
-        step('Try a private preview','Save your voice and test a sentence in the speech sandbox to hear how it sounds.','play','Sentence','Private preview'),
+        step('Try a private preview','Save your voice and test a sentence in Greenroom to hear how it sounds.','play','Sentence','Private preview'),
         step('Explore training if you need it','For a separate trained adapter, switch to Advanced on the Fine-tuning screen and check this computer’s training readiness.','settings','Advanced','Fine-tuning'));
       const buttons=Array.from(root.querySelectorAll('[aria-label="Fine-tuning steps"] button'));
       return trainingSteps[Math.max(0,buttons.findIndex(button=>button.getAttribute('aria-current')==='step'))]??trainingSteps[0];

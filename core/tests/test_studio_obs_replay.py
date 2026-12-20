@@ -32,6 +32,7 @@ class MockOBS:
         self.calls = []
         self.save_seen = threading.Event()
         self.recording = False
+        self.record_seconds = 0
         self.confirm_start_after = 0
         self.start_attempted = False
         self.reject_start = False
@@ -63,7 +64,7 @@ class MockOBS:
                         self.confirm_start_after -= 1
                     else:
                         self.recording = True
-                data = {"outputActive": self.recording}
+                data = {"outputActive": self.recording, "outputPaused": False, "outputDuration": self.record_seconds * 1000}
             elif kind == "StartRecord":
                 self.start_attempted = True
                 ok = not self.reject_start
@@ -201,6 +202,29 @@ def wait_for_recording(client, status):
             return state
         time.sleep(.02)
     pytest.fail(f"Expected {status}, found {state!r}")
+
+
+def test_highlight_links_when_the_matching_obs_recording_is_imported(tmp_path, monkeypatch):
+    from mymio_heart import studio_video
+
+    monkeypatch.setattr(studio_video, "inspect_source", lambda _: {"duration": 30, "width": 160, "height": 90, "has_audio": False})
+    highlights = '/api/studio/show-highlights'
+    with desktop(tmp_path) as (client, obs, _):
+        path = obs.folder / 'Broadcast.mkv'
+        path.write_bytes(b'recording fixture')
+        obs.recording = True
+        obs.record_seconds = 16.4
+        client.portal.call(obs.recording_event, path, 'STARTED')
+        marked = client.post(highlights + '/markers', json={'title': 'Round ends'}, headers=DESKTOP).raise_for_status().json()
+        assert marked['markers'][0]['recording_seconds'] == 16.4
+        assert marked['markers'][0]['source_id'] is None
+        assert str(path) not in str(marked)
+        client.portal.call(obs.recording_event, path)
+        wait_for_recording(client, 'detected')
+        source = client.post(RECORDINGS + '/last', headers=DESKTOP).raise_for_status().json()
+        linked = client.get(highlights).raise_for_status().json()['markers'][0]
+        assert linked['source_id'] == source['id']
+        assert linked['recording_seconds'] == 16.4
 
 
 def test_finished_recording_automation_only_imports_finalized_confirmed_local_media(tmp_path):

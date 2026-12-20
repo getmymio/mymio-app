@@ -1,6 +1,7 @@
 'use client';
+import {useWorkField,oneOf,readWork,writeWork} from '@/lib/studio-progress';
 
-import {useRef,useState} from 'react';
+import {useRef,useState,useLayoutEffect} from 'react';
 import {Clapperboard, Play, Wand2} from 'lucide-react';
 import {cutTime, videoTime, type AutoEditResult, type VideoFormat, type VideoRange, type VideoSource} from '@/lib/studio-video';
 import {ChatDialog} from './chat-dialog';
@@ -27,13 +28,14 @@ const formats: {id:VideoFormat;label:string}[]=[
   {id:'square',label:'Square video · 1:1'},
 ];
 
-export function StudioAutoEdit({source, range, currentFormat, hasCuts, busy, autoEdit, onStart, onPreview, onApply, onSpeechSetup}:Props){
+export function StudioAutoEdit({track,source, range, currentFormat, hasCuts, busy, autoEdit, onStart, onPreview, onApply, onSpeechSetup}:Props&{track:number}){
+  const scopeId=source.id+':auto:'+track+':';
   const [dialog,setDialog]=useState<'settings'|'review'|null>(null);
-  const [mode,setMode]=useState<'highlights'|'speech'>('highlights');
-  const [scope,setScope]=useState<'recent'|'selected'>('recent');
-  const [target,setTarget]=useState('30');
-  const [count,setCount]=useState('3');
-  const [brief,setBrief]=useState('');
+  const [mode,setMode]=useWorkField<'highlights'|'speech'>(scopeId+'mode','highlights',oneOf('highlights','speech'));
+  const [scope,setScope]=useWorkField<'recent'|'selected'>(scopeId+'scope','recent',oneOf('recent','selected'));
+  const [target,setTarget]=useWorkField(scopeId+'target','30');
+  const [count,setCount]=useWorkField(scopeId+'count','3');
+  const [brief,setBrief]=useWorkField(scopeId+'brief','');
   const [excluded,setExcluded]=useState<number[]>([]);
   const [format,setFormat]=useState<VideoFormat>('channel_pair');
   const [placement,setPlacement]=useState<'append'|'replace'>('append');
@@ -46,16 +48,22 @@ export function StudioAutoEdit({source, range, currentFormat, hasCuts, busy, aut
   const chosen=(autoEdit?.clips??[]).filter((_,index)=>!excluded.includes(index)).sort((a,b)=>a.start-b.start);
   const replaceConfirmation=hasCuts&&placement==='replace';
 
+  const reviewKey=scopeId+'review';
+  const clipsKey=autoEdit?JSON.stringify(autoEdit.clips.map(c=>[c.start,c.end,c.title])):'';
+  useLayoutEffect(()=>{
+    if(dialog==='review'&&autoEdit===lastReviewed.current)writeWork(reviewKey,{clipsKey,excluded,format,placement});
+  },[dialog,autoEdit,excluded,format,placement,clipsKey,reviewKey]);
   function start(){
     if(!valid||busy)return;
     onStart({...selected,mode,target:Number(target),count:Number(count),brief:mode==='highlights'?brief.trim():''});
-    setExcluded([]);setDialog(null);
+    writeWork(reviewKey,undefined);setExcluded([]);setDialog(null);
   }
   function review(){
     if(lastReviewed.current!==autoEdit){
       lastReviewed.current=autoEdit;
-      setFormat(hasCuts||autoEdit?.mode==='speech'?currentFormat:'channel_pair');
-      setPlacement('append');setReplace(false);
+      const cached=readWork(reviewKey,{clipsKey,excluded:[] as number[],format:hasCuts||autoEdit?.mode==='speech'?currentFormat:'channel_pair' as VideoFormat,placement:'append'},
+        v=>v?.clipsKey===clipsKey&&Array.isArray(v.excluded)&&formats.some(o=>o.id===v.format));
+      setFormat(cached.format);setExcluded(cached.excluded);setPlacement(cached.placement==='replace'?'replace':'append');setReplace(false);
     }
     setApplyError('');setDialog('review');
   }

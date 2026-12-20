@@ -518,7 +518,7 @@ test('a ready library opens directly and the wizard sends its saved voice to a p
   await dialog.getByRole('button',{name:'Next',exact:true}).click();
   await dialog.getByRole('button',{name:'Skip installed steps',exact:true}).click();
   const ready=await expectStepArt(dialog,8);
-  await expect(ready).toHaveAccessibleDescription(/Speech Sandbox.*saved voice privately/i);
+  await expect(ready).toHaveAccessibleDescription(/Greenroom.*saved voice privately/i);
   await dialog.getByRole('link',{name:'Test a saved voice privately'}).click();
   await expect(page).toHaveURL(/\/sandbox\/\?tab=tts&voice=returning-voice$/);
   expect(heart.requests).toEqual([]);

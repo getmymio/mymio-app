@@ -27,7 +27,7 @@ for(const width of [1440,1024,390]){
  test(`Sandbox follows message, options, results and preview at ${width}px`,async({page})=>{
   const heart=await mockSpeechSandbox(page);
   await page.setViewportSize({width,height:980});
-  await page.goto('/sandbox/');
+  await page.goto('/sandbox/?tab=tts');
   const controls=page.locator('.sandbox-controls'),output=page.locator('.sandbox-output');
   await expect(page.getByRole('button',{name:'Run analysis',exact:true})).toBeEnabled();
   const left=await controls.boundingBox(),right=await output.boundingBox();

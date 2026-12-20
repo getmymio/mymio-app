@@ -1,7 +1,7 @@
 'use client';
 import Link from '@/components/app-link';
 import dynamic from 'next/dynamic';
-import { application, applicationName } from '@/lib/application';
+import { application, applicationName, productName, productShortName } from '@/lib/application';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {Heart,useHeart} from './heart-context';
 export {useHeart} from './heart-context';
@@ -9,10 +9,10 @@ import { AudioLines, Radio, LayoutGrid, ArrowUpRight, PanelLeftClose, CircleHelp
 import { api, type Checkpoint, type Reference, type Profile, type Health } from '@/lib/api';
 import {MYMIO_RELEASE_TAG} from '@/lib/release';
 import {pollWhileVisible} from '@/lib/visible-polling';
+import {speechRuntimeAvailable} from '@/lib/voice-checkpoint';
 import './workspace-review.css';
 const Studio = dynamic(() => import('./studio-workspace').then(module => module.StudioWorkspace),{loading:()=> <div className="workspace-loading" role="status"><AudioLines size={22}/><p>Opening Studio…</p></div>});
 const Streamer = dynamic(() => import('./streamer').then(module => module.Streamer),{loading:()=> <div className="workspace-loading" role="status"><Radio size={22}/><p>Opening Streamer…</p></div>});
-const Launchpad = dynamic(() => import('./launchpad').then(module => module.Launchpad),{loading:()=> <p className="workspace-loading" role="status">Opening Launchpad…</p>});
 const SpeechSandbox = dynamic(() => import('./speech-sandbox').then(module => module.SpeechSandbox),{loading:()=> <div className="workspace-loading" role="status"><FlaskConical size={22}/><p>Opening the speech sandbox…</p></div>});
 import { Settings } from './tools';
 import {VoiceLibrary} from './voice-library';
@@ -29,16 +29,18 @@ import {LiveQueueDock,LiveQueueLauncher} from './live-queue-launcher';
 import {WorkspaceVoiceCommand} from './workspace-voice-command';
 import {AddOnsProvider} from './add-ons-context';
 import {ExtensionsSettings} from './extensions-settings';
+import {ProductionToolHandoff} from './production-tool-handoff';
 import './workspace-width.css';
 import './ux-journey.css';
 import './visual-system.css';
 const ObservabilityPage=dynamic(()=>import('./observability-page').then(module=>module.ObservabilityPage),{loading:()=> <p className="workspace-loading" role="status">Opening Observability…</p>});
 
-export type View = 'studio' | 'streamer' | 'live' | 'launchpad' | 'voices' | 'models' | 'training' | 'connections' | 'settings'|'sandbox'|'observability'|'addons';
-const titles: Record<View, string> = { voices: 'My Voices', studio:'Studio', streamer: 'Streamer', live: 'Streamer', launchpad:'Launchpad', connections: 'Streamer', models: 'Voice models & training', training: 'Voice models & training', settings: 'Settings',sandbox:'Speech Sandbox',observability:'Observability',addons:'Add-ons' };
+export type View = 'studio' | 'streamer' | 'live' | 'launchpad' | 'voices' | 'models' | 'training' | 'connections' | 'settings'|'sandbox'|'cue-cards'|'chat-lens'|'observability'|'addons';
+const titles: Record<View, string> = { voices: 'My Voices', studio:'Studio', streamer: 'Streamer', live: 'Streamer', launchpad:'Launchpad', connections: 'Streamer', models: 'Voice models & training', training: 'Voice models & training', settings: 'Settings',sandbox:'Speech Sandbox','cue-cards':'Cue Cards','chat-lens':'Chat Lens',observability:'Observability',addons:'Add-ons' };
 let rememberedQueueOpen=false;
 
 export function Workspace({view='voices'}:{view?:View}) {
+  if(view==='launchpad'||view==='cue-cards'||view==='chat-lens')return <ProductionToolHandoff/>;
   return <InterfaceModeProvider><AddOnsProvider><WorkspaceContent view={view}/></AddOnsProvider></InterfaceModeProvider>;
 }
 
@@ -113,8 +115,8 @@ function WorkspaceContent({view}:{view:View}) {
   },[wizardChecked,help,watchingGuide,queueOpen,refreshing,connection,resourceError,profiles.length,view]);
   const isStreamer = ['streamer', 'live', 'connections'].includes(view);
   const canShowScreenGuide=navReady&&!help&&!wizard&&!queueOpen&&(wizardChecked||connection==='offline'||Boolean(resourceError));
-  const speechMissing=Boolean(health&&(!health.engine_available||health.ffmpeg_available===false));
-  const speechBanner=speechMissing&&(view==='sandbox'||view==='voices'&&mediaActive);
+  const speechMissing=view!=='chat-lens'&&Boolean(health&&!speechRuntimeAvailable(health,checkpoints));
+  const speechBanner=speechMissing&&(view==='sandbox'&&application==='studio'||view==='voices'&&mediaActive);
   const setupReturn=view==='voices'&&mediaActive?'/voices/?section=create&source=media':view==='connections'?'/streamer/?tab=connections':isStreamer?'/streamer/':view==='training'?'/fine-tuning/':view==='launchpad'?'/launchpad/board/':`/${view}/`;
   return <Heart.Provider value={{ health, checkpoints, references, profiles, refresh, notify, refreshing, resourceError }}>
     <WorkspaceGuideContext.Provider value={{view,voiceTab:'library',automatic:canShowScreenGuide}}>
@@ -122,20 +124,20 @@ function WorkspaceContent({view}:{view:View}) {
     <a className="skip-link" href="#main-content">Skip to content</a>
     <div className={`workspace application-${application} ${collapsed ? 'collapsed' : ''}`} data-interface-mode={mode}>
       <aside className="sidebar" aria-label="Workspace navigation">
-        <Link href="/" className="brand" aria-label="Mymio home"><span className="brand-mark"><AudioLines size={24}/></span><span>mymio<span className="brand-dot">.</span></span></Link>
-        <div className="workspace-picker"><span className="workspace-avatar">M</span><div><strong>Mymio</strong><small>Local workspace</small></div></div>
+        <Link href="/" className="brand" aria-label={`${productName} home`}><span className="brand-mark"><AudioLines size={24}/></span><span>Yap<span className="brand-dot">!</span></span></Link>
+        <div className="workspace-picker"><span className="workspace-avatar">Y</span><div><strong>{productName}</strong><small>Local voice workspace</small></div></div>
         <WorkspaceNavigation view={view}/>
         <div className="sidebar-bottom"><Link className="local-storage-link" href="/settings/#local-data" aria-label="Storage & privacy" title="Storage & privacy"><Monitor size={16}/><span>Storage & privacy</span><ArrowUpRight size={13}/></Link>
           <Link className={`nav-item ${view === 'settings' ? 'active' : ''}`} href="/settings/" aria-label="Settings" title="Settings" aria-current={view === 'settings' ? 'page' : undefined}><Settings2 size={18}/><span>Settings</span></Link>
           {application==='live'&&<WorkspaceObservabilityLink view={view}/>}
           <button className="nav-item" aria-label="Help and getting started" title="Help and getting started" disabled={!navReady} onClick={() => setHelp(true)}><CircleHelp size={18}/><span>Help & getting started</span><ArrowUpRight size={14}/></button>
-          <div className="sidebar-footer"><span className="user-avatar">M</span><div><strong>My personal space</strong><small>Mymio - {MYMIO_RELEASE_TAG}</small></div><button className="icon-button" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} disabled={!navReady} onClick={() => setCollapsed(current => !current)}><PanelLeftClose size={16}/></button></div>
+          <div className="sidebar-footer"><span className="user-avatar">Y</span><div><strong>My personal space</strong><small>{productShortName} · {MYMIO_RELEASE_TAG}</small></div><button className="icon-button" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} disabled={!navReady} onClick={() => setCollapsed(current => !current)}><PanelLeftClose size={16}/></button></div>
         </div>
       </aside>
       <MobileWorkspaceNavigation view={view} ready={navReady} onHelp={()=>setHelp(true)}/>
       <div className="main-shell">
         <header className="topbar">
-          <div className="breadcrumbs"><LayoutGrid size={15}/><span className="workspace-app-name">Mymio</span><span className="slash">/</span><strong>{titles[view]}</strong></div>
+          <div className="breadcrumbs"><LayoutGrid size={15}/><span className="workspace-app-name">{productShortName}</span><span className="slash">/</span><strong>{titles[view]}</strong></div>
           <div className="topbar-right">
             <WorkspaceVoiceCommand/>
             {speechMissing&&!speechBanner&&view!=='settings'?<SetupRepairLink className="local-pill" label="Review speech setup" fallback={setupReturn}/>:<span className="local-pill" role="status"><span className={`status-dot ${health ? 'online' : ''}`}/>{connection === 'checking' ? 'Connecting…' : health ? speechMissing ? 'Speech setup needed' : 'Connected' : 'Offline'}</span>}
@@ -150,11 +152,10 @@ function WorkspaceContent({view}:{view:View}) {
          <main id="main-content" data-view={view} tabIndex={-1}>
           <InterfaceModeSwitch guide={<TourLauncher key={view} view={view} allowAutomatic={canShowScreenGuide} onOpenChange={setWatchingGuide}/>}/>
           {resourceError && <div className="workspace-feedback is-error" role="alert"><CircleHelp size={18}/><p>{resourceError}</p><button className="button small" disabled={refreshing} onClick={() => void refresh()}>Retry loading</button></div>}
-          {connection === 'offline' && <div className="workspace-feedback" role="status"><Radio size={18}/><p><strong>Heart is offline.</strong> Open the Mymio shortcut on Windows or setup.command on Mac to start the local app, then choose Retry connection.</p><button className="button small" disabled={refreshing} onClick={() => void refresh()}>Retry connection</button><SetupRepairLink label="Setup help" className="text-button" fallback={setupReturn} focusHelp/></div>}
+          {connection === 'offline' && <div className="workspace-feedback" role="status"><Radio size={18}/><p><strong>Yap! is offline.</strong> Open the Yap! launcher on Windows or setup.command on Mac, then choose Retry connection.</p><button className="button small" disabled={refreshing} onClick={() => void refresh()}>Retry connection</button><SetupRepairLink label="Setup help" className="text-button" fallback={setupReturn} focusHelp/></div>}
           {speechBanner && <div className="workspace-feedback" role="status"><CircleHelp size={18}/><p><strong>Speech setup needs attention.</strong> Finish setup before generating audio.</p><SetupRepairLink fallback={setupReturn}/></div>}
           {view === 'sandbox' && <SpeechSandbox/>}{view === 'studio' && <Studio/>}{isStreamer && <Streamer initialTab={view === 'connections' ? 'connections' : 'dashboard'} queuePanelOpen={queueOpen}/>}{view === 'voices' && <VoiceLibrary onMediaActive={setMediaActive}/>}{(view === 'models'||view === 'training')&&<VoiceModelWorkspace initialSection={view==='models'?'models':'training'}/>}{view === 'settings' && <Settings/>}
           {view === 'observability' && <ObservabilityPage/>}
-          {view === 'launchpad' && <Launchpad embedded/>}
           {view === 'addons' && <div className="addons-workspace">
             <header className="tool-page-heading">
               <div>

@@ -6,7 +6,7 @@ for(const mode of ['Simple','Advanced'] as const) for(const width of [1440,390])
   test(`keeps the main donation action ahead of optional controls in ${mode} at ${width}px`,async({page})=>{
     await page.setViewportSize({width,height:1000});
     const heart=await mockSpeechSandbox(page);
-    await page.goto('/sandbox/');
+    await page.goto('/sandbox/?tab=tts');
     await page.getByRole('button',{name:mode,exact:true}).click();
     await page.getByRole('combobox',{name:'What would you like to test?'}).selectOption('donation');
     const options=page.getByRole('button',{name:'Options',exact:true});

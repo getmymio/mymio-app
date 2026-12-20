@@ -1,6 +1,7 @@
 """One opt-in local command recognizer, released as soon as its listener disarms."""
 import asyncio
 from contextlib import suppress
+import json
 import os
 from pathlib import Path
 import struct
@@ -23,8 +24,10 @@ def detector_status(store):
 
 
 class VoiceDetector:
-    def __init__(self, store):
+    def __init__(self, store, *, phrase='record video', language=None):
         self.store = store
+        self.phrase = phrase
+        self.language = language
         self.model_id = None
         self._ready = False
         self._closed = False
@@ -41,6 +44,7 @@ class VoiceDetector:
         threads = threads_for(self.store, import_limit=2)
         command = [runtime_python(self.store), '-I', '-u', Path(__file__).with_name('studio_voice_detector_worker.py'),
                    model_directory(self.store.root, model), str(threads)]
+        command.extend((self.phrase,) if self.phrase is not None else ('--text', self.language or ''))
         env = {**os.environ, **worker_environment(threads), 'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1'}
         with self._state:
             if self._closed or self._process is not None:
@@ -69,7 +73,7 @@ class VoiceDetector:
 
     async def detect(self, pcm):
         if len(pcm) % 2 or not MIN_PCM_BYTES <= len(pcm) <= MAX_PCM_BYTES:
-            return False
+            return False if self.phrase is not None else {'text': '', 'confidence': False}
         if self._recognizing.locked():
             raise RuntimeError('The voice trigger is already checking an utterance.')
         async with self._recognizing:
@@ -81,10 +85,17 @@ class VoiceDetector:
                 process.stdin.write(struct.pack('<I', len(pcm)))
                 process.stdin.write(pcm)
                 process.stdin.flush()
-                return process.stdout.read(1)
+                if self.phrase is not None:
+                    return process.stdout.read(1)
+                size = process.stdout.read(4)
+                if len(size) != 4 or not 1 <= (size := struct.unpack('<I', size)[0]) <= 2048:
+                    raise RuntimeError('The local speech recognizer returned an unreadable caption.')
+                return json.loads(process.stdout.read(size))
 
             try:
                 result = await asyncio.wait_for(asyncio.to_thread(exchange), 12)
+                if self.phrase is None:
+                    return result
                 if result not in (b'0', b'1'):
                     raise RuntimeError('The voice recognizer stopped. Arm the voice trigger again.')
                 return result == b'1' and not self._closed

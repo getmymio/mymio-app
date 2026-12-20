@@ -1,21 +1,9 @@
 import asyncio
 
-import pytest
-from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 
 from mymio_heart.app import create_app
-from mymio_heart.live_queue import ground_control
 from mymio_heart.schemas import DonationRequest
-
-
-def operate(client, action, **arguments):
-    request = Request({'type': 'http', 'app': client.app})
-
-    async def apply():
-        return await ground_control(request, action, **arguments)
-
-    return client.portal.call(apply)
 
 
 async def until(predicate):
@@ -39,8 +27,11 @@ def watch(client):
 def test_alert_mute_persists_and_survives_a_queue_timing_change(tmp_path):
     with TestClient(create_app(tmp_path)) as client:
         events = watch(client)
-        assert operate(client, 'mute', muted=True)['muted'] is True
-        assert operate(client, 'mute', muted=True)['muted'] is True
+        for _ in range(2):
+            result = client.put('/api/live/queue/mute?view=operator', json={'muted': True}).raise_for_status().json()
+            assert result['muted'] is True
+        assert client.put('/api/live/queue/mute', json={'muted': 'true'}).status_code == 422
+        assert client.put('/api/live/queue/mute', json={'muted': False}, headers={'Origin': 'http://example.com'}).status_code == 403
         assert events == [{'type': 'queue_status', 'paused': False, 'muted': True}]
         assert client.put('/api/live/queue/settings', json={'paused': True}).status_code == 200
         assert client.app.state.live_queue.muted is True
@@ -50,7 +41,8 @@ def test_alert_mute_persists_and_survives_a_queue_timing_change(tmp_path):
         assert client.app.state.live_queue.muted is True
         with client.websocket_connect('/ws/events?delivery=2') as socket:
             assert socket.receive_json()['queue_muted'] is True
-        assert operate(client, 'mute', muted=False)['muted'] is False
+        assert client.get('/api/live/queue?view=operator').raise_for_status().json()['muted'] is True
+        assert client.put('/api/live/queue/mute', json={'muted': False}).raise_for_status().json()['muted'] is False
 
 
 def test_an_active_alert_can_be_skipped_without_waiting_or_skipping_its_replacement(tmp_path):
@@ -67,15 +59,16 @@ def test_an_active_alert_can_be_skipped_without_waiting_or_skipping_its_replacem
         second = client.post('/api/donations', json={'user': 'Two', 'text': 'Next alert'}).json()
         client.portal.call(until, lambda: client.app.state.events.active_delivery() is not None)
         assert client.app.state.events.active_delivery()['donation']['id'] == first['id']
-        skipped = operate(client, 'skip', alert_id=first['id'])['alert']
+        response = client.post(f'/api/live/queue/{first["id"]}/skip?view=operator').raise_for_status().json()
+        skipped = next(row for row in response['items'] if row['id'] == first['id'])
         assert skipped['delivery_phase'] == 'skipped'
         assert skipped['status'] == 'rejected'
         client.portal.call(until, lambda: (client.app.state.events.active_delivery() or {}).get('donation', {}).get('id') == second['id'])
         assert next(frame for frame in events if frame['type'] == 'alert_skipped') == {
             'type': 'alert_skipped', 'id': first['id'], 'delivered_at': queue.find(first['id'])['delivered_at'],
         }
-        with pytest.raises(HTTPException, match='no longer on screen'):
-            operate(client, 'skip', alert_id=first['id'])
+        stale = client.post(f'/api/live/queue/{first["id"]}/skip')
+        assert stale.status_code == 409 and 'no longer on screen' in stale.json()['detail']
         assert queue.find(second['id'])['delivery_phase'] == 'displaying'
 
 
@@ -101,10 +94,12 @@ def test_a_finished_alert_replay_uses_current_review_and_never_recounts_a_tip(tm
             raise AssertionError('replaying an alert duplicated a chat trigger')
 
         monkeypatch.setattr('mymio_heart.app.prepare_trigger', unexpected_trigger)
-        replay = operate(client, 'replay', alert_id=original['id'])['alert']
+        result = client.post(f'/api/live/queue/{original["id"]}/replay?view=operator').raise_for_status().json()
+        replay = next(row for row in result['items'] if row['id'] != original['id'])
         assert replay['id'] != original['id'] and replay['status'] == 'held'
         assert replay['is_test'] and replay['amount'] == original['amount']
         after = client.get('/api/streamer/dashboard?include_test=true').json()
         assert after['totals'] == before['totals'] and after['goals'] == before['goals']
         assert after['goals'][0]['current_amount'] == 8
         assert queue.find(original['id'])['status'] == 'delivered'
+        assert client.post(f'/api/live/queue/{replay["id"]}/replay').status_code == 409

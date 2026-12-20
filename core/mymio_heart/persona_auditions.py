@@ -21,21 +21,22 @@ def voice_signature(store, plan):
                                  *(rule['reference_id'] for rule in traits if rule.get('reference_id'))])
     data = {'profile': store.find('profiles', plan['profile_id']), 'checkpoint': store.find('checkpoints', plan['checkpoint_id']),
             'references': [store.find('references', identifier) for identifier in identifiers]}
-    from .speech_cpu import requested_mode
-    # A saved precision change changes the output, unlike residency/thread
-    # preferences. Never return an old full-precision audition as an INT8 test
-    # (or vice versa) through the private render receipt cache.
-    data['speech_precision'] = 'int8' if requested_mode(store) == 'int8' else 'fp32'
-    data['processing_device'] = store.processing_device
-    data['speech_backend'] = (store.data.get('model_memory_settings') or {}).get('speech_backend', 'pytorch')
-    if data['speech_backend'] == 'openvino' and data['checkpoint']:
-        from .openvino_assets import selected_render_stamp
-        from .openvino_backend import compatibility
-        if not compatibility(data['checkpoint'], plan.get('generation')):
-            data['openvino_variant'] = selected_render_stamp(store)
+    from .fish_assets import CHECKPOINT_ID
+    if plan['checkpoint_id'] != CHECKPOINT_ID:
+        from .speech_cpu import requested_mode
+        # A precision change can change the output. Do not reuse an audition
+        # from another OmniVoice precision or prepared backend variant.
+        data['speech_precision'] = 'int8' if requested_mode(store) == 'int8' else 'fp32'
+        data['processing_device'] = store.processing_device
+        data['speech_backend'] = (store.data.get('model_memory_settings') or {}).get('speech_backend', 'pytorch')
+        if data['speech_backend'] == 'openvino' and data['checkpoint']:
+            from .openvino_assets import selected_render_stamp
+            from .openvino_backend import compatibility
+            if not compatibility(data['checkpoint'], plan.get('generation')):
+                data['openvino_variant'] = selected_render_stamp(store)
     from .omnivoice_runtime import checkpoint_fingerprint
     try:
-        data['bundle_files'] = checkpoint_fingerprint(data['checkpoint']) if data['checkpoint'] else None
+        data['bundle_files'] = checkpoint_fingerprint(data['checkpoint'], store=store) if data['checkpoint'] else None
     except (OSError, ValueError, TypeError):
         data['bundle_files'] = None
     files = []

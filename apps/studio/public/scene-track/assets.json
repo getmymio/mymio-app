@@ -1,0 +1,29 @@
+{
+  "provider": "Google MediaPipe Tasks Vision",
+  "license": "mediapipe-LICENSE",
+  "runtime": "0.10.21",
+  "files": [
+    {
+      "name": "vision_bundle.mjs",
+      "sha256": "40f4123dfcd75cfa58add046919cc6f52fde66f009ff582997c09ba54c6ba27c"
+    },
+    {
+      "name": "vision_wasm_internal.js",
+      "sha256": "4a97e2520ba506c680ecd6ba6acfb146888afa0e2746d57f205352bc6ebb82eb"
+    },
+    {
+      "name": "vision_wasm_internal.wasm",
+      "sha256": "f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7"
+    },
+    {
+      "name": "face_landmarker.task",
+      "model": "Face Landmarker float16 v1",
+      "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
+    },
+    {
+      "name": "selfie_segmenter.tflite",
+      "model": "Selfie Segmenter",
+      "sha256": "191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b"
+    }
+  ]
+}

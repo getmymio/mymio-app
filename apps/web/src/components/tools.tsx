@@ -21,6 +21,8 @@ import {TrainingRequestRecovery} from './training-request-recovery';
 import {FineTuningGuide,trainingPrompts} from './fine-tuning-guide';
 import {FineTuningEvaluation} from './fine-tuning-evaluation';
 import {SetupContinuation} from './setup-continuation';
+import {FishDrama3Setup} from './fish-drama3-setup';
+import {FISH_DRAMA3_CHECKPOINT,isReadyVoiceCheckpoint,speechRuntimeAvailable} from '@/lib/voice-checkpoint';
 
 const active = (job: Job) => job.status === 'queued' || job.status === 'running';
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something interrupted this request. Please try again.';
@@ -136,7 +138,7 @@ function WordTiming({ jobs, addJob }: { jobs: Job[]; addJob: (job: Job) => void 
     {loading && <p className="muted" role="status"><LoaderCircle size={15} className="spin"/>Checking word-timing status…</p>}
     {error && <div className="notice" role="alert"><p>{error}{status ? ' Last confirmed status is shown below.' : ''}</p><button className="button small" disabled={!online || loading || busy} onClick={() => {heading.current?.focus({preventScroll:true});setRetry(value => value + 1);}}><RefreshCw size={14}/>Retry word-timing status</button></div>}
     {status&&<label>Caption model<select value={status.backend??'whisper-tiny'} disabled={!online||loading||Boolean(error)||busy} onChange={event=>void saveTiming(status.enabled,event.target.value as TimingBackend)}><option value="whisper-tiny">Whisper Tiny · standard</option><option value="media-base" disabled={!status.media_installed}>Whisper Base INT8 · experimental{status.media_installed?' · installed with video import':' · needs video import tools'}</option></select></label>}
-    <div className="section-row"><label className="check-label"><input type="checkbox" checked={status?.enabled ?? false} disabled={!online || !status || loading || Boolean(error) || busy || !status.installed || !status.runtime_available} onChange={event => void saveTiming(event.target.checked)}/>Audio-based word timing</label>{status?.installed ? <span className="tag success"><Check size={12}/> On your device</span> : !media&&<button className="button" disabled={!health?.engine_available || !status || loading || Boolean(error) || busy || !!(job && active(job))} onClick={() => void download()}>{busy || (job && active(job)) ? <LoaderCircle size={15} className="spin"/> : <ArrowDownToLine size={15}/>} Download word timing</button>}</div>
+    <div className="section-row"><label className="check-label"><input type="checkbox" checked={status?.enabled ?? false} disabled={!online || !status || loading || Boolean(error) || busy || !status.installed || !status.runtime_available} onChange={event => void saveTiming(event.target.checked)}/>Audio-based word timing</label>{status?.installed ? <span className="tag success"><Check size={12}/> On your device</span> : !media&&<button className="button" disabled={!online || !status?.runtime_available || loading || Boolean(error) || busy || !!(job && active(job))} onClick={() => void download()}>{busy || (job && active(job)) ? <LoaderCircle size={15} className="spin"/> : <ArrowDownToLine size={15}/>} Download word timing</button>}</div>
     {status && !status.runtime_available && <p className="notice">{media?'The saved media recognizer is unavailable. Choose Whisper Tiny here, or repair video import tools in My Voices.':<>The timing runtime is unavailable. Open <Link href="/settings/#workspace-status">Status &amp; setup</Link> for repair instructions; installed model files are kept.</>}</p>}
     {job && job.status !== 'complete' && <JobProgress job={job}/>}<p className="muted">If a recording cannot be matched confidently, Live labels the reveal as approximate. <a href={media?'https://huggingface.co/Systran/faster-whisper-base':'https://huggingface.co/openai/whisper-tiny'} target="_blank" rel="noreferrer">{media?'Whisper Base':'Whisper tiny'} model card <ExternalLink size={12}/></a> · {media?'MIT':'Apache-2.0'}.</p></div></section>;
 }
@@ -146,6 +148,8 @@ export function Models() {
   const { notify, health } = useHeart();
   const { jobs, addJob,jobsError,jobsLoading,retryJobs } = useJobs();
   const [pending, setPending] = useState<string | null>(null);
+  const fishJob = jobs.find(job => job.kind === `download:${FISH_DRAMA3_CHECKPOINT}` && active(job))
+    ?? [...jobs].reverse().find(job => job.kind === `download:${FISH_DRAMA3_CHECKPOINT}`);
   const download = async (checkpointId: string) => {
     setPending(checkpointId);
     try { addJob(await api<Job>(`/api/checkpoints/${encodeURIComponent(checkpointId)}/download`, { method: 'POST' })); notify('OmniVoice download started. The complete model and audio tokenizer are installed together.'); }
@@ -155,7 +159,7 @@ export function Models() {
   return <>
     {requestedTool==='word-timing'&&<AdvancedViewNotice title="This tool is in Advanced view" onAdvanced={revealTool}>Word timing controls.</AdvancedViewNotice>}
     {jobsError&&<div className="notice" role="alert"><p>{jobsError}</p><button className="button small" disabled={!health||jobsLoading} onClick={retryJobs}>Retry download status</button></div>}
-    <ModelHub jobs={jobs} onDownload={download} pending={pending}/><WordTiming jobs={jobs} addJob={addJob}/>
+    <FishDrama3Setup job={fishJob} onJob={addJob}/><ModelHub jobs={jobs} onDownload={download} pending={pending}/><WordTiming jobs={jobs} addJob={addJob}/>
   </>;
 }
 
@@ -589,22 +593,26 @@ export function Settings() {
   const origin = useHeartOrigin();
   const [refreshing, setRefreshing] = useState(false);
   const reconnect = async () => { setRefreshing(true); try { await refresh(); notify('Connection check finished.'); } finally { setRefreshing(false); } };
-  const readyModels = checkpoints.filter(item => item.status === 'ready').length;
+  const readyModels = checkpoints.filter(isReadyVoiceCheckpoint).length;
+  const speechReady=speechRuntimeAvailable(health,checkpoints);
+  const omniReady=speechRuntimeAvailable(health,checkpoints,'omnivoice');
+  const fishReady=speechRuntimeAvailable(health,checkpoints,FISH_DRAMA3_CHECKPOINT);
+  const readyEngines=[...(omniReady?['OmniVoice']:[]),...(fishReady?['Fish Audio Drama 3']:[])];
   return <>
     <PageHeading eyebrow="YOUR LOCAL WORKSPACE" title="Settings" description="Manage the shared engine, performance, speech defaults and local data." icon={Cpu}/>
     <SettingsSections connection={
       <><SetupContinuation/>
       <section id="workspace-status" className="panel"><div className="panel-header"><h2>Local engine</h2><span className={`tag ${health ? 'success' : ''}`}>{health ? 'Workspace connected' : 'Offline'}</span></div><div className="panel-content">
-        <dl className="settings-list"><div><dt>Speech runtime</dt><dd>{health?.engine_available ? 'OmniVoice available' : health ? 'Setup needs attention' : 'Connect to check'}</dd></div><div><dt>Speech models</dt><dd>{readyModels ? `${readyModels} ready` : <Link href="/models/">Open Speech models</Link>}</dd></div>{health?.ffmpeg_available !== undefined && <div><dt>Audio tools</dt><dd>{health.ffmpeg_available ? 'Available' : 'FFmpeg missing - repair setup'}</dd></div>}</dl>
-        {health?.message && <p className="notice" role="alert">{health.message}</p>}
-        {!health && <p className="notice">Start Mymio from the desktop shortcut to reconnect. Saved recordings and models stay in your workspace.</p>}
-        {health && (!health.engine_available || health.ffmpeg_available === false) && <div className="notice"><strong>Repair speech setup</strong><p>You can keep managing your workspace. To repair speech: quit Mymio from its tray icon, open the Mymio desktop launcher, then choose Setup / repair. Keep your chosen processing device or select CPU if GPU acceleration is unavailable.</p></div>}
+        <dl className="settings-list"><div><dt>Speech runtime</dt><dd>{readyEngines.length ? `${readyEngines.join(' and ')} available` : health ? 'Setup needs attention' : 'Connect to check'}</dd></div><div><dt>Speech models</dt><dd>{readyModels ? `${readyModels} installed` : <Link href="/models/">Open Speech models</Link>}</dd></div>{health?.ffmpeg_available !== undefined && <div><dt>Audio tools</dt><dd>{health.ffmpeg_available ? 'Available' : 'FFmpeg missing - repair setup'}</dd></div>}</dl>
+        {health?.message && (omniReady||!speechReady) && <p className="notice" role="alert">{health.message}</p>}
+        {!health && <p className="notice">Start Yap! from the desktop shortcut to reconnect. Saved recordings and models stay in your workspace.</p>}
+        {health && !speechReady && <div className="notice"><strong>Repair speech setup</strong><p>You can keep managing your workspace. To repair speech, quit Yap! from its tray icon, open the Yap! desktop launcher, then choose Setup / repair. Keep your chosen processing device or select CPU if GPU acceleration is unavailable.</p></div>}
         <button className="button" disabled={refreshing} onClick={() => void reconnect()}><RefreshCw size={15} className={refreshing ? 'spin' : ''}/>Check connection</button><details data-advanced className="settings-technical"><summary>Technical connection details</summary><p>Local address: <code>{origin}</code></p><a className="button small" href={`${origin}/docs`} target="_blank" rel="noreferrer">API reference <ExternalLink size={14}/></a></details>
       </div></section></>
     } data={
-      <section id="local-data" className="panel"><div className="panel-header"><h2>Your local data</h2><ShieldCheck size={18}/></div><div className="panel-content"><p>Reference audio, generated speech, and trained checkpoints are saved in your local <code>data/</code> folder. The shared engine listens on your computer’s loopback address.</p><p>Setup downloads software and model files. After the required models are cached, synthesis runs on your device. No cloud speech account is required.</p><p>Unfinished My Voices recordings are kept separately in this browser for up to 7 days. Download the WAV if you need a portable backup. Training setup choices are kept in this browser; add pending clips to save their audio in the workspace.</p><p className="muted">Mymio {MYMIO_RELEASE_TAG} - A local creative workspace</p></div></section>
+      <section id="local-data" className="panel"><div className="panel-header"><h2>Your local data</h2><ShieldCheck size={18}/></div><div className="panel-content"><p>Reference audio, generated speech, and trained checkpoints are saved in your local <code>data/</code> folder. The shared engine listens on your computer’s loopback address.</p><p>Setup downloads software and model files. After the required models are cached, synthesis runs on your device. No cloud speech account is required.</p><p>Unfinished My Voices recordings are kept separately in this browser for up to 7 days. Download the WAV if you need a portable backup. Training setup choices are kept in this browser; add pending clips to save their audio in the workspace.</p><p className="muted">Yap! by Mymio · {MYMIO_RELEASE_TAG}</p></div></section>
     } setup={
-    <section id="setup-help" className="panel"><div className="panel-header"><h2>Start without a terminal</h2><FolderOpen size={18}/></div><div className="panel-content"><p data-simple>Open Mymio from its desktop shortcut. To repair the installation, quit Mymio from its tray icon, then choose Setup / repair in the launcher.</p><div data-advanced className="settings-setup-platforms"><div><h3>Windows</h3><p>Open the <code>Mymio</code> desktop shortcut. The readable launcher is <code>Start Mymio.ps1</code>; <code>setup.bat</code> opens installation settings. Setup prepares your local environment, Studio, and Live.</p></div><div><h3>macOS</h3><p>Open <code>setup.command</code>. If Python is missing, finish the official Python installer that opens, then run setup again. macOS may request permission to open downloaded software.</p></div></div><p data-advanced>Choose whether to install OmniVoice and its multilingual model in the setup window. The full engine downloads several GB. The tray menu opens your workspace and quits Heart.</p><p className="muted">Export WAV audio and SRT or VTT subtitles from Studio to bring your voice into your video editor or audio workstation.</p></div></section>
+    <section id="setup-help" className="panel"><div className="panel-header"><h2>Start without a terminal</h2><FolderOpen size={18}/></div><div className="panel-content"><p data-simple>Open Yap! from its desktop shortcut. To repair the installation, quit Yap! from its tray icon, then choose Setup / repair in the launcher.</p><div data-advanced className="settings-setup-platforms"><div><h3>Windows</h3><p>Open the <code>Yap!</code> desktop shortcut. The readable launcher is <code>Start Mymio.ps1</code>; <code>setup.bat</code> opens installation settings. Setup prepares your local environment, Studio, and Live.</p></div><div><h3>macOS</h3><p>Open <code>setup.command</code>. If Python is missing, finish the official Python installer that opens, then run setup again. macOS may request permission to open downloaded software.</p></div></div><p data-advanced>Choose whether to install OmniVoice and its multilingual model in the setup window. The full engine downloads several GB. The tray menu opens your workspace and quits Heart.</p><p className="muted">Export WAV audio and SRT or VTT subtitles from Studio to bring your voice into your video editor or audio workstation.</p></div></section>
     }/>
   </>;
 }

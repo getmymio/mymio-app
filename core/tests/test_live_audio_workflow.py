@@ -272,9 +272,12 @@ def test_one_approved_reading_may_overlap_display_but_never_publish_early(tmp_pa
         client.put('/api/live/queue/settings',json={'paused':True,'review_mode':'off' if action=='unreviewed' else 'manual',
                    'cooldown_seconds':0,'prepare_next':action!='disabled'})
         display, waiting, calls, events = asyncio.Event(), [], [], []
+        rendered_urls = []
         async def speak(request):
             calls.append((request.text,request.speed))
-            return render(store)
+            result = render(store)
+            rendered_urls.append(result['audio_url'])
+            return result
         async def sleep(_seconds):
             if not waiting:
                 waiting.append(True)
@@ -347,5 +350,7 @@ def test_one_approved_reading_may_overlap_display_but_never_publish_early(tmp_pa
             assert ('Second',1.5) in calls
         if action == 'recorded-performance':
             assert calls == [('First',1),('Second',1),('Second',1),('Third',1)]
-            assert not queue.find(second)['_audio_timing'].get('prepared_ahead')
+            # A reference edit can wake the worker before the first alert ends.
+            # Only the regenerated take may reach the output, regardless of timing.
+            assert [e['audio_url'] for e in events if e['type']=='donation_audio' and e['id']==second] == [rendered_urls[2]]
         assert len(list((tmp_path/'audio').glob('*.wav')))==(2 if action=='reject' else 3)

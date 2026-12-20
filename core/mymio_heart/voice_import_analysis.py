@@ -454,7 +454,7 @@ class AcousticModels:
             _emit(self.progress, 'events', completed=min(len(audio), start + size), total=len(audio))
         return rows
 
-    def speakers(self, audio):
+    def speakers(self, audio, *, speech_intervals=None):
         import numpy as np
         session, extractor = self.speaker_tools()
         meta = session.get_modelmeta().custom_metadata_map
@@ -491,7 +491,7 @@ class AcousticModels:
         # not sherpa's unrelated spectral-clustering threshold.
         from scipy.cluster.hierarchy import fcluster, linkage
         from scipy.spatial.distance import pdist
-        speech = getattr(self, '_speech_intervals', None)
+        speech = speech_intervals if speech_intervals is not None else getattr(self, '_speech_intervals', None)
         if speech is None:
             speech = self.speech(audio)['intervals']
         regions = []
@@ -570,7 +570,8 @@ class AcousticModels:
                 device='cpu', compute_type='int8', cpu_threads=self.threads, num_workers=1, local_files_only=True)
         return self._transcriber
 
-    def transcribe(self, audio, language=None, *, speech_intervals=None, allow_missing_word_recovery=False):
+    def transcribe(self, audio, language=None, *, speech_intervals=None, allow_missing_word_recovery=False,
+                   detect_language_spans=True):
         language = whisper_language_id(language)
         model = self.transcriber()
         seconds = len(audio) / RATE
@@ -652,7 +653,8 @@ class AcousticModels:
                                 'requires_listening': True, 'start': origin, 'end': last / RATE}
                     try:
                         tail = self.transcribe(audio[first:last], speech_intervals=[
-                            (left - origin, right - origin) for left, right in speech_tail])
+                            (left - origin, right - origin) for left, right in speech_tail],
+                            detect_language_spans=detect_language_spans)
                         tokens = [word for word in tail['words'] if word['word'].strip()
                                   and word['end'] - word['start'] >= .02]
                         if (len(tokens) >= 2 and not tail.get('transcription_recovery') and
@@ -670,7 +672,8 @@ class AcousticModels:
             detected, confidence, distributions = measured_language
         language_spans = []
         credible_codes, possible_codes = set(), set()
-        for start, end in _language_windows(seconds, speech_intervals, words, balanced=balanced):
+        windows = _language_windows(seconds, speech_intervals, words, balanced=balanced) if detect_language_spans else ()
+        for start, end in windows:
             self.check()
             code, probability, distribution = model.detect_language(audio=audio[start:end], vad_filter=False)
             language_spans.append({'start': start / RATE, 'end': end / RATE, 'language_id': code,

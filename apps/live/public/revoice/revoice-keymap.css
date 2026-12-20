@@ -1,0 +1,12 @@
+.revoice-keymap { width: min(680px, calc(100% - 40px)); }
+.revoice-keymap > .hint { margin-top: 5px; }
+.keymap-list { max-height: min(52vh, 420px); overflow: auto; margin-top: 15px; border-block: 1px solid var(--line); }
+.keymap-row { display: grid; grid-template-columns: minmax(145px, 1fr) 2fr; align-items: center; gap: 8px 14px; padding: 7px 6px; }
+.keymap-row + .keymap-row { border-top: 1px solid var(--line); }
+.keymap-command { font-size: 13px; font-weight: 600; }
+.keymap-bindings, .keymap-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.keymap-bindings .button { min-height: 30px; padding: 3px 8px; font-size: 12px; }
+.keymap-bindings .keymap-binding[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.keymap-status { min-height: 1.55em; }
+.keymap-status.keymap-invalid { color: var(--danger); }
+.keymap-actions { margin-top: 9px; gap: 8px; }

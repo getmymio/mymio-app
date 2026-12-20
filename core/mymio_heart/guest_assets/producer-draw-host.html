@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mymio Screen Draw controls</title>
+  <link rel="stylesheet" href="/api/production/draw/assets/producer-draw.css">
+  <script defer src="/api/production/draw/assets/producer-draw.js"></script>
+  <script defer src="/api/production/draw/assets/producer-draw-host.js"></script>
+</head>
+<body class="draw-app">
+  <main>
+    <h1>Screen Draw</h1>
+    <p id="draw-status" role="status">Checking the canvas…</p>
+    <p id="draw-problem" class="draw-warning" role="alert" hidden></p>
+    <div class="draw-controls">
+      <label for="draw-ratio">Canvas<select id="draw-ratio"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label>
+      <label for="draw-duration">Clear marks after<select id="draw-duration"><option value="10">10 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="180">3 minutes</option><option value="0">Keep my marks</option></select></label>
+      <button type="button" id="draw-publish" aria-pressed="false">Show drawing on OBS</button>
+      <button type="button" id="draw-snapshot">Preview current OBS picture</button>
+    </div>
+    <div class="draw-controls">
+      <label for="draw-tool">Tool<select id="draw-tool"><option value="pen">Pen</option><option value="highlighter">Highlighter</option><option value="arrow">Arrow</option></select></label>
+      <label for="draw-color">Colour<select id="draw-color"><option value="yellow">Yellow</option><option value="red">Red</option><option value="blue">Blue</option><option value="green">Green</option><option value="white">White</option><option value="black">Black</option></select></label>
+      <label for="draw-width">Stroke<select id="draw-width"><option value="4">Fine</option><option value="9" selected>Normal</option><option value="18">Bold</option></select></label>
+      <button type="button" id="draw-undo">Undo last mark</button>
+      <button type="button" id="draw-clear">Clear all marks</button>
+    </div>
+    <div class="draw-board"><img id="draw-picture" alt="Private OBS scene reference" hidden><svg class="draw-surface" id="draw-canvas" role="img" aria-label="Screen drawing canvas"></svg></div>
+    <details id="draw-source"><summary>OBS Browser Source</summary>
+      <p>Add the source above your scene and give it the same width and height as the scene canvas.</p>
+      <div class="draw-controls"><label>Drawing link<input id="draw-output-link" readonly></label><button type="button" id="draw-copy">Copy drawing link</button></div>
+    </details>
+    <details id="draw-collaborators"><summary>Guest drawing access</summary>
+      <p>Invite guests in Guest Room. Grant temporary access once they join backstage.</p>
+      <div class="draw-controls"><label for="draw-guest-duration">Permission lasts<select id="draw-guest-duration"><option value="60">1 minute</option><option value="300" selected>5 minutes</option><option value="900">15 minutes</option></select></label></div>
+      <ul id="draw-guests" class="draw-guests"></ul>
+    </details>
+  </main>
+</body>
+</html>

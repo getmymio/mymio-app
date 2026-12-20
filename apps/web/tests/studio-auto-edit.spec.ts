@@ -6,7 +6,7 @@ const prepareId='b'.repeat(32);
 const exportId='c'.repeat(32);
 const root='/api/studio/video/sources';
 const sourceUrl=root+'/'+id;
-const entry=(process.env.MYMIO_LIVE_TEST_PREFIX??'')+'/studio/?tool=video';
+const entry=(process.env.MYMIO_STUDIO_TEST_ENTRY??((process.env.MYMIO_LIVE_TEST_PREFIX??'')+'/studio/'))+'?tool=video';
 const source={id,name:'Tournament.mp4',duration:46,width:320,height:180,has_audio:true,media_url:sourceUrl+'/media'};
 
 test('suggestions are reviewable after reload and export only the cuts the editor picks',async({page})=>{
@@ -34,17 +34,23 @@ test('suggestions are reviewable after reload and export only the cuts the edito
     result:{duration:3,video_url:output+'/video',vertical_url:output+'/vertical',srt_url:output+'/captions'}}}));
   await page.goto(entry);
   await page.getByRole('combobox',{name:'Recent recordings'}).selectOption(id);
+  await page.getByText('Exact times',{exact:true}).click();
   await page.getByLabel('In point',{exact:true}).fill('0');
   await page.getByLabel('Out point',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Add to edit',exact:true}).click();
   const cuts=page.getByRole('list',{name:'Cuts in export order'});
   await expect(cuts).toContainText('Cut 1');
+  const tools=page.getByRole('tab',{name:'Tools',exact:true});
+  const cut=page.getByRole('tab',{name:'Cut',exact:true});
+  await tools.click();
   await page.getByRole('button',{name:'Make an edit draft',exact:true}).click();
   await page.getByRole('button',{name:'Prepare draft',exact:true}).click();
   await expect(page.getByRole('button',{name:'Review suggested cuts'})).toBeEnabled();
+  await cut.click();
   await expect(cuts).toContainText('Cut 1');
   expect(writes).toHaveLength(1);
   await page.reload();
+  await tools.click();
   await page.getByRole('button',{name:'Review suggested cuts'}).click();
   const review=page.getByRole('dialog',{name:'Suggested edit'});
   await expect(review.getByLabel('Current cuts')).toHaveValue('append');
@@ -60,6 +66,7 @@ test('suggestions are reviewable after reload and export only the cuts the edito
   await expect(review.getByRole('checkbox',{name:/Replace the current cuts/})).toBeChecked();
   await review.getByRole('button',{name:'Use draft and export'}).click();
   await expect(page.getByRole('link',{name:'Download vertical video'})).toHaveAttribute('href',new RegExp(output+'/vertical$'));
+  await cut.click();
   await expect(cuts).toContainText('The final call');
   await expect(cuts.getByRole('listitem')).toHaveCount(1);
   expect(writes).toHaveLength(2);

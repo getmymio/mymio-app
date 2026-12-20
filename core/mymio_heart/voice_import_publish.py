@@ -11,7 +11,8 @@ import threading
 
 from fastapi import HTTPException
 
-from .catalog import preferred_ready_checkpoint
+from .catalog import checkpoint_known, preferred_ready_checkpoint
+from .fish_assets import CHECKPOINT_ID as FISH_CHECKPOINT_ID
 from .request_receipts import RequestReceipt, fingerprint, owned_thread
 from .reference_details import public_reference
 from .schemas import VoiceProfile, GenerationOptions
@@ -306,7 +307,37 @@ def _save_take_file(store, record, candidate, source, language, info, name, crea
     return reference
 
 
-def publish_import(store, record, selected_ids, profile_names, default_languages, request_id, *, automated_acceptance=False, cancelled=None):
+def _default_checkpoint(store, language):
+    from .fish_assets import CODES, status as fish_status
+
+    base = preferred_ready_checkpoint(store, language)
+    if language not in CODES or not fish_status(store)['available']:
+        return base or 'omnivoice'
+    if base:
+        from .engine import runtime_capabilities
+        from .openvino_backend import requested
+
+        backend = requested(store)
+        if backend == 'vulkan':
+            from .vulkan_backend import status as native_status
+        elif backend == 'openvino':
+            from .openvino_backend import status as native_status
+        else:
+            native_status = None
+        if native_status and native_status(store)['available']:
+            return base
+        if runtime_capabilities('cpu' if native_status else store.processing_device)['engine_available']:
+            return base
+    return FISH_CHECKPOINT_ID
+
+
+def _check_selected_checkpoint(store, checkpoint_id):
+    if checkpoint_id is not None and not checkpoint_known(store, checkpoint_id):
+        raise HTTPException(422, 'Choose a speech model from Models and try again.')
+
+
+def publish_import(store, record, selected_ids, profile_names, default_languages, request_id, *,
+                   automated_acceptance=False, cancelled=None, checkpoint_id=None):
     if request_id is None:
         raise HTTPException(422, 'A creation request ID is required for safe retry.')
     selected_ids = list(dict.fromkeys(selected_ids))
@@ -315,6 +346,7 @@ def publish_import(store, record, selected_ids, profile_names, default_languages
     _directory(store, record)
     digest = fingerprint({'import_id': record['id'], 'revision': record.get('revision'),
                           'selected_ids': selected_ids, 'names': profile_names, 'languages': default_languages,
+                          **({'checkpoint_id': checkpoint_id} if checkpoint_id is not None else {}),
                           **({'automated_acceptance': True} if automated_acceptance else {})})
     receipt_key = 'voice_import:' + str(request_id)
     with RequestReceipt(store, 'voice_import', request_id):
@@ -339,6 +371,7 @@ def publish_import(store, record, selected_ids, profile_names, default_languages
                 profile = _speaker_profile(store, record, persona, saved_people.get(persona, ()))
                 if profile:
                     existing_profiles[persona] = deepcopy(profile)
+        _check_selected_checkpoint(store, checkpoint_id)
         automated_ids = set()
         if automated_acceptance:
             # Reopen the real files and recompute qualification at the mutation
@@ -388,7 +421,7 @@ def publish_import(store, record, selected_ids, profile_names, default_languages
             primary_indices[persona] = max(anchors, key=lambda index: (
                 has_vocal and 3 <= checked[index][3]['duration'] <= 10.05, ranked[index]))
             names[persona], languages[persona] = name, default
-        checkpoints = {code: preferred_ready_checkpoint(store, code) or 'omnivoice'
+        checkpoints = {code: checkpoint_id or _default_checkpoint(store, code)
                        for code in dict.fromkeys(languages.values())}
         created, references, profiles = [], [], []
         try:
@@ -542,10 +575,20 @@ def attach_style_take(store, record, payload):
             path.unlink(missing_ok=True)
 
 
-def _preview_settings(store, record, candidate, language, quality, default_language):
+def _preview_controls(checkpoint_id, controls):
+    if checkpoint_id == FISH_CHECKPOINT_ID:
+        source = controls or {}
+        return {**{key: source[key] for key in ('seed', 'language_id') if source.get(key) is not None},
+                **({'normalize_text': True} if source.get('normalize_text') else {})}
+    return controls
+
+
+def _preview_settings(store, record, candidate, language, quality, default_language, checkpoint_id=None):
+    _check_selected_checkpoint(store, checkpoint_id)
     if quality == 'quick':
-        checkpoint = preferred_ready_checkpoint(store, language) or 'omnivoice'
-        return checkpoint, 1, GenerationOptions(num_step=16, language_id=language).model_dump(), None, None
+        checkpoint = checkpoint_id or _default_checkpoint(store, language)
+        controls = GenerationOptions(num_step=16, language_id=language).model_dump()
+        return checkpoint, 1, _preview_controls(checkpoint, controls), None, None
     if quality != 'voice':
         raise HTTPException(422, 'Choose a quick test or voice generation settings.')
     from .voice_import_assessment import _saved
@@ -558,15 +601,19 @@ def _preview_settings(store, record, candidate, language, quality, default_langu
             known = next((r['id'] for r in store.data['references'] if r['id'] in samples
                           and (r.get('provenance') or {}).get('import_id') == record['id']
                           and r['provenance'].get('candidate_id') == candidate['id']), None)
-            return profile['checkpoint_id'], profile.get('speed', 1), controls, profile['id'], known
+            checkpoint = checkpoint_id or profile['checkpoint_id']
+            return checkpoint, profile.get('speed', 1), _preview_controls(checkpoint, controls), profile['id'], known
     target = training_language(default_language) or language
     controls = GenerationOptions(language_id=target).model_dump()
-    return preferred_ready_checkpoint(store, target) or 'omnivoice', 1, controls, None, None
+    checkpoint = checkpoint_id or _default_checkpoint(store, target)
+    return checkpoint, 1, _preview_controls(checkpoint, controls), None, None
 
 
-async def preview_import(application, record, candidate_id, text, *, quality='quick', default_language=None, seed=None, measure=False):
+async def preview_import(application, record, candidate_id, text, *, quality='quick', default_language=None,
+                         seed=None, measure=False, checkpoint_id=None):
     cancelled = threading.Event()
-    render = asyncio.create_task(_render_preview(application, record, candidate_id, text, quality, default_language, cancelled, seed, measure))
+    render = asyncio.create_task(_render_preview(application, record, candidate_id, text, quality, default_language,
+                                                cancelled, seed, measure, checkpoint_id))
     try:
         return await asyncio.shield(render)
     except asyncio.CancelledError:
@@ -576,7 +623,8 @@ async def preview_import(application, record, candidate_id, text, *, quality='qu
         raise
 
 
-async def _render_preview(application, record, candidate_id, text, quality, default_language, cancelled, seed=None, measure=False):
+async def _render_preview(application, record, candidate_id, text, quality, default_language, cancelled,
+                          seed=None, measure=False, checkpoint_id=None):
     from .engine import private_reference_scope
     from .live_audio import discard_unpublished
     from .observability import operation
@@ -587,7 +635,12 @@ async def _render_preview(application, record, candidate_id, text, quality, defa
     require_training_idle(store)
     candidate, source, language, info = await owned_thread(_candidate, store, record, candidate_id, cancelled=cancelled)
     checkpoint, speed, generation, profile_id, saved_reference = await owned_thread(
-        _preview_settings, store, record, candidate, language, quality, default_language)
+        _preview_settings, store, record, candidate, language, quality, default_language, checkpoint_id)
+    if checkpoint == FISH_CHECKPOINT_ID:
+        from .fish_readiness import runtime_readiness
+        fish = await owned_thread(runtime_readiness, store, application.state.engine)
+        if fish['readiness_state'] == 'low_memory':
+            raise HTTPException(503, fish['memory_message'])
     if seed is not None:
         generation = {**(generation or {}), 'seed': seed}
     folder = _directory(store, record) / 'previews'
@@ -629,15 +682,15 @@ async def _render_preview(application, record, candidate_id, text, quality, defa
                         raise
                 if interrupted:
                     raise asyncio.CancelledError
-        response = {**result, 'private': True, 'candidate_id': candidate_id, 'quality': quality,
-                    'generation_steps': (generation or {}).get('num_step', GenerationOptions().num_step),
+        response = {**result, 'private': True, 'candidate_id': candidate_id, 'quality': quality, 'checkpoint_id': checkpoint,
+                    'generation_steps': None if checkpoint == FISH_CHECKPOINT_ID else (generation or {}).get('num_step', GenerationOptions().num_step),
                     'reference_speaker_check': {key: value for key, value in prepared['speaker_check'].items()
                         if not key.startswith('_')} if prepared.get('speaker_check') else None,
                     'reference_normalization': prepared['normalization']}
         if measure:
             from .voice_import_preview_measurement import measure_import_preview
             response['measurement'] = await measure_import_preview(application.state.voice_import, folder,
-                result, path, text.strip(), language, cancelled)
+                response, path, text.strip(), language, cancelled)
         return response
     except asyncio.CancelledError:
         discard_unpublished(store, result)

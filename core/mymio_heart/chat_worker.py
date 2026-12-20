@@ -245,9 +245,11 @@ class Worker:
             raise ValueError('The local processing device is invalid.')
         layers = gpu_layer_limit(payload.get('gpu_layers', -1))
         mode = payload.get('mode')
-        token_limit = {'persona-improve': 1536, 'audio-tune': 1024, 'persona-facts': 524}.get(mode, 512)
+        token_limit = {'persona-improve': 1536, 'audio-tune': 1024, 'persona-facts': 524, 'chat-lens': 112,
+                       'revoice-translation': 700}.get(mode, 512)
         if mode not in ('reply', 'classify', 'expression', 'donation-repair', 'persona-improve', 'persona-guide',
-                        'audio-tune', 'persona-facts', 'studio-edit', 'studio-channel', 'music-reprompt') or type(maximum) is not int or not 1 <= maximum <= token_limit:
+                        'audio-tune', 'persona-facts', 'studio-edit', 'studio-channel', 'studio-clips',
+                        'chat-lens', 'revoice-translation') or type(maximum) is not int or not 1 <= maximum <= token_limit:
             raise ValueError('The local inference request is invalid.')
         if not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or not 0 <= temperature <= 2:
             raise ValueError('The local inference temperature is invalid.')
@@ -300,9 +302,15 @@ class Worker:
                 grammar = self.library.LlamaGrammar.from_json_schema(json.dumps(persona_schema), verbose=False)
             elif payload['mode'] == 'audio-tune':
                 grammar = self.library.LlamaGrammar.from_json_schema(json.dumps(persona_schema), verbose=False)
-            elif mode == 'music-reprompt':
-                from mymio_heart.akustia_song_prompt import RefinedMusicTags
-                grammar = self.library.LlamaGrammar.from_json_schema(json.dumps(RefinedMusicTags.model_json_schema()), verbose=False)
+            elif mode == 'chat-lens':
+                from mymio_heart.chat_lens_schema import HighlightChoices
+                grammar = self.library.LlamaGrammar.from_json_schema(json.dumps(HighlightChoices.model_json_schema()), verbose=False)
+            elif mode == 'revoice-translation':
+                from mymio_heart.revoice_worker import translation_schema
+                grammar = self.library.LlamaGrammar.from_json_schema(json.dumps(translation_schema(payload['messages'])), verbose=False)
+            elif mode == 'studio-clips':
+                from mymio_heart.studio_clip_schema import clip_schema
+                grammar = self.library.LlamaGrammar.from_json_schema(json.dumps(clip_schema(payload['messages'])), verbose=False)
             elif mode == 'studio-channel':
                 fields = {'clip_title': 90, 'short_title': 90, 'description': 420}
                 grammar = self.library.LlamaGrammar.from_json_schema(json.dumps({

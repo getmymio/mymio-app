@@ -31,7 +31,7 @@ def test_new_native_alias_save_is_rejected_before_any_metadata_mutation(client, 
     response = client.put('/api/chat/actions', json=changed)
     assert response.status_code == 422
     assert alias in response.json()['detail']
-    assert 'reserved for an OmniVoice sound' in response.json()['detail']
+    assert 'reserved for a speech reaction' in response.json()['detail']
     assert client.app.state.store.data == stored
     assert client.app.state.store.path.read_bytes() == disk
     assert client.get('/api/chat/actions').json() == previous
@@ -130,7 +130,7 @@ def test_old_automatic_snapshots_cannot_consume_reserved_native_tags(client, mar
     snapshot = {'action': {'id': 'old-sound-0', 'name': 'Old sound 0',
         'matched_tag': marker, 'source': 'tag'}, 'message': 'Dziękuję!',
         'prompt': 'Give a short response.', 'language': 'pl', 'prompt_language': None}
-    with pytest.raises(HTTPException, match='reserved for an OmniVoice sound') as error:
+    with pytest.raises(HTTPException, match='reserved for a speech reaction') as error:
         actions.validate_snapshot(store, snapshot)
     assert error.value.status_code == 422 and store.data == previous
 

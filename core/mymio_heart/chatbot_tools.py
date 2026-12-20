@@ -194,6 +194,7 @@ class ChatbotTools:
         self.task = None
         self.changed = asyncio.Event()
         self.send = None
+        self.recap_poll = None
 
     def start(self, send):
         """Attach an authenticated sender for the current broadcaster's channels."""
@@ -319,6 +320,8 @@ class ChatbotTools:
         if not poll or not poll['open']:
             raise HTTPException(409, 'There is no open chat poll.')
         self._commit({'poll': {**poll, 'open': False}})
+        if self.recap_poll:
+            self.recap_poll(self.snapshot()['poll'])
         return 'Chat poll closed.', self._poll_result(poll['id'])
 
     def _poll_result(self, poll_id):

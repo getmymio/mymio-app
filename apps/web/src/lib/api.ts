@@ -36,7 +36,7 @@ export type Reference = { preserve_performance?:boolean; package_import?:{versio
 export type Profile = { speaker_confirmations?:string[];pending_speaker_references?:string[]; id: string; name: string; reference_id: string; checkpoint_id: string; speed: number; samples?:VoiceSample[]; generation?:GenerationOptions|null; speech_traits?:SpeechTraits|null; request_id?:string; import_completion?:import('./voice-completion').ImportedProfileCompletion };
 export type Job = { id: string; kind: string; status: string; progress: number | null; message: string; eta_seconds: number | null; result: Record<string, unknown> | null; request_id?:string; source_url?:string; architecture?:string|null };
 export type SpeechBackend = 'pytorch'|'vulkan'|'openvino';
-export type Health = { status: string; engine_available: boolean; device: string; training_available: boolean; training_message?: string|null; message?: string; version?: string; ffmpeg_available?: boolean; speech_backend_requested?:SpeechBackend };
+export type Health = { status: string; engine_available: boolean; omnivoice_available?: boolean; fish_drama3_available?: boolean; device: string; training_available: boolean; training_message?: string|null; message?: string; version?: string; ffmpeg_available?: boolean; speech_backend_requested?:SpeechBackend };
 export type WordTiming = { word: string; start: number; end: number };
 import type { OverlayMotionFields } from './overlay-options';
 export type OverlaySoundtrack = {intro_mode?:'inherit'|'custom'|'off';intro_id?:string|null;intro_volume?:number|null;background_id?:string|null;background_volume?:number;loop_background?:boolean;duck_background?:boolean};

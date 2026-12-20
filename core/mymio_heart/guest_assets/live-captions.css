@@ -1,0 +1,5 @@
+html, body { width:100%; height:100%; margin:0; overflow:hidden; background:transparent; }
+main { position:absolute; inset:auto 8% 8%; display:flex; justify-content:center; text-align:center; }
+main.top { inset:8% 8% auto; }
+#caption { max-width:100%; padding:.35em .65em; border-radius:.25em; background:#101218eb; color:white;
+  font:600 clamp(18px, 3vw, 62px)/1.3 system-ui,sans-serif; white-space:pre-line; overflow-wrap:anywhere; }

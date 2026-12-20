@@ -217,6 +217,29 @@ function ListenArt(f:Frame){
   </Art>;
 }
 
+function OBSRehearsalArt(f:Frame){
+  const {demo,phase}=f;
+  return <Art frame={f} family="obs-rehearsal">
+    <g transform="translate(33 37)"><rect width="265" height="174" rx="14" className="cwa-paper"/>
+      <Video x={21} y={16} size={27}/>{label(60,37,'OBS off air')}
+      {tiny(22,82,field(demo,/program scene/i)??'Your program scene')}
+      <Wave x={23} y={118} width={214} height={41}/>{tiny(22,157,'Mic, game and alerts')}
+    </g><Route x={318} y={123} w={56}/>
+    <g transform="translate(394 37)"><rect width="271" height="174" rx="14" className="cwa-paper"/>
+      <LockKeyhole x={21} y={16} size={26}/>{label(60,37,'Private recording')}
+      <Film x={23} y={76} size={35}/>{tiny(70,96,'30 or 60 seconds')}
+      <path d="M23 131h219" className="cwa-axis"/><path d="M23 131h136" pathLength="1" className="cwa-travel"/>
+      {tiny(22,157,'Automatically stops')}
+    </g><Route x={686} y={123} w={56}/>
+    <g transform="translate(763 37)"><rect width="300" height="174" rx="14" className="cwa-paper"/>
+      <Headphones x={21} y={16} size={26}/>{label(60,37,'Review playback')}
+      <Wave x={22} y={85} width={252} height={38}/><Wave x={22} y={127} width={252} height={31} seed={7}/>
+      {tiny(22,157,'Switch recorded audio tracks')}
+    </g>
+    <Words x={35} y={257} width={1025} text={phase==='result'?demo.result:phase==='action'?demo.action:demo.example} size={18}/>
+  </Art>;
+}
+
 function RehearsalArt(f:Frame,mode:'speech'|'donation'|'persona'|'reading'|'filter'){
   const {demo,phase}=f;
   const persona=mode==='persona',gift=mode==='donation'||mode==='filter';
@@ -298,8 +321,9 @@ function PresetArt(f:Frame){
   </Art>;
 }
 export function renderCreationWorkspaceArt(id:string,demo:ScreenDemo,step:TourStep,phase:WorkspaceArtPhase):ReactElement|null{
-  if(!/^(voices-|sandbox-|processing-preset-|menu-voices$|menu-sandbox$)/.test(id))return null;
+  if(!/^(voices-|sandbox-|greenroom-rehearsal$|processing-preset-|menu-voices$|menu-sandbox$)/.test(id))return null;
   const f={id,demo,step,phase};
+  if(demo.activeTab==='Rehearsal')return OBSRehearsalArt(f);
   if(id==='menu-voices'){
     if(demo.activeTab==='Add a voice')return SourceChoices(f);
     if(demo.activeTab==='Recordings')return ListenArt(f);

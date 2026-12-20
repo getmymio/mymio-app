@@ -7,18 +7,19 @@ import {api,type Job} from '@/lib/api';
 import {application} from '@/lib/application';
 import {initialDeliveryDraft,type DeliveryDraft} from '@/lib/expressive-speech';
 import {SpeechDeliveryEditor} from './speech-delivery-editor';
+import {FishMoodControls} from './fish-mood-controls';
 import {keepStylePreview,restoreStylePreview,takeReplyPreview} from '@/lib/speaking-preview';
 import {isGeneralChatModel,type ChatModel} from '@/lib/live-chat';
-import type {SpeechRenderGrouping} from '@/lib/speech-expression';
+import {DEFAULT_FISH_MOOD_INTENSITY,withoutFishMood,type FishMoodSettings,type SpeechRenderGrouping} from '@/lib/speech-expression';
 import {useHeart} from './workspace';
 import './voice-samples.css';
 import {useInterfaceMode,AdvancedViewNotice} from './interface-mode';
 import './voice-expression-settings.css';
 
 type Language='auto'|'en'|'pl'|'de'|'fr'|'it'|'sv'|'es';
-type ExpressionSettings={enabled:boolean;model_selection:'auto'|'manual';model_id:string;donation_language:Language;max_segments:number;timeout_seconds:number;render_grouping?:SpeechRenderGrouping};
-const normalizedSettings=(value:ExpressionSettings):ExpressionSettings=>({...value,render_grouping:value.render_grouping??'fluent'});
-type ExpressionStatus={enabled:boolean;available:boolean;model_id:string|null;model_name:string|null;message:string|null;capabilities?:Record<string,unknown>;model_selection_reason?:string;model_selection?:'auto'|'manual';automatic_model_id?:string};
+type ExpressionSettings=FishMoodSettings&{enabled:boolean;model_selection:'auto'|'manual';model_id:string;donation_language:Language;max_segments:number;timeout_seconds:number;render_grouping?:SpeechRenderGrouping};
+const normalizedSettings=(value:ExpressionSettings):ExpressionSettings=>({...value,render_grouping:value.render_grouping??'fluent',mood:value.mood??'balanced',mood_intensity:value.mood_intensity??DEFAULT_FISH_MOOD_INTENSITY});
+type ExpressionStatus={enabled:boolean;available:boolean;model_id:string|null;model_name:string|null;message:string|null;language?:Language;automatic_language?:Language;primary_language?:Exclude<Language,'auto'>|null;runtime_available?:boolean;capabilities?:Record<string,unknown>;model_selection_reason?:string;model_selection?:'auto'|'manual';automatic_model_id?:string};
 const languages:Array<{id:Language;name:string}>=[{id:'auto',name:'Automatic / mixed languages'},{id:'en',name:'English'},{id:'pl',name:'Polish'},{id:'de',name:'German'},{id:'fr',name:'French'},{id:'it',name:'Italian'},{id:'sv',name:'Swedish'},{id:'es',name:'Spanish'}];
 const priority=['en','pl','de','fr','it','sv','es'];
 const fail=(error:unknown)=>error instanceof Error?error.message:'Voice expression could not be updated.';
@@ -35,6 +36,7 @@ export function SpeechExpressionSettings({compact=false}:{compact?:boolean}){
   const [previewReady,setPreviewReady]=useState(false),[previewStorageError,setPreviewStorageError]=useState('');
   const [previewOpen,setPreviewOpen]=useState(!compact);
   const restoredPreview=useRef(false);
+  const moodEdited=useRef(false);
   const mounted=useRef(false),request=useRef<AbortController|null>(null),operation=useRef<AbortController|null>(null),version=useRef(0),busyRef=useRef(false),dirtyRef=useRef(false);
   const load=useCallback(async(quiet=false)=>{
     if(request.current||busyRef.current)return;
@@ -43,7 +45,11 @@ export function SpeechExpressionSettings({compact=false}:{compact?:boolean}){
     try{
       const [settings,current,choices,tasks]=await Promise.all([api<ExpressionSettings>('/api/speech-expression/settings',{signal:controller.signal}),api<ExpressionStatus>('/api/speech-expression/status',{signal:controller.signal}),api<ChatModel[]>('/api/speech-expression/models',{signal:controller.signal}),api<Job[]>('/api/jobs',{signal:controller.signal})]);
       if(!mounted.current||token!==version.current||controller.signal.aborted)return;
-      const currentSettings=normalizedSettings(settings);setSaved(currentSettings);setDraft(value=>dirtyRef.current&&value?value:currentSettings);if(!dirtyRef.current)setMaxSegmentsText(String(settings.max_segments));setStatus(current);setModels(choices.filter(isGeneralChatModel));setJobs(tasks.filter(item=>item.kind.startsWith('chat:')));if(!quiet)setError('');
+      const currentSettings=normalizedSettings(settings);
+      setSaved(currentSettings);
+      setDraft(value=>!dirtyRef.current||!value?currentSettings:moodEdited.current?value:{...value,mood:currentSettings.mood,mood_intensity:currentSettings.mood_intensity});
+      if(!dirtyRef.current){moodEdited.current=false;setMaxSegmentsText(String(settings.max_segments));}
+      setStatus(current);setModels(choices.filter(isGeneralChatModel));setJobs(tasks.filter(item=>item.kind.startsWith('chat:')));if(!quiet)setError('');
     }catch(failure){if(mounted.current&&token===version.current&&(!controller.signal.aborted||expired))setError(expired?'Loading voice expression timed out. Your saved speech settings are kept.':fail(failure));}
     finally{clearTimeout(timer);if(token===version.current){request.current=null;if(mounted.current)setLoading(false);}}
   },[]);
@@ -83,19 +89,28 @@ export function SpeechExpressionSettings({compact=false}:{compact?:boolean}){
     catch(failure){if(mounted.current&&token===version.current&&(!controller.signal.aborted||expired))setError(expired?'Heart did not confirm the request. Your draft and preview text are kept; refresh before retrying.':fail(failure));return null;}
     finally{clearTimeout(timer);if(token===version.current){operation.current=null;busyRef.current=false;if(mounted.current){setBusy('');setLoading(false);}}}
   }
-  const supported=(model:ChatModel,language:Language)=>Boolean(model.language_codes&&(language==='auto'?priority.every(code=>model.language_codes!.includes(code)):model.language_codes.includes(language)));
+  const automaticLanguage=status?.automatic_language??(saved?.donation_language==='auto'?status?.language:undefined)??status?.primary_language;
+  const supported=(model:ChatModel,language:Language)=>{
+    const target=language==='auto'?automaticLanguage??'auto':language;
+    const codes=model.language_codes??[];
+    return target==='auto'?priority.every(code=>codes.includes(code)):codes.includes(target);
+  };
   const eligible=models.filter(model=>draft&&supported(model,draft.donation_language)).sort((a,b)=>a.size_bytes-b.size_bytes);
   const manual=models.find(model=>model.id===draft?.model_id);
   const autoId=status?.automatic_model_id??status?.model_id;
   const selected=draft?.model_selection==='manual'?manual:models.find(model=>model.id===autoId);
+  const installedFallback=draft?.model_selection==='auto'&&draft.donation_language===saved?.donation_language&&status?.available&&status.model_id!==autoId
+    ?models.find(model=>model.id===status.model_id&&model.status==='ready'):undefined;
   const segmentsIssue=draft&&(!maxSegmentsText.trim()||!Number.isInteger(Number(maxSegmentsText))||Number(maxSegmentsText)<1||Number(maxSegmentsText)>24)?'Choose a whole number from 1 to 24 for maximum delivery segments.':null;
-  const modelIssue=draft?.model_selection==='manual'&&(!manual||!supported(manual,draft.donation_language))?'Choose a model that declares support for this donation language. Automatic / mixed languages needs all seven languages.':null;
+  const modelIssue=draft?.model_selection==='manual'&&(!manual||!supported(manual,draft.donation_language))
+    ?`Choose a model that supports this donation language.${draft.donation_language==='auto'&&(!automaticLanguage||automaticLanguage==='auto')?' Mixed languages need a model that supports all seven languages.':''}`:null;
   const issue=segmentsIssue||modelIssue;
   const download=selected&&jobs.find(job=>job.kind===`chat:model:${selected.id}`&&running(job));
   async function save(event:FormEvent){
     event.preventDefault();if(!draft||!dirty||issue)return;
-    const value=await mutate<ExpressionSettings>('/api/speech-expression/settings','save',draft,'PUT');
-    if(value){const current=normalizedSettings(value);setSaved(current);setDraft(current);setMaxSegmentsText(String(value.max_segments));dirtyRef.current=false;setNotice('Voice expression settings saved.');void load(true);}
+    const changesMood=moodEdited.current&&(draft.mood!==saved?.mood||draft.mood_intensity!==saved?.mood_intensity);
+    const value=await mutate<ExpressionSettings>('/api/speech-expression/settings','save',changesMood?draft:withoutFishMood(draft),'PUT');
+    if(value){const current=normalizedSettings(value);setSaved(current);setDraft(current);setMaxSegmentsText(String(value.max_segments));dirtyRef.current=false;moodEdited.current=false;setNotice('Voice expression settings saved.');void load(true);}
   }
   async function startDownload(){
     if(!selected||!draft||(draft.model_selection==='manual'&&!supported(selected,draft.donation_language)))return;
@@ -122,13 +137,15 @@ export function SpeechExpressionSettings({compact=false}:{compact?:boolean}){
       {status&&<div className={'voice-expression-status'+(status.available?'':' is-fallback')} role="status">
         <strong>{!status.enabled?'Automatic speaking styles are off':status.available?'Automatic speaking styles are ready':'Word and punctuation cues are ready'}</strong>
         <p>{status.message||(!status.enabled?'Alerts use their selected voice without automatic style suggestions. You can still choose styles manually in Studio.':status.available?'Style suggestions use '+(status.model_name??'your local delivery model')+'.':'If suggestions are unavailable, Mymio reads the original words with the selected voice.')}</p>
+        {status.enabled&&status.runtime_available===false&&<p>Open the setup wizard from the top bar, select Include optional tools, then install the local AI engine under AI replies.</p>}
         {advanced&&status.model_selection_reason&&<p className="muted" aria-label="Style model selection reason">{status.model_selection_reason}</p>}
       </div>}
       {draft&&<form aria-label="Automatic speaking style settings" onSubmit={event=>void save(event)}>
         <fieldset disabled={!online||locked} className="expression-fieldset">
           <label className="check-label"><input type="checkbox" checked={draft.enabled} onChange={event=>update({enabled:event.target.checked})}/>Analyse donations and AI replies</label>
-          <p className="expression-help">Suggest a mood and pace for each section. Your recordings provide the sound; unmatched sections use an available take.</p>
+          <p className="expression-help">Adapt the delivery to each section. Fish Audio can follow acting directions while keeping the selected voice. Other speech models use matching recordings when available.</p>
           <label>Donation language<select aria-label="Donation delivery language" value={draft.donation_language} onChange={event=>update({donation_language:event.target.value as Language})}>{languages.map(language=><option value={language.id} key={language.id}>{language.name}</option>)}</select></label>
+          {application!=='studio'&&<FishMoodControls value={draft} onChange={next=>{moodEdited.current=true;update(next);}}/>}
           {issue&&<p className="notice error-text" role="alert">{issue} {segmentsIssue?'Open Advanced delivery settings to correct the phrase count.':'Open Advanced delivery settings to choose a compatible model.'}</p>}
           <fieldset data-advanced disabled={!advanced} className="expression-mode-advanced"><details className="expression-advanced"><summary>Advanced delivery settings</summary>
             <p className="expression-help">Automatic prefers a model suited to the speech language, then uses an installed compatible fallback.</p>
@@ -140,6 +157,7 @@ export function SpeechExpressionSettings({compact=false}:{compact?:boolean}){
             </div>
             {selected&&<div className="voice-expression-model">
               <h3>{draft.model_selection==='auto'?'Recommended model':'Selected model'}: {selected.name}</h3>
+              {installedFallback&&<p>Currently using {installedFallback.name} for speech delivery. You can keep using it or download the recommended model.</p>}
               <p>{(selected.size_bytes/1e6).toFixed(0)} MB · {selected.quantization} · {selected.license} · {selected.status==='ready'?'Downloaded':'Not downloaded'}</p>
               <p>{selected.speed_hint}</p>
               {selected.status!=='ready'&&selected.downloadable!==false&&(draft.model_selection==='auto'||supported(selected,draft.donation_language))&&
@@ -151,7 +169,7 @@ export function SpeechExpressionSettings({compact=false}:{compact?:boolean}){
             </div>}
             <details className="expression-technical"><summary>How the speech model uses styles</summary><p>Multiple Speech-Type Generation follows a reference recording for each section. The delivery model suggests the label, and the recording supplies the sound.</p><a href="#model-memory">Manage model memory</a></details>
           </details></fieldset>
-          <div className="voice-expression-controls"><button className="button primary" type="submit" disabled={!dirty||Boolean(issue)}>{busy==='save'?<LoaderCircle size={14} className="spin"/>:<Save size={14}/>}Save voice expression</button><span className="expression-help" role="status">{dirty?'Unsaved voice expression changes':<><Check size={13}/>Saved choice loaded</>}</span>{dirty&&<button type="button" className="text-button" onClick={()=>{setDraft(saved);setMaxSegmentsText(String(saved?.max_segments??''));setError('');setNotice('Voice expression draft discarded.');}}>Discard expression draft</button>}</div>
+          <div className="voice-expression-controls"><button className="button primary" type="submit" disabled={!dirty||Boolean(issue)}>{busy==='save'?<LoaderCircle size={14} className="spin"/>:<Save size={14}/>}Save voice expression</button><span className="expression-help" role="status">{dirty?'Unsaved voice expression changes':<><Check size={13}/>Saved choice loaded</>}</span>{dirty&&<button type="button" className="text-button" onClick={()=>{moodEdited.current=false;setDraft(saved);setMaxSegmentsText(String(saved?.max_segments??''));setError('');setNotice('Voice expression draft discarded.');}}>Discard expression draft</button>}</div>
         </fieldset>
       </form>}
       {(!compact||issue)&&<AdvancedViewNotice title="Speaking-style controls">Use Advanced view to choose the analysis model and tune phrase grouping. Your saved choices still apply.</AdvancedViewNotice>}
@@ -168,7 +186,7 @@ export function SpeechExpressionSettings({compact=false}:{compact?:boolean}){
         </fieldset>
         {dirty&&<p className="notice" role="status">Save or discard your settings changes before previewing the saved configuration.</p>}
         {previewStorageError&&<p className="notice error-text" role="alert">{previewStorageError}</p>}
-        {selectedProfile?<SpeechDeliveryEditor text={text} profileId={profile} value={delivery} onChange={setDelivery} disabled={!online||!saved||locked||dirty}/>:profiles.length>0&&<p className="notice" role="status">Choose a saved voice above to open the speaking-style controls. Your preview message and choices are kept.</p>}
+        {selectedProfile?<SpeechDeliveryEditor text={text} profileId={profile} value={delivery} onChange={setDelivery} disabled={!online||!saved||locked||dirty} inheritedMood={application!=='studio'?saved:undefined}/>:profiles.length>0&&<p className="notice" role="status">Choose a saved voice above to open the speaking-style controls. Your preview message and choices are kept.</p>}
         </details>
       </section>
     </div>

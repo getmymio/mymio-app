@@ -1,6 +1,7 @@
 """Tagged Live actions respect review, accounting, dedup and worker ownership."""
 import asyncio
 from copy import deepcopy
+from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -431,6 +432,7 @@ def test_wired_generation_uses_normal_reply_review_queue_and_counts_only_source(
     ('wikipedia', ['bing_news', 'google_news', 'youtube', 'wikipedia']),
 ])
 def test_approved_donation_question_looks_up_public_sources_before_queueing_reply(client, monkeypatch, provider, order):
+    monkeypatch.setattr(reply_facts, '_now', lambda: datetime(2026, 11, 29, tzinfo=timezone.utc))
     persona = client.post('/api/chat/personas', json={'name': 'Mio', 'language': 'en',
         'answers': {item['id']: 'Calm and friendly.' for item in chat.QUESTIONS}}).json()
     settings = client.get('/api/chat/settings').json()

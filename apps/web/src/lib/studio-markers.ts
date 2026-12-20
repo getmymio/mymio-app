@@ -1,6 +1,6 @@
 import type {VideoRange} from './studio-video';
 
-export type StudioSourceCue = VideoRange & {title:string; source:string; moment?:number};
+export type StudioSourceCue = VideoRange & {title:string; source:string; moment?:number;highlight?:boolean;recordingId?:string};
 export type MarkerAlignment = {broadcast:number; recording:number};
 export type StudioMarkerSettings = {markerAlignments?:Record<string, MarkerAlignment>};
 

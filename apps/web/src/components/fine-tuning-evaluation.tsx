@@ -41,7 +41,7 @@ export function FineTuningEvaluation({languageId='en',trainingActive=false}:{lan
   const mounted=useRef(true),operation=useRef<AbortController|null>(null),version=useRef(0),previousLanguage=useRef(language);
   const bases=checkpoints.filter(model=>ready(model)&&!model.is_adapter),adapters=checkpoints.filter(model=>ready(model)&&model.is_adapter);
   const base=bases.find(model=>model.id===baseId),adapter=adapters.find(model=>model.id===adapterId),reference=references.find(item=>item.id===referenceId);
-  const active=Boolean(busy||scoring),canRender=Boolean(!trainingActive&&health?.engine_available&&reference?.transcript.trim()&&text.trim()&&base);
+  const active=Boolean(busy||scoring),canRender=Boolean(!trainingActive&&(health?.omnivoice_available??health?.engine_available)&&reference?.transcript.trim()&&text.trim()&&base);
   const parentId=adapter?.base_checkpoint_id;
   const sameReferenceText=Boolean(reference?.transcript.trim()&&transcriptKey(text)===transcriptKey(reference.transcript));
   const pairMatches=Boolean(parentId && base && base.id===parentId && !sameReferenceText);
@@ -52,7 +52,7 @@ export function FineTuningEvaluation({languageId='en',trainingActive=false}:{lan
   const previousSignature=useRef(signature);
   const requirements:Array<{message:string;href?:string;action?:string}>=[];
   if(!health)requirements.push({message:'Reconnect the local engine using the notice above before generating a comparison.'});
-  else if(!health.engine_available)requirements.push({message:'The speech engine needs setup before it can generate a comparison.',href:'/settings/#workspace-status',action:'Review speech setup'});
+  else if(!(health.omnivoice_available??health.engine_available))requirements.push({message:'The speech engine needs setup before it can generate a comparison.',href:'/settings/#workspace-status',action:'Review speech setup'});
   if(!reference)requirements.push({message:referenceId?'The saved comparison recording is unavailable. Choose another recording above.':'Choose a transcribed reference recording above. If the list is empty, add a recording in My Voices.',href:'/voices/',action:'Open My Voices'});
   else if(!reference.transcript.trim())requirements.push({message:`${reference.name} needs the exact words spoken in its recording before comparison.`,href:'/voices/',action:'Edit the recording transcript'});
   if(adapter&&(!parentId||base?.id!==parentId))requirements.push({message:parentId?'Select the installed parent model for this adapter to compare both voices.':'The parent of this adapter could not be verified. Restore its original base to compare the pair.'});

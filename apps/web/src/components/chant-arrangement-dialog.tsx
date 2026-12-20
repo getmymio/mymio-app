@@ -122,7 +122,7 @@ export default function ChantArrangementDialog({source, duration, open, close}: 
       if (active.current === controller) { active.current = null; setWorking(false); }
     }
   }
-  return <ChatDialog id="private-chant-arrangement" title="Arrange a chant or crowd" eyebrow="Speech sandbox" open={open} onClose={dismiss} description="Mix the generated lead with local performances. Download the mix to keep it.">
+  return <ChatDialog id="private-chant-arrangement" title="Arrange a chant or crowd" eyebrow="Greenroom" open={open} onClose={dismiss} description="Mix the generated lead with local performances. Download the mix to keep it.">
     <label>Arrangement<select aria-label="Arrangement" data-guide-navigation="chant-arrangement" value={mode} disabled={working} onChange={event => { setMode(event.target.value as ChantArrangement); resetMix(); }}>
       <option value="repeat">Repeat the lead</option><option value="double">Double one voice</option><option value="unison">Crowd in unison</option><option value="response">Leader and response</option>
     </select></label>

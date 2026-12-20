@@ -15,21 +15,25 @@ const installLabels = {
 };
 type InstallFocus = {id: string; trigger: HTMLButtonElement};
 
-function AddOnRow({extension, submitting, install, installError}: {
+function AddOnRow({extension, submitting, cancelling, install, cancel, installError}: {
   extension: Extension;
   submitting: string | null;
+  cancelling: string | null;
   install: (extension: Extension, trigger: HTMLButtonElement) => void;
+  cancel: (extension: Extension) => void;
   installError?: string;
 }) {
   const Icon = addOnIcons(extension.id);
   const open = canOpenAddOn(extension);
+  const progress = extension.installation;
   const working = submitting === extension.id || extension.status === 'installing';
-  const status = working ? 'Installing'
+  const stopping = cancelling === extension.id || progress?.phase === 'cancelling';
+  const status = stopping ? 'Stopping installation' : working ? 'Installing'
     : extension.restart_required ? 'Restart required'
     : extension.status === 'error' && open ? 'Update failed'
     : statusLabels[extension.status];
   const label = working ? 'Installing…' : installLabels[extension.status];
-  const message = installError || extension.message || (extension.restart_required ? 'Restart Mymio to open this add-on.' : null);
+  const message = installError || (stopping ? 'Waiting for the download to stop…' : extension.message) || (extension.restart_required ? 'Restart Yap! to use the downloaded build.' : null);
   const headingId = `extension-${extension.id}`;
   const installButton = <button type="button" className={`button small${open ? '' : ' primary'}`}
       aria-label={`${label} ${extension.name}`} aria-disabled={working || Boolean(submitting)}
@@ -46,13 +50,23 @@ function AddOnRow({extension, submitting, install, installError}: {
       </div>
       <p>{extension.description}</p>
       {message && <p className="extension-message" role={installError || extension.status === 'error' ? 'alert' : undefined}>{message}</p>}
+      {progress?.phase === 'downloading' && progress.total_bytes && <progress className="extension-progress"
+        aria-label={`Downloading ${extension.name}`} max={progress.total_bytes} value={progress.downloaded_bytes}/>}
     </div>
     <div className="extension-actions">
       {open && <a className="button primary small" href={extension.open_path} aria-label={`Open ${extension.name}`} data-add-on-open>Open</a>}
-      {!open && !extension.restart_required && installButton}
+      {progress?.can_cancel && <button type="button" className="button small" disabled={Boolean(cancelling)}
+        onClick={() => cancel(extension)} aria-label={`Cancel installation of ${extension.name}`}>Cancel install</button>}
+      {!open && !extension.restart_required && !progress?.can_cancel && installButton}
     </div>
     <details className="extension-details">
       <summary aria-label={`Details for ${extension.name}`}>Details</summary>
+      {extension.id === 'akustia' && extension.active_build && <ul className="extension-builds" aria-label="Akustia builds">
+        <li>Active {extension.version} <code>{extension.active_build}</code></li>
+        {extension.installed_build !== extension.active_build && extension.installed_build &&
+          <li>Downloaded {extension.installed_version} <code>{extension.installed_build}</code></li>}
+        {extension.host_api && <li>Mymio host API {extension.host_api}</li>}
+      </ul>}
       <div className="extension-options">
         {open && installButton}
         <a href={extension.website} aria-label={`About ${extension.name}`} target="_blank" rel="noreferrer">Website <ArrowUpRight size={13} aria-hidden="true"/></a>
@@ -66,12 +80,14 @@ export function ExtensionsSettings() {
   const {extensions, loadError, refresh, markInstalling} = useAddOns();
   const [installErrors, setInstallErrors] = useState<Partial<Record<string, string>>>({});
   const [submitting, setSubmitting] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState<string | null>(null);
   const installRequest = useRef<AbortController | null>(null);
+  const cancelRequest = useRef<AbortController | null>(null);
   const installFocus = useRef<InstallFocus | null>(null);
   const panel = useRef<HTMLElement>(null);
   const lastFragment = useRef('');
 
-  useEffect(() => () => installRequest.current?.abort(), []);
+  useEffect(() => () => {installRequest.current?.abort(); cancelRequest.current?.abort();}, []);
 
   useEffect(() => {
     if (!extensions) return;
@@ -135,10 +151,34 @@ export function ExtensionsSettings() {
     }
   }
 
+  async function cancel(extension: Extension) {
+    if (!extension.installation?.can_cancel || cancelRequest.current) return;
+    const controller = new AbortController();
+    cancelRequest.current = controller;
+    setCancelling(extension.id);
+    setInstallErrors(previous => ({...previous, [extension.id]: undefined}));
+    try {
+      await api(`/api/extensions/${encodeURIComponent(extension.id)}/cancel`, {
+        method: 'POST', headers: {'X-Mymio-Launchpad':'1'}, signal: controller.signal,
+      });
+    } catch (error) {
+      if (!controller.signal.aborted) setInstallErrors(previous => ({...previous,
+        [extension.id]: error instanceof Error ? error.message : 'Could not stop the installation. Try again.'}));
+    } finally {
+      if (!controller.signal.aborted) {
+        await refresh();
+        if (!controller.signal.aborted) {
+          cancelRequest.current = null;
+          setCancelling(null);
+        }
+      }
+    }
+  }
+
   const yours = extensions?.filter(extension => canOpenAddOn(extension) || extension.restart_required) ?? [];
   const available = extensions?.filter(extension => !canOpenAddOn(extension) && !extension.restart_required) ?? [];
   const row = (extension: Extension) => <AddOnRow key={extension.id} extension={extension}
-    submitting={submitting} install={install} installError={installErrors[extension.id]}/>;
+    submitting={submitting} cancelling={cancelling} install={install} cancel={cancel} installError={installErrors[extension.id]}/>;
 
   return <section ref={panel} className="extensions-panel" aria-label="Manage add-ons">
     {loadError && <div className="panel extensions-notice">

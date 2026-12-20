@@ -1,6 +1,7 @@
 'use client';
 
 import {useEffect,useState,type CSSProperties} from 'react';
+import {FeaturedQuestionSource} from './featured-question-graphic';
 import './chat-overlay-display.css';
 
 export const chatOverlayPlatforms=['twitch','kick','youtube'] as const;
@@ -31,7 +32,7 @@ function readOptions(search:string){
   const {platforms,limit,font,style}=defaultChatOverlayAppearance;
   const selection=query.get('platforms');
   return {
-    key:query.get('key')??'',preview:query.get('preview')==='1',
+    key:query.get('key')??'',preview:query.get('preview')==='1',featured:query.get('mode')==='featured',
     appearance:{
       platforms:selection===null?platforms:[...new Set(selection.split(',').filter(platformOf))],
       limit:numberSetting(query.get('limit'),1,30,limit),
@@ -71,7 +72,7 @@ function useChatOverlaySocket(options:ReturnType<typeof readOptions>|null){
   const [connected,setConnected]=useState(false);
 
   useEffect(()=>{
-    if(!options||options.preview||!options.appearance.platforms.length||!/^[A-Za-z0-9_-]{20,128}$/.test(options.key))return;
+    if(!options||options.featured||options.preview||!options.appearance.platforms.length||!/^[A-Za-z0-9_-]{20,128}$/.test(options.key))return;
     const endpoint=new URL('/ws/chat-overlay',window.location.origin);
     endpoint.protocol=window.location.protocol==='https:'?'wss:':'ws:';
     endpoint.search=new URLSearchParams({key:options.key,platforms:options.appearance.platforms.join(','),limit:String(options.appearance.limit)}).toString();
@@ -142,6 +143,8 @@ export function ChatOverlayDisplay(){
   const [options,setOptions]=useState<ReturnType<typeof readOptions>|null>(null);
   useEffect(()=>setOptions(readOptions(window.location.search)),[]);
   const {items,connected}=useChatOverlaySocket(options);
+  if(options?.featured)return <FeaturedQuestionSource source={options.key} preview={options.preview}
+    platforms={options.appearance.platforms} font={options.appearance.font} style={options.appearance.style}/>;
   return <div className="chat-overlay-source" data-connected={connected}>
     {options&&<ChatOverlayGraphic appearance={options.appearance} items={options.preview?sampleItems:items}/>}
   </div>;

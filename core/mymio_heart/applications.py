@@ -3,9 +3,26 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
+
+LYV_HOME = 'http://127.0.0.1:8780/'
+WORKSPACE_HANDOFF = frozenset({'launchpad', 'cue-cards', 'chat-lens', 'trivioza'})
+RETIRED_OVERLAYS = frozenset({'chat-overlay', 'counter-overlay', 'stream-widget', 'facecast-scoreboard'})
+
+
+async def product_handoff(request: Request):
+    path = request.url.path.strip('/').removeprefix('live/').split('/')
+    if path[0] in RETIRED_OVERLAYS or path[:2] == ['trivioza', 'overlay']:
+        return Response(status_code=204,headers={'Cache-Control':'no-store'})
+    return HTMLResponse(
+        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+        '<title>Production tools · Yap! by Mymio</title><main><h1>Open Lyv! for show production</h1>'
+        '<p>Start Lyv! separately to open your production workspace. Yap! still handles voices, spoken alerts, and video tools.'
+        f'</p><p><a href="{LYV_HOME}">Open Lyv! by Mymio</a></p><p><a href="/live/voices/">Back to Yap! by Mymio</a></p></main></html>',
+        headers={'Cache-Control':'no-store'},
+    )
 
 
 class ExtensionFiles:
@@ -54,10 +71,9 @@ def mount_applications(application: FastAPI) -> None:
     optional_routes = {
         'facecast-v1': ('/live/facecast', exports['live'] / 'facecast'),
         'facecast-v2': ('/live/facecast-v2', exports['live'] / 'facecast-v2'),
-        'launchpad': ('/live/launchpad', exports['live'] / 'launchpad'),
         'studio': ('/studio', exports['studio']),
-        'trivioza': ('/live/trivioza', exports['live'] / 'trivioza'),
         'akustia': ('/live/akustia', exports['live'] / 'akustia'),
+        'revoice': ('/live/revoice', exports['live'] / 'revoice'),
     }
     # Full-document navigation gives installed extensions their own static routes
     # and asset trees. Old installations can keep using their exported workspace.
@@ -67,6 +83,12 @@ def mount_applications(application: FastAPI) -> None:
     }
     async def extension_root(request: Request):
         return RedirectResponse(request.url.replace(path=request.url.path + '/'), status_code=307)
+
+    for scope in ('','/live'):
+        for name in sorted(WORKSPACE_HANDOFF | RETIRED_OVERLAYS):
+            path = f'{scope}/{name}'
+            application.add_api_route(path, product_handoff, methods=['GET','HEAD'], include_in_schema=False)
+            application.add_api_route(f'{path}/{{tail:path}}', product_handoff, methods=['GET','HEAD'], include_in_schema=False)
 
     for path, _ in optional_routes.values():
         application.add_api_route(path, extension_root, methods=['GET'], include_in_schema=False)
@@ -97,7 +119,7 @@ def mount_applications(application: FastAPI) -> None:
         index = web_directory / "index.html"
         if index.is_file():
             return FileResponse(index)
-        raise HTTPException(404, "Build Mymio Studio and Live before opening the apps.")
+        raise HTTPException(404, "Build the Yap! workspace before opening it.")
 
     if web_directory.is_dir():
         application.mount("/", StaticFiles(directory=web_directory, html=True), name="mymio-web")

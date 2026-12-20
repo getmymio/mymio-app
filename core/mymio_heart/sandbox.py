@@ -29,7 +29,7 @@ from .language_codes import speech_language_id
 from .moderation import filtered_text
 from .observability import get_observer, operation
 from .request_receipts import owned_thread
-from .schemas import GenerationOptions, LiveAppearance, LiveSettings, ModerationSettings, SynthesisRequest
+from .schemas import FishMood, GenerationOptions, LiveAppearance, LiveSettings, ModerationSettings, MoodIntensity, SynthesisRequest
 from .storage import Store, new_id
 
 router = APIRouter(prefix='/api/sandbox', tags=['Private speech sandbox'])
@@ -93,6 +93,8 @@ class SpeechOptions(Strict):
     quality: Literal['profile', 'fast', 'balanced'] = 'profile'
     speed: float | None = Field(default=None, ge=.5, le=2, allow_inf_nan=False)
     generation: GenerationOptions | None = None
+    mood: FishMood | None = None
+    mood_intensity: MoodIntensity | None = None
 
 
 class SandboxInput(Strict):
@@ -154,7 +156,12 @@ def _configure(source, payload=None):
                      ('chat_actions', payload.actions), ('speech_expression_settings', payload.expression)]
         for key, value in overrides:
             if value is not None:
-                store.data[key] = value.model_dump()
+                resolved = value.model_dump()
+                if key == 'speech_expression_settings':
+                    from .speech_mood import fish_mood_settings
+                    resolved.update({field: previous for field, previous in fish_mood_settings(store).items()
+                                     if field not in value.model_fields_set})
+                store.data[key] = resolved
         if payload.chat.settings is not None:
             saved = chat._settings(store)
             partial = payload.chat.settings.model_dump(exclude_unset=True, include=REPLY_OVERRIDES)
@@ -162,10 +169,6 @@ def _configure(source, payload=None):
                 partial['model_by_language'] = {**saved['model_by_language'], **partial['model_by_language']}
             store.data['chat_settings'] = {**saved, **partial}
     return store
-
-
-def _speech_defaults():
-    return SpeechOptions().model_dump()
 
 
 def _recommended_reply_models():
@@ -183,8 +186,10 @@ def _recommended_reply_models():
 @router.get('/config')
 async def config(request: Request):
     from .alignment import voice_language_context
+    from .processing_presets import current_settings
+
     store = _configure(request.app.state.store)
-    rules = LiveSettings.model_validate(store.data.get('live_settings') or {})
+    processing = current_settings(store)
     runtime, _ = chat._runtime_installed()
     models = await chat.models(_request_for(store))
     reply_settings = chat._settings(store)
@@ -194,8 +199,6 @@ async def config(request: Request):
                for entry in chat.LANGUAGES}
         for mode in ('fast', 'quality')
     }
-    queue = store.data.get('live_queue_settings') or {}
-    review_mode = queue.get('review_mode', 'llm')
     profile_languages, profile_language_sources, profile_speech_languages = {}, {}, {}
     for profile in store.data.get('profiles', []):
         context = voice_language_context(store, profile, store.find('checkpoints', profile['checkpoint_id']))
@@ -203,11 +206,12 @@ async def config(request: Request):
         profile_speech_languages[profile['id']] = language
         profile_languages[profile['id']] = language if language in donation_analysis.LANGUAGES else None
         profile_language_sources[profile['id']] = context['source'] if language in donation_analysis.LANGUAGES else None
-    return {'defaults': {'analysis': donation_analysis.settings(store), 'filters': rules.model_dump(),
+    return {'defaults': {'analysis': processing['analysis'], 'filters': processing['filters'],
             'chat': {**reply_settings, 'max_tokens': chat.FULL_REPLY_TOKENS}, 'actions': chat_actions.configuration(store),
-            'expression': speech_expression.settings(store), 'review': {'mode': review_mode, 'model_id': queue.get('review_model_id')},
-            'speech': _speech_defaults(), 'profile_id': rules.default_profile_id,
-            'queue': {'cooldown_seconds': queue.get('cooldown_seconds', 2), 'max_pending': queue.get('max_pending', 100)}},
+            'expression': speech_expression.settings(store), 'review': processing['review'], 'speech': processing['speech'],
+            'profile_id': processing['profile_id'] or processing['filters']['default_profile_id'],
+            'routed_profile_id': processing['profile_id'], 'language': processing['language'], 'routing': processing['routing'],
+            'mapped_appearance': processing['mapped_appearance'], 'display_seconds': processing['display_seconds'], 'queue': processing['queue']},
             'models': models, 'personas': [chat.public_persona(persona) for persona in store.data['chat_personas']],
             'model_resolution_by_language': model_resolution_by_reply_mode[reply_settings['reply_mode']],
             'model_resolution_by_reply_mode': model_resolution_by_reply_mode,
@@ -247,17 +251,17 @@ def _stage(stages, identifier, label, status, before, after=None, *, started=Non
 
 
 def _route(store, payload, rules):
+    from .donation_flow import matching_voice_rule
+
     profile_id = payload.profile_id
     appearance_id = rules.default_appearance_id
     matched = None
-    if payload.routing and payload.kind != 'tts':
-        profile_id = profile_id or rules.default_profile_id
-        for index, rule in sorted(enumerate(rules.rules), key=lambda row: row[1].min_amount, reverse=True):
-            if payload.amount >= rule.min_amount and (not rule.command or payload.text.startswith(rule.command)) and (not rule.tier or payload.tier == rule.tier):
-                profile_id = payload.profile_id or rule.profile_id or profile_id
-                appearance_id = rule.appearance_id or appearance_id
-                matched = index
-                break
+    if payload.kind == 'donation' or payload.kind == 'question' and payload.routing:
+        rule = matching_voice_rule(rules, {'routing': payload.routing}, amount=payload.amount, text=payload.text, tier=payload.tier)
+        if rule is not None:
+            appearance_id = rule.appearance_id or appearance_id
+            matched = next(index for index, item in enumerate(rules.rules) if item is rule)
+        profile_id = profile_id or (rule.profile_id if rule is not None else None) or rules.default_profile_id
     preset = next((item for item in rules.appearances if item.id == appearance_id), None)
     appearance = preset.appearance if preset else LiveAppearance.model_validate(store.data.get('live_appearance') or {})
     return profile_id, appearance_id, appearance.model_dump(), {'matched_rule': matched, 'profile_id': profile_id,
@@ -265,7 +269,7 @@ def _route(store, payload, rules):
             'Matched an amount, command or tier rule.' if matched is not None else 'Using the default voice rule.' if profile_id else 'Choose a voice to render this test.'}
 
 
-async def _reply(store, payload, action, language, route=None):
+async def _reply(store, payload, action, language, route=None, checkpoint_id=None):
     settings = chat._settings(store)
     settings['language'] = language
     identifier = None if payload.chat.preset_id else (payload.chat.persona_id if 'persona_id' in payload.chat.model_fields_set else settings.get('persona_id'))
@@ -299,7 +303,7 @@ async def _reply(store, payload, action, language, route=None):
     messages, facts, cards = await chat.prepare_persona_reply(
         store, persona, settings, language, resolution, action, private=True, character_brief=preset_prompt,
         detailed_characters=FULLER_PERSONA_CHARACTERS if payload.kind == 'question' and long_form else None,
-        reaction_sounds=reaction_sounds, donation_route=route)
+        reaction_sounds=reaction_sounds, donation_route=route, checkpoint_id=checkpoint_id)
     if payload.chat.extra_prompt.strip():
         from .persona_prompts import spoken_format
 
@@ -307,14 +311,16 @@ async def _reply(store, payload, action, language, route=None):
                                 f'Reply only in {custom_language}.' if custom_language else chat_actions.LANGUAGE_OUTPUT[language])
         messages[0]['content'] += ('\n\nAdditional owner instructions for this private test:\n' +
                                    payload.chat.extra_prompt.strip() + '\n' + language_instruction + ' ' +
-                                   spoken_format('en' if custom_language else language, reaction_sounds=reaction_sounds))
+                                   spoken_format('en' if custom_language else language, reaction_sounds=reaction_sounds,
+                                                 checkpoint_id=checkpoint_id))
     budget = chat.reply_budget(settings, action, route)
     token = chat._inference_selection.set(resolution)
     try:
         result, facts_metadata = await chat.infer_persona_reply(
             store, messages, facts, action['message'], language, resolution['selected_model_id'],
             budget=budget, temperature=settings['temperature'], long_form=not concise and not styled, reaction_sounds=reaction_sounds,
-            channel_cards=cards, channel_language=speech_language_id(custom_language) if custom_language else language)
+            channel_cards=cards, channel_language=speech_language_id(custom_language) if custom_language else language,
+            checkpoint_id=checkpoint_id)
     finally:
         chat._inference_selection.reset(token)
     if facts_metadata is not None:
@@ -328,7 +334,7 @@ async def _reply(store, payload, action, language, route=None):
     text, finish, completion_warning, saved_answer = chat.grounded_reply_completion(result, concise, cards, speaker=persona['name'],
         question=action['message'] if chat.is_question_reply(action, donation_route=route) else '', style_answers=persona.get('answers'),
         text_limit=FULLER_PERSONA_CHARACTERS if payload.kind == 'question' and long_form else chat.REPLY_TEXT_LIMIT, language=reply_language,
-        reaction_options=reading)
+        reaction_options=reading, checkpoint_id=checkpoint_id)
     if route == 'impersonator' and (finish == 'length' or not preserves_literals(action['message'], text)):
         raise RuntimeError('The persona reading may change or omit donation details. The original wording is ready to read.')
     if not text:
@@ -396,7 +402,8 @@ async def _prepare(payload: SandboxInput, request: Request, operation_id: str):
     review_language = language
     # Text preparation is limited to the seven analysis languages. Automatic
     # speech can still use any supported language declared on the selected voice.
-    voice_language = voice_language_context(store, store.find('profiles', profile_id))['language'] if profile_id else None
+    voice_profile = store.find('profiles', profile_id) if profile_id else None
+    voice_language = voice_language_context(store, voice_profile)['language'] if profile_id else None
     delivery_language = (voice_language if payload.language == 'auto' else None) or language
     stages = []
     _stage(stages, 'routing', 'Voice and overlay rules', 'passed' if profile_id else 'skipped', payload.text, reason=routing['reason'])
@@ -514,7 +521,8 @@ async def _prepare(payload: SandboxInput, request: Request, operation_id: str):
             if marker and reply_input:
                 reply_input = filtered_text(reply_input, rules, native_speech=True)
             refreshed = {**action, 'message': reply_input.strip()}
-            reply = await _reply(store, payload, refreshed, language, route)
+            reply = await _reply(store, payload, refreshed, language, route,
+                                 checkpoint_id=(voice_profile or {}).get('checkpoint_id'))
             result['reply'] = reply
             from .language_codes import persona_reply_languages
 
@@ -544,7 +552,7 @@ async def _prepare(payload: SandboxInput, request: Request, operation_id: str):
             # repair is not repeated for already generated model wording.
             reading = {**donation_analysis.settings(store), 'repair_spaces': False, 'repair_diacritics': False}
             reading_language = persona_speech_language if persona_speech_language in donation_analysis.LANGUAGES else language
-            answer_reading = await donation_analysis.analyse_text(store, clean_reply, reading_language, reading)
+            answer_reading = await donation_analysis.analyse_text(store, clean_reply, reading_language, reading, profile_id=profile_id)
             analysed = answer_reading
             spoken_reply = filtered_text(answer_reading['spoken_text'], rules, native_speech=True) if answer_reading['spoken_text'].strip() else ''
             if combined_delivery:
@@ -615,16 +623,20 @@ async def _prepare(payload: SandboxInput, request: Request, operation_id: str):
                     **analysed.get('delivery_context', {}),
                     **({'kind': 'reply', 'action_name': action['action']['name']} if result.get('reply') and action.get('action') else {})}
                 plan = await expressive_speech.prepare_plan(store, expressive_speech.PlanRequest(text=result['spoken_text'], profile_id=profile_id,
-                    mode=payload.speech.mode, language=delivery_language), context=delivery_context or None,
+                    mode=payload.speech.mode, language=delivery_language, mood=payload.speech.mood,
+                    mood_intensity=payload.speech.mood_intensity), context=delivery_context or None,
                     speed=payload.speech.speed, quality=payload.speech.quality,
-                    generation=payload.speech.generation.model_dump() if payload.speech.generation else None)
+                    generation=payload.speech.generation.model_dump() if payload.speech.generation else None,
+                    engine=getattr(request.app.state, 'engine', None))
                 plan['quality'] = payload.speech.quality
                 result['delivery_plan'] = plan
                 result['renderable'] = plan['readiness']['renderable']
                 result['render_reasons'] = plan['readiness']['reasons']
                 fallback = payload.speech.mode == 'automatic' and plan['source'] not in ('llm', 'off')
                 _stage(stages, 'delivery', 'Speaking style and voice', 'passed' if result['renderable'] and not fallback else 'unavailable', result['spoken_text'], started=at,
-                       reason=plan.get('reason') or ' '.join(result['render_reasons']) or 'The selected recordings are ready for a private render.', model_id=plan.get('model_id') if plan['source'] == 'llm' else None)
+                       reason=(' '.join(result['render_reasons']) or plan.get('reason') or
+                               ' '.join(plan['readiness']['warnings']) or 'The selected recordings are ready for a private render.'),
+                       model_id=plan.get('model_id') if plan['source'] == 'llm' else None)
             else:
                 if payload.speech.mode == 'automatic':
                     plan = await speech_expression.plan_text(
@@ -857,8 +869,10 @@ async def _render_preview(run, source, state):
     response = run['response']
     plan = deepcopy(response['delivery_plan'])
     current = PrivateStore(source)
-    readiness = await owned_thread(expressive_speech.readiness, current, plan)
+    readiness = await owned_thread(expressive_speech.readiness, current, plan, engine=getattr(state, 'engine', None))
     if not readiness['renderable']:
+        if readiness.get('runtime_state') == 'low_memory':
+            raise _render_error(409, 'sandbox_voice_memory', readiness['reasons'][0], reasons=readiness['reasons'])
         raise _render_error(409, 'sandbox_voice_changed', 'The voice is no longer ready to render.', reasons=readiness['reasons'])
     reply = response.get('reply') or {}
     display_text = next((text for text in (reply.get('display_text'), reply.get('text')) if text is not None),
@@ -869,6 +883,7 @@ async def _render_preview(run, source, state):
     speech = SynthesisRequest(text=spoken_text, reference_id=plan['reference_id'], checkpoint_id=plan['checkpoint_id'],
         profile_id=plan['profile_id'], speech_traits=plan['speech_traits'],
         speed=plan['speed'], generation=plan.get('generation'), segments=expressive_speech._native_segments(plan['render_segments']),
+        mood=plan.get('mood'), mood_intensity=plan.get('mood_intensity'),
         align_words=align_words)
     from .live_queue import permits_prepared_speech
     from .speech_traits import allow_trait_text

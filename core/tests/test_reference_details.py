@@ -91,6 +91,21 @@ def test_editing_the_transcript_keeps_saved_performance_preference(recording):
     assert store.find('references', 'recording')['preserve_performance'] is True
 
 
+def test_only_recording_changes_that_affect_speech_notify_the_live_queue(recording):
+    from types import SimpleNamespace
+
+    client, store, _, original = recording
+    original['transcript'] = 'Recorded words.'
+    store.add('profiles', {'id': 'style-user', 'reference_id': 'another', 'samples': [{'reference_id': 'recording'}]})
+    store.add('profiles', {'id': 'unrelated', 'reference_id': 'another'})
+    changes = []
+    client.app.state.live_queue = SimpleNamespace(voice_changed=changes.append)
+    assert client.patch('/api/references/recording', json={'name': 'New label', 'transcript': 'Recorded words.'}).status_code == 200
+    assert changes == []
+    assert client.patch('/api/references/recording', json={'language_id': 'pl'}).status_code == 200
+    assert changes == ['profile', 'style-user']
+
+
 def test_transcript_repair_makes_new_plan_ready_without_running_asr_or_rendering(recording, monkeypatch):
     client, store, audio, _ = recording
     async def forbidden(*args, **kwargs):

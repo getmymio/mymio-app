@@ -1,0 +1,15 @@
+.episode-capture-panel{margin:0 0 1rem}
+.episode-body,.episode-main,.episode-box{display:grid;gap:.8rem}
+.episode-body{padding:1rem}
+.episode-main>header{justify-content:flex-start}
+.episode-main>header h3,.episode-box h4,.episode-box p,.episode-rows p{margin:0}
+.episode-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.75rem}
+.episode-actions{display:flex;align-items:end;flex-wrap:wrap;gap:.55rem}
+.episode-actions label,.episode-fields label,.episode-box>label{display:grid;gap:.35rem}
+.episode-box{padding:1rem;border:1px solid var(--border);border-radius:.65rem;min-width:0}
+.episode-box[open]>summary{margin-bottom:.65rem}
+.episode-box summary{cursor:pointer;font-weight:650}
+.episode-rows{display:grid;gap:.75rem;list-style:none;padding:0;margin:0}
+.episode-rows li{display:grid;gap:.55rem;padding-bottom:.6rem;border-bottom:1px solid var(--border)}
+.episode-rows video,.episode-rows audio{display:block;margin-top:.35rem;max-width:min(100%,22rem)}
+.episode-rows video{max-height:20rem}

@@ -244,6 +244,9 @@ def _source_file(store, raw):
 
 def _model_descriptor(data, identifier):
     entry = next((item for item in data.get('checkpoints', []) if item.get('id') == identifier), None)
+    if identifier == 'fish-drama3':
+        from .fish_assets import checkpoint_entry
+        entry = checkpoint_entry()
     if entry is None:
         from .catalog import CATALOG
         entry = next((item for item in CATALOG if item.get('id') == identifier), {})
@@ -564,7 +567,8 @@ def inspect_package(path, *, progress=None, cancelled=None):
 
 def _resolve_model(store, descriptor):
     from .catalog import CATALOG, bundle_ready, adapter_ready
-    entries = {item['id']: item for item in [*CATALOG, *store.data.get('checkpoints', [])]}
+    from .fish_assets import CHECKPOINT_ID, checkpoint_entry, status as fish_status
+    entries = {item['id']: item for item in [*CATALOG, *store.data.get('checkpoints', []), checkpoint_entry()]}
     candidates = [descriptor['id'], *(identifier for identifier in entries if identifier != descriptor['id'])]
     for identifier in candidates:
         entry = entries.get(identifier)
@@ -574,7 +578,7 @@ def _resolve_model(store, descriptor):
         same = all(descriptor.get(key) == local.get(key) for key in ('engine', 'repo', 'revision', 'is_adapter', 'manifest_sha256'))
         if not same:
             continue
-        ready = bundle_ready(store, entry) and adapter_ready(store, entry)
+        ready = fish_status(store)['available'] if identifier == CHECKPOINT_ID else bundle_ready(store, entry) and adapter_ready(store, entry)
         return identifier, None if ready else f'Download or restore {descriptor["name"]} in Models before using this voice. Model weights are not part of a voice ZIP.'
     identifier = 'package-model-' + hashlib.sha256(_json(descriptor)).hexdigest()[:24]
     return identifier, f'This voice needs {descriptor["name"]}, which is not available in this library. Restore its matching model or choose another model in My Voices. Recordings and settings were kept.'

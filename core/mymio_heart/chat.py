@@ -176,8 +176,10 @@ def _persona_quality_models(language: str) -> list[str]:
 
 
 def task_model_candidates(task: str, language: str, fallbacks: tuple[str, ...] = ()) -> list[str]:
-    focused = CATALOG.get('language_task_models', {}).get(task, {}).get(language, ())
-    return list(dict.fromkeys((*focused, *fallbacks)))
+    catalog = CATALOG.get('language_task_models', {}).get(task, {})
+    # Try task defaults first. Checked-in alternates can reuse suitable weights
+    # from setup, but ready_language_model still verifies language and readiness.
+    return list(dict.fromkeys((*catalog.get(language, ()), *fallbacks, *catalog.get('*', ()))))
 
 
 def ready_language_model(store: Store, candidates, languages) -> dict | None:
@@ -794,7 +796,9 @@ async def _infer(store: Store, messages: list[dict], mode: str, max_tokens: int,
               'persona-facts': 'Writing a companion reply with sources',
               'persona-improve': 'Improving persona answers', 'persona-guide': 'Building persona speaking guide',
               'audio-tune': 'Reviewing speech generation settings', 'studio-edit': 'Selecting passages for a video edit',
-              'studio-channel': 'Drafting clip and Shorts channel copy', 'music-reprompt': 'Refining music generation tags'}
+              'studio-clips': 'Selecting highlights from stream captions',
+              'studio-channel': 'Drafting clip and Shorts channel copy',
+              'chat-lens': 'Selecting chat highlights', 'revoice-translation': 'Translating timed dialogue'}
     safe_mode = mode if mode in labels else 'unknown'
     with operation(store, 'llm', labels.get(mode, 'Running local AI')):
         _report_stage(store, 'Waiting for local AI', details={'mode': safe_mode})
@@ -956,7 +960,8 @@ async def classify_live_text(store: Store, text: str | dict[str, str], kind: Lit
 def persona_prompt(persona: dict, language: str, compact: bool = False, content_mode: Literal['standard', 'open'] = 'standard',
                    *, action_id: str | None = None, character_brief: str | None = None, reply_task: str = '',
                    viewer_text: str = '', custom_language: str | None = None, detailed_characters: int | None = None,
-                   for_speech: bool = True, reaction_sounds: bool = True, donation_route: str | None = None) -> str:
+                   for_speech: bool = True, reaction_sounds: bool = True, donation_route: str | None = None,
+                   checkpoint_id: str | None = None) -> str:
     from .chat_actions import is_question_reply
     from .persona_prompts import build_prompt
     language_name = next(item['name'] for item in LANGUAGES if item['id'] == language)
@@ -971,7 +976,7 @@ def persona_prompt(persona: dict, language: str, compact: bool = False, content_
     return build_prompt(persona, persona_character_controls(persona), language, language_name, compact, content_mode,
                         action_id, character_brief, reply_task, question=is_question_reply(action_id, viewer_text), viewer_text=viewer_text,
                         custom_language=custom_language, detailed_characters=detailed_characters, for_speech=for_speech,
-                        reaction_sounds=reaction_sounds, donation_route=donation_route) + output_language
+                        reaction_sounds=reaction_sounds, donation_route=donation_route, checkpoint_id=checkpoint_id) + output_language
 
 
 @router.get('/status')
@@ -1102,10 +1107,12 @@ class PersonaSelection(StrictModel):
 
 
 @router.put('/settings/persona')
-async def select_persona(payload: PersonaSelection, request: Request):
+async def select_persona(payload: PersonaSelection, request: Request, only_if_unset: bool = False):
     store = request.app.state.store
     current = _settings(store)
     selected = _persona(store, payload.persona_id)
+    if only_if_unset and current['persona_id']:
+        return current
     if (current['persona_id'], current['language']) == (selected['id'], selected['language']):
         return current
     return await set_settings(ChatSettings(**{**current, 'persona_id': selected['id'],
@@ -1222,13 +1229,22 @@ async def update_persona(identifier: str, payload: PersonaPatch, request: Reques
 
 
 @router.delete('/personas/{identifier}')
-async def delete_persona(identifier: str, request: Request):
-    store = request.app.state.store; _initialise(store); _persona(store, identifier)
-    selected = _settings(store)
-    if selected['persona_id'] == identifier:
-        selected.update(persona_id=None, enabled=False)
-    _save_changes(store, chat_personas=[item for item in store.data['chat_personas'] if item['id'] != identifier], chat_settings=selected)
-    return {'id': identifier, 'deleted': True}
+async def delete_persona(identifier: str, request: Request, expected_updated_at: str | None = None):
+    store = request.app.state.store
+    with store.lock:
+        selected = _settings(store)
+        profiles = store.data['chat_personas']
+        persona = next((item for item in profiles if item['id'] == identifier), None)
+        if persona is None:
+            raise HTTPException(404, 'This persona has already been removed.')
+        if expected_updated_at is not None and (persona.get('updated_at') or '') != expected_updated_at:
+            raise HTTPException(409, 'This persona changed since you opened it. Reopen the current version before removing it.')
+        if selected['persona_id'] == identifier:
+            if _lock(store).locked():
+                raise HTTPException(409, 'Wait for the current reply to finish before removing the Live persona.')
+            selected.update(persona_id=None, enabled=False)
+        _save_changes(store, chat_personas=[item for item in profiles if item['id'] != identifier], chat_settings=selected)
+    return {'id': identifier, 'deleted': True, 'settings': selected}
 
 
 @router.get('/personas/{identifier}/export')
@@ -1330,8 +1346,9 @@ _REPLY_FENCE = re.compile(r'\A```(?:text|plaintext|markdown|md)?[^\S\r\n]*\r?\n(
 
 def spoken_reply(text: str, concise: bool, *, speaker: str | None = None, question: str = '',
                  style_answers: dict | None = None, language: str | None = None, reaction_sounds: bool = True,
-                 reaction_options: dict | None = None) -> str:
+                 reaction_options: dict | None = None, checkpoint_id: str | None = None) -> str:
     from .donation_analysis import prepare_reactions
+    from .fish_assets import CHECKPOINT_ID as FISH_CHECKPOINT_ID
     from .persona_dialogue import QUOTE_PAIRS, mute_sounds, normalize_cues, spoken_words
 
     text = text.strip()
@@ -1339,7 +1356,7 @@ def spoken_reply(text: str, concise: bool, *, speaker: str | None = None, questi
         return ''  # A model can echo internal data framing as its completion.
     if fence := _REPLY_FENCE.fullmatch(text):
         text = fence[1].strip()
-    text = normalize_cues(text, language)
+    text = normalize_cues(text, language, fish=checkpoint_id == FISH_CHECKPOINT_ID)
     text = spoken_words(text, speaker)
     text = _MARKDOWN_EMPHASIS.sub(r'\g<body>', text)
     if speaker:
@@ -1442,7 +1459,8 @@ _MARKDOWN_EMPHASIS = re.compile(
 
 def reply_completion(result: dict, concise: bool, *, speaker: str, question: str = '', style_answers: dict | None = None,
                      chat_limit: int | None = None, text_limit: int = REPLY_TEXT_LIMIT,
-                     language: str | None = None, reaction_options: dict | None = None) -> tuple[str, str | None, str | None]:
+                     language: str | None = None, reaction_options: dict | None = None,
+                     checkpoint_id: str | None = None) -> tuple[str, str | None, str | None]:
     """Return the exact deliverable text and preserve warnings on capped responses."""
     from .native_controls import inside_control
     from .persona_dialogue import without_incomplete_sound, without_trailing_sounds
@@ -1450,7 +1468,8 @@ def reply_completion(result: dict, concise: bool, *, speaker: str, question: str
     finish = result.get('finish_reason') if result.get('finish_reason') in ('stop', 'length') else None
     draft = without_incomplete_sound(result['text']) if finish == 'length' else result['text']
     text = spoken_reply(draft, concise, speaker=speaker, question=question, style_answers=style_answers,
-                        language=language, reaction_sounds=chat_limit is None, reaction_options=reaction_options)
+                        language=language, reaction_sounds=chat_limit is None, reaction_options=reaction_options,
+                        checkpoint_id=checkpoint_id)
     if chat_limit is not None:
         text = re.sub(r'[ \t]+(?=[,.])', '', text)
         text = ' '.join(''.join(ch if ch.isprintable() else ' ' for ch in text).split())
@@ -1496,7 +1515,7 @@ def grounded_reply_completion(result, concise, cards, **options):
 
 async def infer_persona_reply(store, messages, facts, question, language, model_id, *, budget, temperature,
                               long_form=False, for_speech=True, reaction_sounds=True, channel_cards=(),
-                              channel_language=None):
+                              channel_language=None, checkpoint_id=None):
     timeout = reply_timeout(budget)
     deadline = None
 
@@ -1513,7 +1532,7 @@ async def infer_persona_reply(store, messages, facts, question, language, model_
         messages = channel_knowledge.with_facts(messages, channel_cards, channel_language)
     result, metadata = await persona_news.generate(
         facts, messages, question, language, budget, infer, model_id, long_form=long_form,
-        for_speech=for_speech, reaction_sounds=reaction_sounds,
+        for_speech=for_speech, reaction_sounds=reaction_sounds, checkpoint_id=checkpoint_id,
     )
     if facts is not None and facts['requested']:
         from .observability import observe
@@ -1528,7 +1547,7 @@ async def infer_persona_reply(store, messages, facts, question, language, model_
 
 async def prepare_persona_reply(store, persona, settings, language, resolution, action, *,
                                 private=False, character_brief=None, detailed_characters=None, for_speech=True,
-                                reaction_sounds=True, donation_route=None):
+                                reaction_sounds=True, donation_route=None, checkpoint_id=None):
     """Use one action, persona and evidence policy for Live and private tests."""
     from .chat_actions import action_instructions, viewer_message
     from .omnivoice_runtime import _report_stage
@@ -1556,8 +1575,23 @@ async def prepare_persona_reply(store, persona, settings, language, resolution, 
                             action_id=None if styled else (action.get('action') or {}).get('id'), character_brief=character_brief,
                             reply_task=task, viewer_text=message, custom_language=custom,
                             detailed_characters=detailed_characters, for_speech=for_speech, reaction_sounds=reaction_sounds,
-                            donation_route=donation_route)
+                            donation_route=donation_route, checkpoint_id=checkpoint_id)
     return [{'role': 'system', 'content': system}, {'role': 'user', 'content': viewer_message(action, language)}], facts, cards
+
+
+def _reply_checkpoint(store, payload, text=None):
+    from .donation_flow import matching_voice_rule, routed_profile_id
+    from .processing_presets import live_options
+    from .schemas import LiveSettings
+
+    identifier = payload.profile_id
+    if identifier is None and payload.speak:
+        options = live_options(store)
+        settings = LiveSettings.model_validate(store.data.get('live_settings') or {})
+        rule = matching_voice_rule(settings, options, amount=0, text=text)
+        identifier = routed_profile_id(settings, options, identifier, rule)
+    profile = store.find('profiles', identifier) if identifier else None
+    return (profile or {}).get('checkpoint_id')
 
 
 async def _complete_reply(payload: ReplyInput, request: Request, store: Store, settings: dict, persona: dict, language: str, resolution: dict, action: dict, reply_context: dict | None = None):
@@ -1573,12 +1607,13 @@ async def _complete_reply(payload: ReplyInput, request: Request, store: Store, s
     custom_language = None if donation_route == 'impersonator' else settings['custom_reply_language']
     chat_limit = trusted.get('chat_character_limit')
     for_speech = chat_limit is None
+    checkpoint_id = _reply_checkpoint(store, payload) if for_speech else None
     reading = reading_settings(store)
     reaction_sounds = reading['express_reactions']
     try:
         plain_messages, facts, cards = await prepare_persona_reply(
             store, persona, settings, language, resolution, action, private=payload.private_test,
-            for_speech=for_speech, reaction_sounds=reaction_sounds, donation_route=donation_route)
+            for_speech=for_speech, reaction_sounds=reaction_sounds, donation_route=donation_route, checkpoint_id=checkpoint_id)
     except RuntimeError as error:
         raise HTTPException(503, str(error)) from error
     instructions, message = (item['content'] for item in plain_messages)
@@ -1611,7 +1646,8 @@ async def _complete_reply(payload: ReplyInput, request: Request, store: Store, s
                 store, messages, facts, action['message'], language, resolution['selected_model_id'],
                 budget=reply_budget(settings, action, donation_route), temperature=settings['temperature'],
                 long_form=not concise and for_speech and not styled, for_speech=for_speech, reaction_sounds=reaction_sounds,
-                channel_cards=cards, channel_language=speech_language_id(custom_language) if custom_language else language)
+                channel_cards=cards, channel_language=speech_language_id(custom_language) if custom_language else language,
+                checkpoint_id=checkpoint_id)
             break
         except ChatContextError as error:
             if messages is plain_messages:
@@ -1627,7 +1663,7 @@ async def _complete_reply(payload: ReplyInput, request: Request, store: Store, s
     _report_stage(store, 'Checking the reply wording')
     text, finish_reason, completion_warning, saved_answer = grounded_reply_completion(result, concise, cards, speaker=persona['name'],
         question=action['message'] if question else '', style_answers=persona.get('answers'),
-        chat_limit=chat_limit, language=review_language, reaction_options=reading)
+        chat_limit=chat_limit, language=review_language, reaction_options=reading, checkpoint_id=checkpoint_id)
     if donation_route == 'impersonator' and (finish_reason == 'length' or not preserves_literals(action['message'], text)):
         raise HTTPException(409, 'The persona reading may change or omit donation details. The original message is available for speech.')
     if not text:
@@ -1680,13 +1716,16 @@ async def _complete_reply(payload: ReplyInput, request: Request, store: Store, s
         output['completion_warning'] = completion_warning
     from .speech_expression import plan_text, public_plan
     reading_pending = payload.speak and reading['enabled']
+    from .fish_assets import CHECKPOINT_ID as FISH_CHECKPOINT_ID
+    resolved_checkpoint = _reply_checkpoint(store, payload, text) if for_speech else None
+    preview_engine = {'checkpoint_id': FISH_CHECKPOINT_ID} if resolved_checkpoint == FISH_CHECKPOINT_ID else {}
     # The queue resolves the final approved wording and voice. Keep a cheap
     # preview and the reply context here so filtering or a hold cannot cause
     # redundant inference before the alert becomes eligible for speech.
     delivery = await plan_text(store, text, speech_language,
                                context={'kind': 'reply', **reaction_hints(text if saved_answer else result['text']),
                                         **({'action_name': action['action']['name']} if action['action'] else {})},
-                               allow_inference=False)
+                               allow_inference=False, **preview_engine)
     if incomplete:
         delivery['reason'] = 'Full speaking-style analysis is deferred while this partial reply awaits human review.'
     elif reading_pending:

@@ -120,7 +120,7 @@ async function optionalSetup(page:Page){
 test('optional setup queries its own feature and a timeout leaves Skip available',async({page})=>{
   const heart=await mockHeart(page,{firstRun:true});await optionalSetup(page);await page.clock.install();
   let alignmentReads=0;await page.route(`${HEART}/api/alignment`,async()=>{alignmentReads++;await new Promise(()=>{});});await page.goto('/voices/');
-  const dialog=page.getByRole('dialog',{name:'Set up Mymio',exact:true});
+  const dialog=page.getByRole('dialog',{name:'Set up Yap!',exact:true});
   await dialog.getByRole('checkbox',{name:/Include optional tools/}).check();
   for(let i=0;i<3;i++)await dialog.getByRole('button',{name:'Next',exact:true}).click();
   await expect(dialog.getByRole('heading',{name:'AI replies',exact:true})).toBeVisible();await expect(dialog.getByRole('button',{name:'Skip remaining optional tools',exact:true})).toBeEnabled();
@@ -137,7 +137,7 @@ test('optional setup queries its own feature and a timeout leaves Skip available
 
 test('Setup resumes its unfinished step and makes the final essential recheck actionable',async({page})=>{
   await mockHeart(page,{firstRun:true});await optionalSetup(page);await page.goto('/voices/');
-  const dialog=page.getByRole('dialog',{name:'Set up Mymio',exact:true});await dialog.getByRole('checkbox',{name:/Include optional tools/}).check();for(let i=0;i<4;i++)await dialog.getByRole('button',{name:'Next',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Set up Yap!',exact:true});await dialog.getByRole('checkbox',{name:/Include optional tools/}).check();for(let i=0;i<4;i++)await dialog.getByRole('button',{name:'Next',exact:true}).click();
   await expect(dialog.getByRole('heading',{name:'Video voice import',exact:true})).toBeVisible();await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();
   await page.getByRole('button',{name:'Open setup wizard',exact:true}).click();await expect(dialog.getByRole('heading',{name:'Video voice import',exact:true})).toBeVisible();
   await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();await page.evaluate(key=>sessionStorage.setItem(key,'8'),wizardKey);
@@ -150,7 +150,7 @@ test('Setup resumes its unfinished step and makes the final essential recheck ac
 test('Setup keeps the chosen AI model when closed and reopened without downloading it',async({page})=>{
   const heart=await mockHeart(page,{firstRun:true});await optionalSetup(page);
   await page.route(`${HEART}/api/chat/models`,route=>route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:[{id:'qwen3.5-0.8b-q4',name:'Small model',status:'available'},{id:'larger-choice',name:'Larger model',status:'available'}]}));
-  await page.goto('/voices/');const dialog=page.getByRole('dialog',{name:'Set up Mymio',exact:true});await dialog.getByRole('checkbox',{name:/Include optional tools/}).check();for(let i=0;i<3;i++)await dialog.getByRole('button',{name:'Next',exact:true}).click();
+  await page.goto('/voices/');const dialog=page.getByRole('dialog',{name:'Set up Yap!',exact:true});await dialog.getByRole('checkbox',{name:/Include optional tools/}).check();for(let i=0;i<3;i++)await dialog.getByRole('button',{name:'Next',exact:true}).click();
   await dialog.getByRole('combobox',{name:'AI model',exact:true}).selectOption('larger-choice');await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();
   await page.getByRole('button',{name:'Open setup wizard',exact:true}).click();await expect(dialog.getByRole('combobox',{name:'AI model',exact:true})).toHaveValue('larger-choice');expect(heart.requests).toEqual([]);
 });
@@ -159,7 +159,7 @@ test('An unchecked download history prevents duplicate installations while optio
   const heart=await mockHeart(page,{firstRun:true});await optionalSetup(page);let jobsAvailable=false;
   await page.route(`${HEART}/api/jobs`,route=>jobsAvailable?route.fallback():route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'},json:{detail:'History unavailable'}}));
   await page.route(`${HEART}/api/alignment`,route=>route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{installed:false}}));
-  await page.goto('/voices/');const dialog=page.getByRole('dialog',{name:'Set up Mymio',exact:true});await dialog.getByRole('checkbox',{name:/Include optional tools/}).check();for(let i=0;i<6;i++)await dialog.getByRole('button',{name:'Next',exact:true}).click();
+  await page.goto('/voices/');const dialog=page.getByRole('dialog',{name:'Set up Yap!',exact:true});await dialog.getByRole('checkbox',{name:/Include optional tools/}).check();for(let i=0;i<6;i++)await dialog.getByRole('button',{name:'Next',exact:true}).click();
   await expect(dialog.getByRole('alert')).toContainText('running downloads');await expect(dialog.getByRole('button',{name:'Download word timing',exact:true})).toBeDisabled();
   await expect(dialog.getByRole('button',{name:'Skip remaining optional tools',exact:true})).toBeEnabled();jobsAvailable=true;await dialog.getByRole('button',{name:'Retry status',exact:true}).click();
   await expect(dialog.getByRole('button',{name:'Download word timing',exact:true})).toBeEnabled();expect(heart.requests).toEqual([]);

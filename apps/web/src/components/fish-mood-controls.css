@@ -1,0 +1,11 @@
+.fish-mood-controls{min-width:0;margin-block:12px}
+.fish-mood-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:12px;align-items:end;max-width:35rem}
+.fish-mood-fields label{display:grid;gap:6px;min-width:0;font-size:12px}
+.fish-mood-fields label > span{display:flex;justify-content:space-between;gap:8px}
+.fish-mood-fields select,.fish-mood-fields input{width:100%;min-width:0;margin:0}
+.fish-mood-fields input[type=range]{min-height:32px;accent-color:var(--accent)}
+.fish-mood-percent{font-variant-numeric:tabular-nums}
+.fish-mood-controls p{margin:7px 0 0;font-size:12px;line-height:1.55}
+.streamer-fish-mood{margin-block:16px}
+.streamer-fish-mood > summary{cursor:pointer}
+.streamer-fish-mood form{margin-top:12px}

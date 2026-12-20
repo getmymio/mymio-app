@@ -1,12 +1,13 @@
 'use client';
+import {useWorkField} from '@/lib/studio-progress';
 
 import {useRef,useState} from 'react';
 import {chapterList,chapterTime,emptyChapters,locateChapter,availableChapterStarts,markKey,suggestChapters,type ChapterSettings} from '@/lib/studio-chapters';
 import {parseVideoTime,type VideoCue,type VideoCut} from '@/lib/studio-video';
 import './studio-publishing.css';
 
-export function StudioChapters({cuts,cues=[],settings=emptyChapters(),onChange}:{cuts:VideoCut[];cues?:VideoCue[];settings?:ChapterSettings;onChange:(v:ChapterSettings)=>void}){
-  const [at,setAt]=useState(''),[title,setTitle]=useState(''),[moving,setMoving]=useState('');
+export function StudioChapters({sourceId,cuts,cues=[],settings=emptyChapters(),onChange}:{sourceId:string;cuts:VideoCut[];cues?:VideoCue[];settings?:ChapterSettings;onChange:(v:ChapterSettings)=>void}){
+  const [at,setAt]=useWorkField(sourceId+':chapter-at',''),[title,setTitle]=useWorkField(sourceId+':chapter-title',''),[moving,setMoving]=useWorkField(sourceId+':chapter-moving','');
   const [feedback,setFeedback]=useState(''),[timeError,setTimeError]=useState('');
   const input=useRef<HTMLInputElement>(null),description=useRef<HTMLTextAreaElement>(null);
   const chapters=chapterList(cuts,settings);

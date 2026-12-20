@@ -259,7 +259,14 @@ def adapter_files(checkpoint: dict) -> list[Path]:
     return required
 
 
-def checkpoint_fingerprint(checkpoint: dict) -> tuple:
+def checkpoint_fingerprint(checkpoint: dict, *, store=None) -> tuple:
+    if checkpoint.get('id') == 'fish-drama3':
+        from .fish_assets import checkpoint_fingerprint as fish_fingerprint, ready_assets
+        stamp = fish_fingerprint(checkpoint)
+        if store is None:
+            return stamp
+        from .fish_backend import fingerprint as worker_fingerprint
+        return (*stamp, worker_fingerprint(ready_assets(store)))
     manifest = tuple(sorted((item.get("filename"), item.get("size_bytes"), item.get("sha256")) for item in checkpoint.get("adapter_files", [])))
     return (checkpoint.get("revision"), manifest, *(tuple((str(item.resolve()), item.stat().st_size,
              item.stat().st_mtime_ns, item.stat().st_ino)) for item in model_files(checkpoint)))
@@ -348,7 +355,7 @@ def normalization_capabilities() -> dict:
             "message": "Number reading uses the selected speech or recording language. With no known language, digits are kept as written. English can use native normalization. Other supported languages convert standalone integers while preserving decimals, dates, IDs and native speech tags."}
 
 
-def _normalization(text: str, language, options: dict) -> str:
+def _normalization(text: str, language, options: dict, *, native_numbers=True) -> str:
     if not options.get("normalize_text"):
         return text
     if not language or str(language).strip().casefold() == 'auto':
@@ -359,11 +366,11 @@ def _normalization(text: str, language, options: dict) -> str:
     language_code = str(language).strip().casefold() if language is not None else None
     english = language_code in ("en", "eng", "english")
     chinese = language_code in ("zh", "zho", "chinese")
-    if (english and capability["english"] == "native") or chinese:
+    if native_numbers and ((english and capability["english"] == "native") or chinese):
         from omnivoice.utils.text import normalize_text
         spoken = normalize_text(text, "en" if english else "zh")
     else:
-        if (english and capability["english"] == "not-installed") or not capability["available"]:
+        if (native_numbers and english and capability["english"] == "not-installed") or not capability["available"]:
             raise ValueError("Number normalization is not installed. Run Mymio Setup / repair or switch number normalization off.")
         try:
             from num2words import num2words
@@ -386,7 +393,10 @@ def _normalization(text: str, language, options: dict) -> str:
                 return num2words(int(token), lang=code)
             except (NotImplementedError, ValueError, OverflowError):
                 return token
-        pieces = re.split(r"(\[[^\]\r\n]*\])", text)
+        protected = r"\[[^\]\r\n]*\]"
+        if not native_numbers:
+            protected += r"|<\|phoneme_start\|>[^<>\r\n]+<\|phoneme_end\|>"
+        pieces = re.split(f"({protected})", text)
         for index in range(0, len(pieces), 2):
             pieces[index] = re.sub(r"(?<![\w.,:/+\-$€£¥%])\d+(?![\w:/+\-$€£¥%]|[.,]\d)", integer, pieces[index])
         spoken = "".join(pieces)
@@ -408,9 +418,10 @@ def _speech_linebreaks(text: str) -> str:
     return re.sub(r"[ \t]*[\r\n]+[ \t]*", " ", text)
 
 
-def prepare_text(text: str, language, options: dict) -> str:
+def prepare_text(text: str, language, options: dict, *, native_numbers=True) -> str:
     """The same derived text for duration planning and native generation."""
-    return _normalization(_speech_linebreaks(unicodedata.normalize("NFC", text)), language, options)
+    return _normalization(_speech_linebreaks(unicodedata.normalize("NFC", text)), language, options,
+                          native_numbers=native_numbers)
 
 
 def reference_prompt(model, reference: dict, store, preprocess: bool):

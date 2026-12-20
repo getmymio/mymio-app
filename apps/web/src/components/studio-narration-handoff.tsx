@@ -3,12 +3,16 @@
 import {useEffect, useRef, useState} from 'react';
 import {mediaUrl} from '@/lib/api';
 
-export type StudioNarrationVideo = {url:string; name:string; script?:string};
+export type StudioNarrationVideo = {url:string; name:string; script?:string;localFile?:File};
 const limit = 250 * 1024 * 1024;
 const tooLarge = 'This edit exceeds the 250 MB Voiceover limit. Export a shorter cut, or compress the MP4 and attach the smaller file.';
 const trustedRender = /^\/api\/studio\/video\/exports\/[a-f0-9]{32}\/(?:video|vertical)$/;
 
 async function readFinishedEdit(edit:StudioNarrationVideo, signal:AbortSignal, progress:(bytes:number,total:number)=>void) {
+  if(edit.localFile instanceof File&&edit.localFile.type.startsWith('video/mp4')&&edit.localFile.size>0){
+    if(edit.localFile.size>limit)throw new Error(tooLarge);
+    return edit.localFile;
+  }
   if (!trustedRender.test(edit.url)) throw new Error('Open a finished MP4 from the video editor.');
   const response = await fetch(mediaUrl(edit.url), {signal,redirect:'error',cache:'no-store'});
   if (!response.ok) throw new Error(response.status===404 ? 'The finished MP4 is no longer on this computer. Export it again in the video editor.' : 'Heart could not open this MP4. Check the local engine and retry.');

@@ -391,7 +391,7 @@ test('a first-time user can open voice creation directly from the sandbox',async
   const fixture=await mockSpeechSandbox(page);
   fixture.config.profiles=[];
   fixture.config.defaults.profile_id=null;
-  await page.goto(sandbox);
+  await page.goto(sandbox+'?tab=tts');
   await expect(page.getByRole('button',{name:'Generate preview'})).toBeDisabled();
   await page.getByRole('link',{name:'Create a voice',exact:true}).click();
   await expect(page).toHaveURL(/\/voices\/\?section=create$/);

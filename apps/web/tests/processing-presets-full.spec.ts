@@ -8,7 +8,7 @@ test.setTimeout(60_000);
 async function section(dialog:Locator,title:string){const group=dialog.locator('.preset-option-group').filter({has:dialog.page().getByText(title,{exact:true})}).first();await group.locator(':scope > summary').click();return group;}
 
 test('a built-in can be customized with all pipeline stages, native controls, design and queue options without applying Live',async({page})=>{
-  const fixture=await mockProcessingPresets(page);await page.goto('/sandbox/');await page.getByRole('button',{name:'Presets',exact:true}).click();
+  const fixture=await mockProcessingPresets(page);await page.goto('/sandbox/?tab=tts');await page.getByRole('button',{name:'Presets',exact:true}).click();
   await page.getByRole('combobox',{name:'Sandbox processing preset',exact:true}).selectOption('polish-clean');
   await page.getByRole('button',{name:'Customize a copy',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Save processing preset',exact:true});
   await dialog.getByRole('textbox',{name:'Preset name',exact:true}).fill('Complete Polish stream');
@@ -52,7 +52,7 @@ test('custom preset editing keeps disabled stage values and exact generation opt
   const fixture=await mockProcessingPresets(page),input=initialSandbox(fixture.config),settings=captureProcessing(input,fixture.config.appearance,true,8);
   settings.analysis.enabled=false;settings.analysis.repair_spaces=true;settings.analysis.replacements=[{find:'auto',replace:'profile'}];
   fixture.presets.push({id:'complete',name:'Complete custom',description:'All settings',builtin:false,settings,issues:[]});
-  await page.goto('/sandbox/');await page.getByRole('button',{name:'Presets',exact:true}).click();const message=await page.getByRole('textbox',{name:'Sandbox message',exact:true}).inputValue();
+  await page.goto('/sandbox/?tab=tts');await page.getByRole('button',{name:'Presets',exact:true}).click();const message=await page.getByRole('textbox',{name:'Sandbox message',exact:true}).inputValue();
   await page.getByRole('combobox',{name:'Sandbox processing preset',exact:true}).selectOption('complete');await page.getByRole('button',{name:'Edit all preset options',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Edit processing preset',exact:true});
   await section(dialog,'2. Text cleanup and reading');await expect(dialog.getByRole('checkbox',{name:'Enable text cleanup and reading rules',exact:true})).not.toBeChecked();await expect(dialog.getByRole('checkbox',{name:'Restore missing spaces',exact:true})).toBeChecked();
   await dialog.getByRole('textbox',{name:'Pronunciation 1 replacement',exact:true}).fill('manual');await dialog.getByRole('button',{name:'Save preset changes',exact:true}).click();await expect(dialog).not.toBeVisible();
@@ -62,7 +62,7 @@ test('custom preset editing keeps disabled stage values and exact generation opt
 });
 
 test('mobile full editor resizes four avatar images and preserves edits on a save failure',async({page})=>{
-  const fixture=await mockProcessingPresets(page);await page.setViewportSize({width:320,height:900});await page.goto('/sandbox/');await page.getByRole('button',{name:'Presets',exact:true}).click();await page.getByRole('button',{name:'Save current settings as preset',exact:true}).click();
+  const fixture=await mockProcessingPresets(page);await page.setViewportSize({width:320,height:900});await page.goto('/sandbox/?tab=tts');await page.getByRole('button',{name:'Presets',exact:true}).click();await page.getByRole('button',{name:'Save current settings as preset',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Save processing preset',exact:true});await dialog.getByRole('textbox',{name:'Preset name',exact:true}).fill('Four-image setup');
   await section(dialog,'6. Overlay, animation and custom avatar images');
   const buffer=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
@@ -75,7 +75,7 @@ test('mobile full editor resizes four avatar images and preserves edits on a sav
 });
 
 test('saving an invalid field inside a collapsed section opens it and focuses the correction',async({page})=>{
-  const fixture=await mockProcessingPresets(page);await page.goto('/sandbox/');await page.getByRole('button',{name:'Presets',exact:true}).click();await page.getByRole('button',{name:'Save current settings as preset',exact:true}).click();
+  const fixture=await mockProcessingPresets(page);await page.goto('/sandbox/?tab=tts');await page.getByRole('button',{name:'Presets',exact:true}).click();await page.getByRole('button',{name:'Save current settings as preset',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Save processing preset',exact:true});await dialog.getByRole('textbox',{name:'Preset name',exact:true}).fill('Incomplete filter');
   const filters=await section(dialog,'3. Words, filters and special characters');await dialog.getByRole('button',{name:'Add regular-expression filters',exact:true}).click();
   const field=dialog.getByRole('textbox',{name:'Regular-expression filters 1',exact:true});await filters.locator(':scope > summary').click();await expect(field).not.toBeVisible();
@@ -84,7 +84,7 @@ test('saving an invalid field inside a collapsed section opens it and focuses th
 });
 
 test('a fresh Sandbox owns its centered bounded modal, backdrop and sticky heading without opening Streamer',async({page})=>{
-  await mockProcessingPresets(page);await page.goto('/sandbox/');await page.getByRole('button',{name:'Presets',exact:true}).click();await page.getByRole('button',{name:'Save current settings as preset',exact:true}).click();
+  await mockProcessingPresets(page);await page.goto('/sandbox/?tab=tts');await page.getByRole('button',{name:'Presets',exact:true}).click();await page.getByRole('button',{name:'Save current settings as preset',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Save processing preset',exact:true});await expect(dialog).toBeVisible();
   const geometry=()=>dialog.evaluate(element=>{const rect=element.getBoundingClientRect(),style=getComputedStyle(element),header=element.querySelector('.live-chat-dialog-heading')!,headerStyle=getComputedStyle(header);return{position:style.position,x:rect.x,y:rect.y,width:rect.width,height:rect.height,viewportWidth:innerWidth,viewportHeight:innerHeight,backdrop:getComputedStyle(element,'::backdrop').backgroundColor,headerPosition:headerStyle.position,headerTop:header.getBoundingClientRect().top,dialogTop:rect.top,scrollTop:element.scrollTop};});
   let desktop=await geometry();expect(desktop.position).toBe('fixed');expect(desktop.width).toBeGreaterThan(800);expect(desktop.height).toBeLessThanOrEqual(desktop.viewportHeight-38);expect(Math.abs(desktop.x+desktop.width/2-desktop.viewportWidth/2)).toBeLessThan(2);expect(Math.abs(desktop.y+desktop.height/2-desktop.viewportHeight/2)).toBeLessThan(2);expect(desktop.backdrop).not.toBe('rgba(0, 0, 0, 0)');expect(desktop.headerPosition).toBe('sticky');

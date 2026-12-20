@@ -272,6 +272,19 @@ def _test_interaction(payload):
     return {'id': new_id(), 'effect': payload.effect, 'text': text, 'source': 'test'}
 
 
+async def dispatch_recipe_effect(state, effect):
+    value = settings(state.store)
+    if not value.enabled:
+        raise HTTPException(409, 'Enable viewer interactions in Facecast to play this prop.')
+    if effect not in EFFECT_NAMES or effect == 'note':
+        raise HTTPException(422, 'Choose a built-in Facecast prop. Viewer notes use the moderated alert queue.')
+    item = {'id':new_id(), 'effect':effect, 'text':'', 'source':'recipe'}
+    if effect in OUTFIT_NAMES:
+        item['duration_seconds'] = value.outfit_seconds
+    await state.events.publish({'type':'avatar_interaction','interaction':item})
+    return item
+
+
 @router.post('/test')
 async def private_test(payload: InteractionPreview, request: Request):
     _local_request(request, changing=True)

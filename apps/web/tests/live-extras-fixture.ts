@@ -3,7 +3,7 @@ import type {Job} from '../src/lib/api';
 import type {AlertQueue,QueueAlert,QueueSettings} from '../src/lib/live-queue';
 import type {ChatModel,ChatRuntime,ChatSettings,Persona} from '../src/lib/live-chat';
 import {HEART,mockHeart} from './heart-fixture';
-const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Content-Type','Access-Control-Allow-Methods':'GET,POST,PUT,PATCH,OPTIONS'};
+const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Content-Type','Access-Control-Allow-Methods':'GET,POST,PUT,PATCH,DELETE,OPTIONS'};
 export async function mockLiveExtras(page:Page,options?:Parameters<typeof mockHeart>[1]){
   const heart=await mockHeart(page,options);heart.profiles.push({id:'voice-live',name:'Live narrator',reference_id:'ref-test',checkpoint_id:'omnivoice',speed:1});
   const settings:QueueSettings={paused:false,display_seconds:8,cooldown_seconds:1,review_mode:'manual',max_pending:100};
@@ -44,9 +44,19 @@ export async function mockLiveExtras(page:Page,options?:Parameters<typeof mockHe
     if(path==='/api/chat/settings/persona'){
       const persona=personas.find(item=>item.id===body.persona_id);
       if(!persona){await json({detail:'This persona is unavailable.'},404);return;}
+      if(new URL(req.url()).searchParams.get('only_if_unset')==='true'&&chatSettings.persona_id){await json(chatSettings);return;}
       Object.assign(chatSettings,{persona_id:persona.id,language:persona.language});await json(chatSettings);return;
     }
     if(path==='/api/chat/settings'){Object.assign(chatSettings,body);await json(chatSettings);return;}
+    if(path.startsWith('/api/chat/personas/')&&method==='DELETE'){
+      const id=path.split('/').at(-1),index=personas.findIndex(item=>item.id===id);
+      if(index<0){await json({detail:'This persona has already been removed.'},404);return;}
+      const version=new URL(req.url()).searchParams.get('expected_updated_at');
+      if(version!==null&&version!==(personas[index].updated_at??'')){await json({detail:'This persona changed since you opened it.'},409);return;}
+      personas.splice(index,1);
+      if(chatSettings.persona_id===id)Object.assign(chatSettings,{persona_id:null,enabled:false});
+      await json({id,deleted:true,settings:chatSettings});return;
+    }
     if(path==='/api/chat/personas'||path.startsWith('/api/chat/personas/')&&method==='PATCH'){
       const id=path==='/api/chat/personas'?`persona-${personas.length+1}`:path.split('/').at(-1)!;
       const index=personas.findIndex(item=>item.id===id),original=personas[index];

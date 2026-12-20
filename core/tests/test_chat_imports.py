@@ -18,8 +18,9 @@ def string(value):
     return struct.pack('<Q', len(value)) + value
 
 
-def gguf(*, template=True, alignment=32, extra=(), elements=4, tensor_type=0, tensor_offset=0, data_size=16):
-    fields = [('general.architecture', 8, string('llama')),
+def gguf(*, template=True, alignment=32, extra=(), elements=4, tensor_type=0, tensor_offset=0, data_size=16,
+         architecture='llama'):
+    fields = [('general.architecture', 8, string(architecture)),
               ('general.name', 8, string('A custom model')),
               ('general.alignment', 4, struct.pack('<I', alignment))]
     if template:
@@ -31,6 +32,24 @@ def gguf(*, template=True, alignment=32, extra=(), elements=4, tensor_type=0, te
     if alignment > 0:
         header += b'\0' * (-len(header) % alignment)
     return header + b'\0' * data_size
+
+
+def test_revoice_checks_lip_sync_family_even_for_audio_cpp_models(tmp_path, monkeypatch):
+    from mymio_heart import revoice_lipsync
+
+    runtime = tmp_path / 'revoice-runtime'
+    runtime.mkdir()
+    cli, weights = runtime / 'test-cli', runtime / 'test-weights.gguf'
+    cli.touch()
+    monkeypatch.setenv('MYMIO_REVOICE_LATENTSYNC_CLI', str(cli))
+    monkeypatch.setenv('MYMIO_REVOICE_LATENTSYNC_WEIGHTS', str(weights))
+    monkeypatch.setenv('MYMIO_REVOICE_LATENTSYNC_BACKEND', 'cpu')
+    monkeypatch.setattr(revoice_lipsync, 'ffmpeg_tool', lambda *_, **__: cli)
+    workspace = SimpleNamespace(root=tmp_path)
+    for family, ready in [('omnivoice', False), ('latentsync', True), ('vocos', False)]:
+        weights.write_bytes(gguf(template=False, architecture='audiocpp',
+                                 extra=[('audiocpp.model_spec.family', 8, string(family))]))
+        assert revoice_lipsync.available(workspace) is ready
 
 
 @pytest.fixture

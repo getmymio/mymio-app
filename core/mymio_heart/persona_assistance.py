@@ -640,6 +640,7 @@ def _guide_messages(draft):
         'Voice covers rhythm, register, and humour. Perspective covers explicitly expressed values and how this persona weighs choices. '
         'Reply habits cover how the persona addresses viewers and gives opinions, advice or quick reactions. '
         'Boundaries preserve stated limits faithfully. Leave any unsupported section empty. '
+        'Describe speaking habits in plain language that works across voice models. Leave rendering tags and generation controls to the delivery planner. '
         'Keep first-person grammatical forms when the author states them. Avoid adding beliefs, biography, private details, '
         'world facts, invented examples, or fresh quotations. Resolve conflicting preferences by retaining the conditions stated by the author. '
         'Return only JSON with voice, perspective, reply_habits, boundaries, and question_ids for the nonblank answers that support the guide. '

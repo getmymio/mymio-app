@@ -16,13 +16,18 @@ import {ChatDialog} from './chat-dialog';
 import { OverlayBlocks } from './overlay-blocks';
 import { validOverlayBlocks, type OverlayBlock } from '@/lib/overlay-blocks';
 import { useHeart } from './workspace';
+import { GreenroomOverlaySource } from './greenroom-overlay-source';
 import { useAlertPlayer, useLiveEvents } from '@/lib/live-player';
 import {OverlayAvatarPicker,builtInAvatarPatch} from './overlay-avatar-picker';
 import {TalkingHead,TalkingHeadEditor} from './talking-head';
 import { Visualizer, useReducedMotion } from './visualizer';
 import {LiveSpeakingStyles} from './live-speaking-styles';
+import {StreamerCurrentMood} from './streamer-current-mood';
+import {FISH_DRAMA3_CHECKPOINT} from '@/lib/voice-checkpoint';
 import {AlertSounds} from './alert-sounds';
 import {GoalOverlay} from './goal-overlay';
+import {OverlayPrompt} from './overlay-prompt';
+import {readGoalDesign,type GoalDesign} from '@/lib/overlay-description';
 import {StreamStatOverlay,type StreamStat} from './stream-stat-overlay';
 import { prepareAvatarAsset } from './avatar-assets';
 import { EmoteText } from './emote-text';
@@ -410,6 +415,9 @@ export function OverlayEditor({relatedSources}:{relatedSources?:ReactNode}={}) {
           <section className="overlay-arrange-entry"><h3>Edit your current layout</h3>
             <p>Add, remove or move the parts of your alert.</p>
             <button type="button" ref={layoutButton} className="button" onClick={()=>editBlocks()}><Layers3 size={16}/>Layout and blocks</button>
+            <OverlayPrompt current={style} preview={(design,persona)=><div className="checker-canvas">
+              <OverlayCanvas appearance={design} donation={persona?blockPreviewReply:blockPreviewDonation}/></div>}
+              onDraft={design=>useDesign(design,'Prompt design',false)}/>
           </section>
         </div>
         {lastTemplate&&lastTemplate.applied===currentStyle&&<div className="design-undo" role="status"><span>{lastTemplate.name} applied to your draft</span><a href="#overlay-preview-step">See my preview</a><button type="button" className="text-button" onClick={()=>update(lastTemplate.previous)}><Undo2 size={14}/>Undo design</button></div>}
@@ -575,6 +583,7 @@ export function VoiceRouting() {
         <div className="section-label">DEFAULT VOICE</div><select aria-label="Default voice" value={settings.default_profile_id ?? ''} aria-invalid={invalidDefaultVoice} aria-describedby={invalidDefaultVoice?'default-voice-error':undefined} onChange={event => setSettings({ ...settings, default_profile_id: event.target.value || null })}><option value="">No voice · visual alerts only</option>{settings.default_profile_id&&!profiles.some(profile=>profile.id===settings.default_profile_id)&&<option value={settings.default_profile_id}>{refreshing?'Loading saved default voice…':'Unavailable default voice'}</option>}{profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
         {invalidDefaultVoice&&<p id="default-voice-error" className="voice-rule-error" role="alert">This saved default voice is unavailable. Choose another saved voice or select visual alerts only before saving. <Link href="/voices/">Manage voices</Link></p>}
         {voiceReadiness?.issues.map(issue=><p key={issue.message} className="voice-rule-error">{issue.message}</p>)}
+        {profiles.some(profile=>profile.checkpoint_id===FISH_DRAMA3_CHECKPOINT&&routedVoiceIds.has(profile.id))&&<StreamerCurrentMood online={Boolean(health)}/>}
         {pendingAuditions.length>0&&<details className="spaced" open={dirty?true:undefined}>
           <summary>{pendingAuditions.length===1?'One imported voice still needs an audition':`${pendingAuditions.length} imported voices still need an audition`}</summary>
           <p className="muted">Listen to fresh speech from these voices before using them on stream. You can still save your routing choices.</p>
@@ -613,12 +622,13 @@ export function VoiceRouting() {
 }
 
 export function Overlay() {
-  const [widget,setWidget]=useState<{kind:'alert'}|{kind:'goal';id:string}|{kind:StreamStat;currency:string}|null>(null);
+  const [widget,setWidget]=useState<{kind:'alert'|'greenroom'}|{kind:'goal';id:string;design?:GoalDesign}|{kind:StreamStat;currency:string}|null>(null);
   useEffect(()=>{
     const query=new URL(window.location.href).searchParams;
     const kind=query.get('widget')?.toLowerCase();
     if(kind===undefined||kind==='alert')setWidget({kind:'alert'});
-    if(kind==='goal')setWidget({kind,id:query.get('id')??''});
+    if(kind==='greenroom')setWidget({kind:'greenroom'});
+    if(kind==='goal')setWidget({kind,id:query.get('id')??'',design:query.has('theme')?readGoalDesign(query):undefined});
     if(kind==='recent')setWidget({kind,currency:''});
     if(kind==='total'){
       const currency=(query.get('currency')??'GBP').toUpperCase();
@@ -627,7 +637,8 @@ export function Overlay() {
   },[]);
   return <div className="obs-source-document">
     {widget?.kind==='alert'&&<AlertOverlay/>}
-    {widget?.kind==='goal'&&<GoalOverlay goalId={widget.id}/>}
+    {widget?.kind==='greenroom'&&<GreenroomOverlaySource renderDonation={donation=><div className="obs-overlay"><OverlayCanvas full appearance={donation.appearance??defaults} donation={donation}/></div>}/>}
+    {widget?.kind==='goal'&&<GoalOverlay goalId={widget.id} design={widget.design}/>}
     {(widget?.kind==='total'||widget?.kind==='recent')&&<StreamStatOverlay kind={widget.kind} currency={widget.currency}/>}
   </div>;
 }

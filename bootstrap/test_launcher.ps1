@@ -10,6 +10,7 @@ $testFolder = Join-Path $root ('.runtime\verification\shortcut-' + [Guid]::NewGu
 $beforePolicy = Get-ExecutionPolicy -Scope CurrentUser
 $created = @(New-MymioShortcuts -Directory (Join-Path $testFolder 'Desktop with spaces'))
 Assert-Mymio ($created.Count -eq 3) 'Expected three app shortcuts in the requested directory.'
+Assert-Mymio ((Split-Path -Leaf $created[0].Path) -eq 'Yap!.lnk') 'The new shortcut must use the Yap! name.'
 $shell = New-Object -ComObject WScript.Shell
 try {
     $link = $shell.CreateShortcut($created[0].Path)
@@ -22,7 +23,7 @@ try {
     } finally { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($link) | Out-Null }
     $conflictFolder = Join-Path $testFolder 'Existing shortcut'
     [IO.Directory]::CreateDirectory($conflictFolder) | Out-Null
-    $other = $shell.CreateShortcut((Join-Path $conflictFolder 'Mymio.lnk'))
+    $other = $shell.CreateShortcut((Join-Path $conflictFolder 'Yap!.lnk'))
     try { $other.TargetPath = Join-Path $env:SystemRoot 'System32\notepad.exe'; $other.Save() } finally { [Runtime.InteropServices.Marshal]::FinalReleaseComObject($other) | Out-Null }
     $rejected = $false
     try { New-MymioShortcuts -Directory $conflictFolder | Out-Null } catch { $rejected = $true }
@@ -33,7 +34,7 @@ $icon = New-Object Drawing.Icon((New-MymioIcon))
 try { Assert-Mymio ($icon.Width -eq 64 -and $icon.Height -eq 64) 'The shortcut icon must load as a Windows icon.' } finally { $icon.Dispose() }
 Assert-Mymio (Test-MymioHealth ([pscustomobject]@{ status='ok'; version='0.1.0'; engine_available=$true; training_available=$false })) 'Expected a valid Heart response to be recognized.'
 Assert-Mymio (-not (Test-MymioHealth ([pscustomobject]@{ status='ok' }))) 'An unrelated local service must not be treated as Mymio.'
-Assert-Mymio ((Get-MymioReadyMessage ([pscustomobject]@{ engine_available=$false; message='Selected NVIDIA GPU is unavailable.' })) -match 'Workspace connected; speech needs setup.*Selected NVIDIA GPU is unavailable.*quit Mymio.*Setup / repair') 'A reachable workspace must show the actual repair reason without claiming speech is ready.'
+Assert-Mymio ((Get-MymioReadyMessage ([pscustomobject]@{ engine_available=$false; message='Selected NVIDIA GPU is unavailable.' })) -match 'Workspace connected; speech needs setup.*Selected NVIDIA GPU is unavailable.*quit Yap!.*Setup / repair') 'A reachable workspace must show the actual repair reason without claiming speech is ready.'
 Assert-Mymio ((Get-MymioReadyMessage ([pscustomobject]@{ engine_available=$true; ffmpeg_available=$false })) -match 'audio tools need repair') 'Missing audio tools must remain actionable.'
 Assert-Mymio ((Get-MymioReadyMessage ([pscustomobject]@{ engine_available=$true; ffmpeg_available=$true })) -match '^Workspace ready') 'A working speech runtime should show the normal launch guidance.'
 $script:openedAddress = $null
@@ -46,8 +47,8 @@ Assert-Mymio ($openedAddress -eq 'http://127.0.0.1:8765/studio/voices/') 'The St
 $script:MymioHealthReport = [pscustomobject]@{ desktop_browser_origin = 'http://mymio.localhost:8765' }
 Open-MymioPage '/live/streamer/'
 Assert-Mymio ($openedAddress -ceq 'http://mymio.localhost:8765/live/streamer/') 'New Heart must open the supported named loopback address.'
-Open-MymioPage '/live/settings/#extensions'
-Assert-Mymio ($openedAddress -ceq 'http://mymio.localhost:8765/live/settings/#extensions') 'The Extensions action must open its manager on the same address.'
+Open-MymioPage '/live/addons/'
+Assert-Mymio ($openedAddress -ceq 'http://mymio.localhost:8765/live/addons/') 'The Add-ons action must open its manager on the same address.'
 $script:MymioHealthReport.desktop_browser_origin = 'https://mymio.local'
 function Test-MymioFriendlyOrigin { return $false }
 Open-MymioVoices

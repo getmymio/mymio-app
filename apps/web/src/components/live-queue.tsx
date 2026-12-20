@@ -1,7 +1,7 @@
 'use client';
 import {AdvancedViewNotice,useInterfaceMode} from './interface-mode';
 import { useCallback,useEffect,useId,useRef,useState,type FormEvent,type ReactNode } from 'react';
-import { Check,Clock3,LoaderCircle,Pause,Play,RefreshCw,Save,ShieldCheck,Trash2,X } from 'lucide-react';
+import { Check,Clock3,LoaderCircle,Pause,Play,RefreshCw,RotateCcw,Save,ShieldCheck,SkipForward,Trash2,Volume2,VolumeX,X } from 'lucide-react';
 import { API,api } from '@/lib/api';
 import {pollWhileVisible} from '@/lib/visible-polling';
 import {useLeaveWarning} from '@/lib/use-leave-warning';
@@ -43,7 +43,7 @@ const draftKey=`mymio:live:queue-draft:v1:${API}`;
 function AudioTiming({value}:{value:NonNullable<OperatorAlert['audio_timing']>}){
   const phases=value.render_timings;
   const seconds=(number:number|undefined)=>number==null?null:`${number.toFixed(2)} s`;
-  const labels:Record<string,string>={pytorch_cpu:'PyTorch CPU',pytorch_cuda:'PyTorch CUDA',pytorch_mps:'Apple GPU',pytorch:'PyTorch',openvino:'OpenVINO',vulkan:'Vulkan',mixed:'Multiple engines'};
+  const labels:Record<string,string>={pytorch_cpu:'PyTorch CPU',pytorch_cuda:'PyTorch CUDA',pytorch_mps:'Apple GPU',pytorch:'PyTorch',openvino:'OpenVINO',vulkan:'Vulkan',fish_drama3_vulkan:'Fish Audio Drama 3 · Vulkan',fish_drama3_cpu:'Fish Audio Drama 3 · CPU',mixed:'Multiple engines'};
   const times=[
     ['Queued',value.queue_wait_seconds],['Speech plan',value.preparation_seconds],
     ['Wait for engine',value.engine_admission_seconds],['Model load',phases?.load_seconds],
@@ -54,7 +54,7 @@ function AudioTiming({value}:{value:NonNullable<OperatorAlert['audio_timing']>})
   return <details data-advanced><summary>Speech generation details</summary>
     {value.prepared_ahead&&<p>Prepared ahead · wait in delivery slot {seconds(value.slot_preparation_seconds)}</p>}
     {value.backend_used&&<p>{labels[value.backend_used]??value.backend_used}{value.backend_variant&&<> · {value.backend_variant}</>}
-      {value.num_step!=null&&<> · {value.num_step} steps</>}{value.native_passages!=null&&<> · {value.native_passages} {value.native_passages===1?'passage':'passages'}</>}</p>}
+      {value.num_step!=null&&!value.backend_used.startsWith('fish_drama3')&&<> · {value.num_step} steps</>}{value.native_passages!=null&&<> · {value.native_passages} {value.native_passages===1?'passage':'passages'}</>}</p>}
     {value.backend_fallback_reason&&<p>Engine fallback · {value.backend_fallback_reason}</p>}
     {value.word_alignment_requested===false&&<p>Word matching skipped.</p>}
     <ul>{times.filter(([,amount])=>amount!=null).map(([label,amount])=><li key={label}>{label} {seconds(amount)}</li>)}</ul>
@@ -124,6 +124,7 @@ export function LiveQueue({drawer=false,suspended=false}:{drawer?:boolean;suspen
   const [showAudio,setShowAudio]=useState(false);
   const [loadError,setLoadError]=useState(''),[settingsError,setSettingsError]=useState('');
   const [decisionError,setDecisionError]=useState<{id:string;message:string}|null>(null);
+  const [replayAlert,setReplayAlert]=useState<OperatorAlert|null>(null);
   const reviewList=useRef<HTMLDivElement>(null);
   const viewHeading=useRef<HTMLHeadingElement>(null),[linkedView,setLinkedView]=useState(0);
   const decisionFocus=useRef<{id:string;neighbours:string[]}|null>(null);
@@ -190,18 +191,19 @@ export function LiveQueue({drawer=false,suspended=false}:{drawer?:boolean;suspen
     };
   },[online,load,suspended]);
   async function mutate(path:string,label:string,body?:unknown,decisionId?:string){
-    if(!online||suspendedRef.current||acting.current)return;acting.current=true;request.current?.abort();request.current=null;
+    if(!online||suspendedRef.current||acting.current)return false;acting.current=true;request.current?.abort();request.current=null;
     const settings=path.endsWith('/settings');
-    const generation=path.endsWith('/generation');
+    const replace=settings||path.endsWith('/generation')||path.endsWith('/mute');
     if(settings)setSettingsError('');
     const token=++version.current,controller=new AbortController();request.current=controller;setAction(path);setError('');setDecisionError(null);setNotice('');
     let expired=false;const timer=setTimeout(()=>{expired=true;controller.abort();},15000);
     const actionUrl=settings?path:`${path}?view=operator`;
-    try{const value=await api<OperatorQueue|OperatorAlert|QueueSettings>(actionUrl,{method:settings||generation?'PUT':'POST',signal:controller.signal,...(body?{body:JSON.stringify(body)}:{})});if(!mounted.current||token!==version.current||controller.signal.aborted)return;
+    try{const value=await api<OperatorQueue|OperatorAlert|QueueSettings>(actionUrl,{method:replace?'PUT':'POST',signal:controller.signal,...(body?{body:JSON.stringify(body)}:{})});if(!mounted.current||token!==version.current||controller.signal.aborted)return false;
       if('items'in value)setSnapshot(value);
       else if('review_mode'in value){setSnapshot(current=>current?{...current,settings:value}:current);setDraft(draftOf(value));dirtyRef.current=false;}
       else if('id'in value)setSnapshot(current=>current?{...current,items:current.items.map(item=>item.id===value.id?value:item)}:current);
       setNotice(label);if(path.endsWith('/clear'))setClearOpen(false);
+      return true;
     }catch(failure){
       if(mounted.current&&token===version.current&&(!controller.signal.aborted||expired)){
         const reason=expired?settings?'Mymio did not confirm the save. Your draft is still here.':'Mymio did not confirm this action. Refresh the queue before trying again.':message(failure);
@@ -209,6 +211,7 @@ export function LiveQueue({drawer=false,suspended=false}:{drawer?:boolean;suspen
         else if(decisionId)setDecisionError({id:decisionId,message:reason});
         else setError(reason);
       }
+      return false;
     }
     finally{clearTimeout(timer);if(token===version.current){request.current=null;acting.current=false;if(mounted.current){setAction('');setLoading(false);void load(true);}}}
   }
@@ -251,6 +254,9 @@ export function LiveQueue({drawer=false,suspended=false}:{drawer?:boolean;suspen
   function itemActions(item:OperatorAlert){
     const unpublished=item.status==='delivering'&&['waiting_scene','preparing'].includes(item.delivery_phase??'');
     const allowed=pending(item)||unpublished;
+    if(view==='all'&&item.kind!=='avatar_interaction'&&(item.status==='delivered'||item.delivery_phase==='skipped')){
+      return <div className="live-queue-actions"><button type="button" className="button small" disabled={!online||!!action} onClick={()=>{setDecisionError(null);setReplayAlert(item);}}><RotateCcw size={14}/>Replay alert</button></div>;
+    }
     if(!allowed)return null;
     const review=['held','reviewing'].includes(item.status);
     return <div className="live-queue-actions">
@@ -298,8 +304,10 @@ export function LiveQueue({drawer=false,suspended=false}:{drawer?:boolean;suspen
       <div className="live-queue-operations">
         <div className="live-queue-actions">
           <button className="button" disabled={!online||!!action} onClick={()=>void mutate(`/api/live/queue/${snapshot.settings.paused?'resume':'pause'}`,snapshot.settings.paused?'Upcoming alerts resumed.':'Upcoming alerts paused. The current alert will finish.')}>{snapshot.settings.paused?<Play size={14}/>:<Pause size={14}/>} {snapshot.settings.paused?'Resume upcoming alerts':'Pause upcoming alerts'}</button>
+          <button type="button" className="button" disabled={!online||!!action} onClick={()=>void mutate('/api/live/queue/mute',snapshot.muted?'Alert audio is on.':'Alert audio is muted. Alerts will still appear.',{muted:!snapshot.muted})}>{snapshot.muted?<VolumeX size={14}/>:<Volume2 size={14}/>} {snapshot.muted?'Unmute alert audio':'Mute alert audio'}</button>
           <button className="button" disabled={!online||!!action||!snapshot.items.some(pending)} ref={clearButton} onClick={()=>setClearOpen(true)}><Trash2 size={14}/>Clear pending alerts</button>
         </div>
+        {snapshot.muted&&<p className="notice" role="status">Alert audio is muted. The queue still shows alerts on your overlay.</p>}
         <p className="muted" role="status">{snapshot.scene?.paused?snapshot.scene.message:snapshot.settings.paused?'Upcoming alerts are paused. The current alert can finish.':'The shared queue delivers one alert at a time.'}</p>
       </div>
       {generation&&<section className="live-generation-queue" aria-label="Speech generation controls">
@@ -327,6 +335,10 @@ export function LiveQueue({drawer=false,suspended=false}:{drawer?:boolean;suspen
       {snapshot.scene?.paused&&<p><Link href="/streamer/?tab=connections">Check OBS connection</Link> or <Link href="/streamer/?tab=overlay">change scene rules</Link>.</p>}
       {clearOpen&&pendingCount>0&&<div className="live-clear-confirm" role="group" aria-label="Confirm clearing pending alerts"><h3 ref={clearHeading} tabIndex={-1}>Reject all {pendingCount} pending {pendingCount===1?'alert':'alerts'}?</h3><p>This includes held messages waiting for review. The active alert, contributions and goals are kept. Any new pending alerts arriving before you confirm are included.</p><div className="live-queue-actions"><button className="button" disabled={!online||!!action} onClick={()=>void mutate('/api/live/queue/clear','Pending alerts cleared. The active alert is kept.')}><Trash2 size={14}/>Reject all pending alerts</button><button type="button" className="button" disabled={!!action} onClick={()=>{setClearOpen(false);clearButton.current?.focus();}}>Cancel queue clear</button></div></div>}
       {snapshot.active&&<div className="live-active-alert"><span className="tag">{snapshot.active.delivery_phase==='waiting_scene'?'WAITING':snapshot.active.delivery_phase==='preparing'?'PREPARING':snapshot.active.delivery_phase==='cooldown'?'COOLDOWN':'ON AIR'}</span><strong>{snapshot.active.user}</strong><p>{snapshot.active.text}</p>
+        {snapshot.active.delivery_phase==='displaying'&&snapshot.active.kind!=='avatar_interaction'&&<div className="live-queue-actions"><button type="button" className="button small" disabled={!online||!!action} onClick={()=>{
+          const active=snapshot.active;
+          if(active)void mutate(`/api/live/queue/${encodeURIComponent(active.id)}/skip`,'Current alert skipped.');
+        }}><SkipForward size={14}/>Skip current alert</button></div>}
         {snapshot.active.delivery_phase==='waiting_scene'&&<p role="status">{snapshot.active.kind==='avatar_interaction'?'The effect is waiting for the queue or OBS scene to resume.':'Speech is prepared and waiting for the queue or OBS scene to resume.'}</p>}
         {snapshot.active.delivery_phase==='preparing'&&snapshot.active.kind!=='avatar_interaction'&&<p role="status">Preparing speech. The overlay appears when audio is ready and playback permits.</p>}
         <small>{alertLabel(snapshot.active,'Contribution alert')} · {snapshot.active.kind==='avatar_interaction'?'Visual effect':snapshot.active.audio_status==='ready'?'Generated audio ready':snapshot.active.audio_status==='visual_only'?'Visual alert':snapshot.active.audio_status==='failed'?'Visual alert only':snapshot.active.delivery_phase==='preparing'?'Preparing audio':'Audio preparation status unavailable'}</small>{elapsed&&<small>{elapsed}</small>}{failedVoice(snapshot.active)&&<p className="notice" role="status">{failedVoice(snapshot.active)}</p>}{generation&&!items.some(item=>item.id===snapshot.active?.id)&&itemActions(snapshot.active)}</div>}
@@ -351,6 +363,13 @@ export function LiveQueue({drawer=false,suspended=false}:{drawer?:boolean;suspen
         {item.audio_timing&&<AudioTiming value={item.audio_timing}/>}
       </article>)}{!items.length&&<div className="live-quiet-state"><ShieldCheck size={28}/><h3 tabIndex={-1}>{queueViews[view].empty}</h3><p>{queueViews[view].emptyHelp}</p></div>}</div></>}
     </div></section>
+    {replayAlert&&<ChatDialog id={fieldId('replay-alert')} size="compact" title="Replay alert" closeLabel="Close replay confirmation" onClose={()=>{if(!action)setReplayAlert(null);}}>
+      <p>Replay the alert from <strong>{replayAlert.user}</strong>? This adds a test alert that follows your current moderation and voice settings. It can appear in OBS when the queue reaches it and leaves donation totals unchanged.</p>
+      {decisionError?.id===replayAlert.id&&<p className="notice error-text" role="alert">{decisionError.message}</p>}
+      <div className="live-queue-actions"><button type="button" className="button primary" disabled={!online||!!action} onClick={async()=>{
+        if(await mutate(`/api/live/queue/${encodeURIComponent(replayAlert.id)}/replay`,'Replay added to the queue as a test alert.',undefined,replayAlert.id))setReplayAlert(null);
+      }}><RotateCcw size={14}/>Queue replay</button><button type="button" className="button" disabled={!!action} onClick={()=>setReplayAlert(null)}>Cancel</button></div>
+    </ChatDialog>}
     <ChatDialog id={fieldId('queue-configuration')} title="Queue settings" open={settingsOpen} closeLabel="Close queue settings" onClose={()=>setSettingsOpen(false)}><section className="panel" id={fieldId('alert-queue-settings')} aria-label="Queue timing and review"><div className="panel-header"><h2><Clock3 size={18}/>Timing and moderation</h2></div><div className="panel-content"><p>These settings apply to future alerts in every Browser Source. Audio finishes before an alert exits.</p>{draftIssue&&<p className="notice error-text" role="alert">{draftIssue}</p>}{restored&&dirty&&<p className="notice" role="status">Your unfinished queue settings were restored. Review them before saving; live alerts still use the saved settings.</p>}{draft&&snapshot?<><form noValidate={!advanced} onSubmit={event=>void save(event)}><fieldset disabled={!online||!!action||!draftReady} className="live-form-fields">
       <label data-advanced>Visible duration (seconds)<input ref={durationInput} aria-label="Visible duration (seconds)" aria-invalid={invalidDuration} aria-describedby={`${fieldId('queue-duration-help')}${invalidDuration?` ${fieldId('queue-settings-validation')}`:''}`} type="number" required min={2} max={120} step={.5} value={draft.display_seconds} onChange={event=>change({display_seconds:event.target.value})}/><small id={fieldId('queue-duration-help')}>Speech can extend this duration. Entry and exit animation follow the saved design.</small></label>
       <label data-advanced>Gap between alerts (seconds)<input ref={gapInput} aria-label="Gap between alerts (seconds)" aria-invalid={invalidGap} aria-describedby={invalidGap?fieldId('queue-settings-validation'):undefined} type="number" required min={0} max={60} step={.5} value={draft.cooldown_seconds} onChange={event=>change({cooldown_seconds:event.target.value})}/></label>

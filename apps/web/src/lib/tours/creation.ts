@@ -87,6 +87,13 @@ const preview:Tour={
     step('play','Play preview','Listen','Play when ready','Choose Play preview. Change a word and generate again to hear a different reading.'),
   ],
 };
+const rehearsal:Tour={
+  id:'greenroom-rehearsal',title:'Watch a private OBS rehearsal',steps:[
+    step('inspect','OBS connection','Current scene','Check your scene and sound','Open your stream scene in OBS and choose Run OBS checks to review its audio routing.'),
+    step('capture','30 or 60 seconds','Local recording','Record a quick rehearsal','Start while OBS is off air. Speak into your mic or send cues from the dedicated rehearsal source.'),
+    step('play','Play recording','Recorded audio tracks','Review what came through','Replay the recording, switch audio tracks, and check whether the expected sources made it into the capture.'),
+  ],
+};
 const donation:Tour={
   id:'sandbox-donation',title:'Rehearse a donation',steps:[
     step('edit','“Great stream!”','Test donation','Enter a test donation','Write a message. Use Edit donation details if you want to test a particular donor or amount.'),
@@ -186,6 +193,7 @@ export function creationTour(ctx:TourContext):Tour|null {
   }
   if(view==='sandbox'){
     if(url.searchParams.get('trial')==='review')return comparison;
+    if(root.querySelector('#sandbox-section-rehearsal[aria-selected="true"]'))return rehearsal;
     if(root.querySelector('#sandbox-overlay-panel:not([hidden])'))return overlayPreview;
     if(root.querySelector('#sandbox-section-personas[aria-selected="true"]'))return persona;
     const kind=root.querySelector<HTMLSelectElement>('#sandbox-test-kind')?.value??url.searchParams.get('tab');

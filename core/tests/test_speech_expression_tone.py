@@ -6,7 +6,7 @@ import json
 import pytest
 
 from mymio_heart import chat, speech_expression as expression
-from mymio_heart.delivery_groups import punctuation_labels, split_groups
+from mymio_heart.delivery_groups import literal_fish_delivery, punctuation_labels, split_groups
 from mymio_heart.storage import Store
 from mymio_heart.native_controls import NONVERBAL_TAGS, only_nonverbal
 
@@ -119,6 +119,112 @@ def test_expression_prompt_passes_only_weak_approved_hints_and_keeps_raw_chat_ex
     grammar = prediction_schema_for_messages(captured[0])['properties']['segments']
     assert grammar['minItems'] == grammar['maxItems'] == len(spans)
     assert [item['prefixItems'][0]['const'] for item in grammar['prefixItems']] == list(range(len(spans)))
+
+
+def test_fish_punctuation_keeps_reactions_and_uses_contextual_cues_without_local_ai(tmp_path, monkeypatch):
+    store = Store(tmp_path)
+    monkeypatch.setattr(expression, '_model', lambda *args: None)
+    text = 'Dziękuję za transmisję! [laughs] Która mapa będzie następna?'
+    plan = asyncio.run(expression.plan_text(store, text, 'pl', checkpoint_id='fish-drama3', mood='playful', mood_intensity=70))
+    assert plan['source'] == 'punctuation' and plan['mood'] == 'playful' and plan['mood_intensity'] == 70
+    assert ''.join(item['text'] for item in plan['segments']) == text
+    assert [item.get('acting_cue') for item in plan['segments']] == ['warm_smile', 'curious_turn']
+
+    def no_analysis(*_args):
+        pytest.fail('A sequence containing only Fish reaction tags must not load a language model.')
+
+    monkeypatch.setattr(expression, '_model', no_analysis)
+    reaction = '[laughs] … [sighs]'
+    result = asyncio.run(expression.plan_text(store, reaction, 'pl', checkpoint_id='fish-drama3'))
+    assert ''.join(item['text'] for item in result['segments']) == reaction
+    assert all('acting_cue' not in item for item in result['segments'])
+
+
+def test_fish_grammar_and_cues_respect_emotional_changes_and_exact_dialogue(tmp_path, monkeypatch):
+    from mymio_heart.speech_expression_schema import prediction_schema_for_messages
+
+    store = Store(tmp_path)
+    message = 'Mój tata zmarł! Czy ktoś tu jest?'
+    monkeypatch.setattr(expression, '_model', lambda *_args: {'id': 'qwen3-0.6b-q8'})
+    monkeypatch.setattr(expression, '_model_identity', lambda *_args: 'fixture')
+    requests = []
+
+    async def infer(_store, messages, mode, _maximum, _temperature, _timeout):
+        assert mode == 'expression'
+        requests.append(json.loads(messages[-1]['content']))
+        grammar = prediction_schema_for_messages(messages)['properties']['segments']
+        assert grammar['minItems'] == grammar['maxItems'] == 2
+        assert grammar['prefixItems'][0]['maxItems'] == 5
+        assert 'curious_turn' in grammar['prefixItems'][1]['prefixItems'][4]['enum']
+        return {'text': '{"segments":[[0,"happy","normal","normal","warm_smile"],'
+                        '[1,"neutral","conversation","normal","curious_turn"]]}'}
+
+    monkeypatch.setattr(chat, '_infer', infer)
+    result = asyncio.run(expression.plan_text(store, message, 'pl', checkpoint_id='fish-drama3', mood='cheerful'))
+    assert result['source'] == 'llm'
+    assert result['segments'][0]['emotion'] == 'sad' and 'acting_cue' not in result['segments'][0]
+    assert result['segments'][1]['acting_cue'] == 'curious_turn'
+    assert ''.join(item['text'] for item in result['segments']) == message
+    assert requests[0]['engine'] == 'fish-drama3' and 'mood' not in requests[0]
+    assert result['mood'] == 'cheerful'
+    adjusted = asyncio.run(expression.plan_text(store, message, 'pl', checkpoint_id='fish-drama3',
+                                                mood='calm', mood_intensity=35, supplied=result))
+    assert len(requests) == 1 and adjusted['reused_plan']
+    assert (adjusted['mood'], adjusted['mood_intensity']) == ('calm', 35)
+    assert adjusted['segments'] == result['segments']
+
+
+@pytest.mark.parametrize('denial,reassurance,check_in', [
+    ("I'm not angry!", 'Everything will be fine.', 'Are you okay?'),
+    ('Nie jestem zły!', 'Wszystko będzie dobrze.', 'Czy wszystko w porządku?'),
+    ('Ich bin nicht wütend!', 'Alles wird gut.', 'Geht es dir gut?'),
+    ('Je ne suis pas en colère !', 'Tout ira bien.', 'Ça va ?'),
+    ('Non sono arrabbiata!', 'Andrà tutto bene.', 'Tutto bene?'),
+    ('Jag är inte arg!', 'Det kommer att bli bra.', 'Mår du bra?'),
+    ('¡No estoy enfadada!', 'Todo va a estar bien.', '¿Estás bien?'),
+])
+def test_fish_corrects_literal_delivery_without_changing_omnivoice_labels(denial, reassurance, check_in):
+    angry = {'emotion': 'angry', 'speech_type': 'normal', 'pace': 'normal'}
+    sad = {**angry, 'emotion': 'sad'}
+    happy = {**angry, 'emotion': 'happy'}
+    assert punctuation_labels(split_groups(denial)[0], angry, fish=True)['emotion'] == 'neutral'
+    assert punctuation_labels(split_groups(denial)[0], happy, fish=True)['emotion'] == 'neutral'
+    assert punctuation_labels(split_groups(denial)[0], angry)['emotion'] == 'angry'
+    assert punctuation_labels(split_groups(reassurance)[0], sad, fish=True)['emotion'] == 'calm'
+    assert literal_fish_delivery(split_groups(check_in)[0]) == 'reassurance'
+
+
+@pytest.mark.parametrize('text', ['Dlaczego nie jestem zły?', 'A jeśli wszystko pójdzie dobrze?',
+                                  'Everything will be fine if you lie.', 'I am furious!', 'Mój tata zmarł.'])
+def test_fish_literal_rules_leave_contextual_and_genuine_emotions_to_analysis(text):
+    assert literal_fish_delivery(split_groups(text)[0]) is None
+
+
+@pytest.mark.parametrize('denial_cue', ['held_back_frustration', 'dry_teasing'])
+def test_fish_corrects_conflicting_cues_but_keeps_grounded_question_delivery(tmp_path, monkeypatch, denial_cue):
+    store = Store(tmp_path)
+    monkeypatch.setattr(expression, '_model', lambda *_args: {'id': 'fixture'})
+
+    async def infer(_store, _entry, _spans, _language, _timeout, *, performance):
+        return {'text': json.dumps({'segments': [
+            [0, 'angry', 'normal', 'normal', denial_cue],
+            [1, 'sad', 'normal', 'normal', 'gentle_reassurance'],
+            [2, 'calm', 'normal', 'normal', 'gentle_reassurance'],
+            [3, 'calm', 'conversation', 'normal', 'gentle_reassurance'],
+            [4, 'happy', 'conversation', 'normal', 'dry_teasing'],
+            [5, 'sad', 'conversation', 'slow', 'bright_anticipation'],
+        ]})}
+
+    monkeypatch.setattr(expression, 'infer_labels', infer)
+    message = ('Nie jestem zły! Wszystko będzie dobrze. Czy zaczynamy? '
+               'Czy wszystko w porządku? Kto zjadł ciastko? A teraz?!')
+    plan = asyncio.run(expression.plan_text(store, message, 'pl', checkpoint_id='fish-drama3'))
+    assert plan['source'] == 'llm'
+    assert ''.join(item['text'] for item in plan['segments']) == message
+    assert [(item['emotion'], item.get('acting_cue')) for item in plan['segments']] == [
+        ('neutral', None), ('calm', 'gentle_reassurance'), ('calm', 'curious_turn'),
+        ('calm', 'gentle_reassurance'), ('happy', 'dry_teasing'), ('sad', None),
+    ]
 
 
 @pytest.mark.parametrize('text', [

@@ -1,0 +1,17 @@
+.operator-inbox{display:grid;gap:.9rem;color:var(--text)}
+.inbox-controls,.inbox-filters,.inbox-actions,.inbox-meta,.inbox-send{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.inbox-controls,.inbox-send{justify-content:space-between}
+.inbox-controls label{display:flex;align-items:center;gap:.45rem}
+.inbox-columns{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(15rem,1fr);gap:1rem;align-items:start}
+.inbox-feed{min-width:0;max-height:min(50vh,33rem);overflow:auto;overscroll-behavior:contain;padding:0 .55rem 0 0}
+.inbox-feed ul,.inbox-compose ul{list-style:none;margin:0;padding:0}
+.inbox-feed li,.inbox-compose{border:1px solid var(--border);border-radius:.65rem;padding:.75rem;background:var(--panel)}
+.inbox-feed li+li{margin-top:.55rem}
+.inbox-meta{font-size:.8rem}.inbox-meta strong{font-size:.9rem}.inbox-meta time{margin-left:auto}
+.inbox-meta span,.inbox-meta time,.inbox-send small{color:var(--muted)}
+.inbox-feed li p,.inbox-reply p{margin:.38rem 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.inbox-compose h3{margin:0 0 .7rem}.inbox-compose form,.inbox-compose label,.inbox-compose ul{display:grid;gap:.55rem}
+.inbox-compose label>select,.inbox-compose textarea{min-width:0;width:100%}
+.inbox-compose details{margin-top:.8rem}.inbox-compose ul li{padding:.5rem 0;border-bottom:1px solid var(--border);font-size:.85rem}
+.inbox-compose ul svg{vertical-align:middle;margin-right:.25rem}.inbox-feedback{white-space:pre-wrap}
+@media(max-width:780px){.inbox-columns{grid-template-columns:minmax(0,1fr)}.inbox-feed{max-height:35vh}}

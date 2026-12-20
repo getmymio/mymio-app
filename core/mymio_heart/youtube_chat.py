@@ -37,7 +37,7 @@ _CHANNEL = re.compile(r'UC[A-Za-z0-9_-]{22}')
 _IDENTIFIER = re.compile(r'[A-Za-z0-9_.:/=+\-]{1,512}')
 _CHAT_FIELDS = ('nextPageToken,pollingIntervalMillis,offlineAt,'
                 'items(id,snippet(type,liveChatId,publishedAt,authorChannelId,displayMessage,textMessageDetails),'
-                'authorDetails(channelId,displayName,isChatModerator)),'
+                'authorDetails(channelId,displayName,profileImageUrl,isChatModerator)),'
                 'activePollItem(id,snippet(type,liveChatId,pollDetails))')
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/launchpad/youtube')
@@ -208,17 +208,48 @@ def chat_event(message, channel_id, chat_id):
     if snippet.get('type') == 'tombstone' and identifier and stamp:
         return {'platform': 'youtube', 'kind': 'message_deleted', 'id': identifier, 'message_id': identifier,
                 'channel_id': channel_id, 'created_at': stamp.isoformat()}
-    if snippet.get('type') != 'textMessageEvent':
+    kind = snippet.get('type')
+    alerts = {'superChatEvent': ('superchat', 'superChatDetails'), 'superStickerEvent': ('super_sticker', 'superStickerDetails'),
+              'newSponsorEvent': ('membership', 'newSponsorDetails'), 'memberMilestoneChatEvent': ('membership_milestone', 'memberMilestoneChatDetails'),
+              'membershipGiftingEvent': ('membership_gifts', 'membershipGiftingDetails'), 'giftMembershipReceivedEvent': ('membership_gift_received', 'giftMembershipReceivedDetails'),
+              'giftEvent': ('virtual_gift', 'giftDetails')}
+    if not isinstance(kind, str) or kind != 'textMessageEvent' and kind not in alerts:
         return None
     user_id = _safe_id(author.get('channelId') or snippet.get('authorChannelId'), _CHANNEL)
     user = _text(author.get('displayName'), 80)
+    if kind in alerts:
+        if not identifier or not user_id or not stamp:
+            return None
+        event, field = alerts[kind]
+        details = _record(snippet.get(field))
+        currency = _text(details.get('currency'), 3)
+        micros = str(details.get('amountMicros') or '')
+        price = int(micros)/1_000_000 if re.fullmatch(r'\d{1,12}', micros) and re.fullmatch('[A-Z]{3}', currency) else None
+        return {'platform':'youtube', 'kind':'activity', 'event':event, 'id':identifier, 'channel_id':channel_id,
+                'user':user or user_id, 'text':_text(details.get('userComment') or snippet.get('displayMessage') or details.get('giftName'),500),
+                'created_at':stamp.isoformat(), 'amount':price, 'currency':currency if price is not None else None}
     text = _text(_record(snippet.get('textMessageDetails')).get('messageText') or snippet.get('displayMessage'), 500)
     if not identifier or not user_id or not stamp or not text:
         return None
     owner = user_id == channel_id
+    picture = profile_image(author.get('profileImageUrl'))
     return {'platform': 'youtube', 'kind': 'chat', 'id': identifier, 'channel_id': channel_id, 'user_id': user_id,
             'user': user or user_id, 'login': user_id, 'text': text, 'created_at': stamp.isoformat(),
+            **({'profile_image':picture} if picture else {}),
             'is_own': owner, 'is_broadcaster': owner, 'is_moderator': owner or author.get('isChatModerator') is True}
+
+
+def profile_image(value):
+    if not isinstance(value, str) or not 0 < len(value) <= 1024 or any(char.isspace() for char in value):
+        return ''
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return ''
+    if (parsed.scheme == 'https' and parsed.netloc in ('yt3.ggpht.com','yt3.googleusercontent.com')
+            and parsed.path.startswith('/') and not parsed.fragment):
+        return value
+    return ''
 
 
 def _public_poll(value, chat_id):
@@ -425,7 +456,7 @@ class YouTubeChatControl:
             if self._current() is not session or session.chat_id != chat_id:
                 return
             event = chat_event(item, session.owner, chat_id)
-            if not event or event['kind'] == 'chat' and _stamp(event['created_at']) < started:
+            if not event or event['kind'] in ('chat', 'activity') and _stamp(event['created_at']) < started:
                 continue
             key = (event['kind'], event['id'])
             if key in session.seen:

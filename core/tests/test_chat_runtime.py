@@ -508,6 +508,23 @@ def test_native_worker_reuses_one_model_and_keeps_structured_grammar_and_measure
     assert models[1].closed
 
 
+def test_music_conditioning_has_its_own_shallow_response_grammar():
+    worker = chat_worker.Worker()
+    response = '{"caption":"Muted jazz guitar","tags":["jazz"],"suggested_metadata":{"bpm":108}}'
+    worker.library, models, schemas, _ = fake_library(response)
+    try:
+        worker.run(worker_payload(mode='music-reprompt'))
+        result = worker.run(worker_payload(mode='music-conditioning', max_tokens=440, temperature=0))
+        assert set(schemas[0]['properties']) == {'tags'}
+        assert set(schemas[1]['required']) == {'caption', 'tags', 'suggested_metadata'}
+        assert schemas[1]['properties']['suggested_metadata']['properties']['bpm']['type'] == 'integer'
+        assert '$defs' not in schemas[1] and 'maxLength' not in schemas[1]['properties']['caption']
+        assert models[0].calls[1]['grammar'] == 'fixture grammar'
+        assert json.loads(result['text'])['suggested_metadata']['bpm'] == 108
+    finally:
+        worker.close()
+
+
 def detected_gpu(*families):
     return {'cpu_name': 'Local CPU', 'registry_available': True, 'offload': bool(families),
             'gpus': [{'id': family, 'name': 'fixture', 'description': 'Local GPU'} for family in families]}

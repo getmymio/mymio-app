@@ -109,6 +109,29 @@ def recommendations(client, session, **options):
     return settled(client, response.json()['id'])
 
 
+def test_fish_review_resolves_the_saved_voice_before_validating_its_original_controls(review_client):
+    client, store = review_client
+    store.add('profiles', {'id': 'voice', 'checkpoint_id': 'fish-drama3'})
+    session = upload(client, context={'profile_id': 'voice', 'speed': .95, 'settings_known': True})
+    assert session['context']['checkpoint_id'] == 'fish-drama3'
+    assert annotate(client, session, 'pacing_slow').is_success
+    proposal = recommendations(client, session)['result']
+    assert proposal['base_settings_known'] and proposal['speed'] == 1
+
+
+def test_fish_review_remembers_the_rendered_engine_when_saved_voice_has_changed(review_client):
+    client, store = review_client
+    store.add('profiles', {'id': 'voice', 'checkpoint_id': 'omnivoice'})
+    session = upload(client, context={'profile_id': 'voice', 'checkpoint_id': 'fish-drama3',
+                                      'settings_known': True, 'speed': 1.0})
+    saved = annotate(client, session, 'pacing_slow')
+    assert saved.status_code == 200
+    proposal = recommendations(client, saved.json())['result']
+    assert proposal['checkpoint_id'] == session['context']['checkpoint_id'] == 'fish-drama3'
+    assert proposal['speed'] == 1.05
+    assert [change['key'] for change in proposal['changes']] == ['speed']
+
+
 def test_upload_basic_job_keeps_originals_and_uses_safe_local_names(review_client, tmp_path):
     client, store = review_client
     original = tmp_path / 'user-original.wav'

@@ -74,7 +74,7 @@ test('builds and reopens a private mix, exports the WAV and drops it when the so
   const heart = await mockSpeechSandbox(page);
   const bytes = Buffer.from(await wavBlob(tone(mixRate / 4), mixRate).arrayBuffer());
   await page.route('**/api/audio/sandbox-audio.wav', route => route.fulfill({body: bytes, contentType: 'audio/wav', headers: {'Access-Control-Allow-Origin': '*'}}));
-  await page.goto('/sandbox/');
+  await page.goto('/sandbox/?tab=tts');
   const arrange = page.getByRole('button', {name: 'Arrange a chant or crowd'});
   await expect(arrange).toHaveCount(0);
   await page.getByRole('button', {name: 'Generate preview', exact: true}).click();

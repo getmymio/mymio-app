@@ -126,6 +126,7 @@ test('sandbox guides follow restored tests and the locally opened overlay withou
   await type.selectOption('donation');
   await expect(page.getByRole('button',{name:'Test donation',exact:true})).toBeEnabled();
   await page.goto(prefix+'/sandbox/');
+  await page.getByRole('tab',{name:'Voices',exact:true}).click();
   await expect(type).toHaveValue('donation');
   await checkTour(page,'Rehearse a donation');
   await page.getByRole('button',{name:'Open overlay preview',exact:true}).click();

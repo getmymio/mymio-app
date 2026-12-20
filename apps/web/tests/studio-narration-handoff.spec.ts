@@ -25,6 +25,7 @@ async function openFinishedEdit(page:Page) {
   await page.route(HEART+'/api/studio/video/sources/'+id,route=>route.fulfill({json:source}));
   await page.route(HEART+source.media_url,route=>route.fulfill({contentType:process.env.MYMIO_STUDIO_BROWSER_FIXTURE?'video/mp4':'audio/wav',body:clip}));
   await page.goto(entry);
+  await page.getByRole('tab',{name:'Export',exact:true}).click();
   return page.getByRole('button',{name:'Narrate this edit'});
 }
 
@@ -44,7 +45,9 @@ test('finished edit attaches once on demand, preserves the script and confirms r
   await expect(preview).toBeVisible();
   if(process.env.MYMIO_STUDIO_BROWSER_FIXTURE) await expect.poll(()=>preview.evaluate((v:HTMLVideoElement)=>v.readyState)).toBeGreaterThan(0);
   const editor=page.getByRole('button',{name:'Video editor',exact:true});
-  await editor.click();await narrate.click();
+  await editor.click();
+  await expect(page.getByRole('tab',{name:'Export',exact:true})).toHaveAttribute('aria-selected','true');
+  await narrate.click();
   await expect(page.getByText('Replace the video attached to this voiceover?')).toBeVisible();
   expect(transfers).toBe(1);
   await page.getByRole('button',{name:'Keep current video'}).click();
@@ -86,10 +89,10 @@ test('one export makes both channel versions from the same cut and hands the ver
   await page.route(HEART+'/api/jobs/'+pairId,route=>route.fulfill({json:{id:pairId,status:'complete',
     result:{video_url:base+'/video',vertical_url:base+'/vertical',srt_url:null,duration:1}}}));
   await page.route(HEART+base+'/vertical',route=>route.fulfill({contentType:'video/mp4',body:clip}));
-  await page.getByLabel('Export framing').selectOption('channel_pair');
+  await page.getByRole('radio',{name:'Landscape and vertical',exact:true}).check();
   await expect(page.getByText('Previous export',{exact:true})).toBeVisible();
-  await page.getByLabel('Vertical picture fit').selectOption('fill');
-  await page.getByLabel('Crop focus').selectOption('right');
+  await page.getByRole('radio',{name:'Fill frame',exact:true}).check();
+  await page.getByRole('radio',{name:'Right side',exact:true}).check();
   const player=page.getByLabel('Original recording');
   await expect(player).toHaveCSS('object-position','100% 50%');
   await page.getByRole('button',{name:'Landscape clip',exact:true}).click();

@@ -126,6 +126,25 @@ def test_roundtrip_restores_multisample_language_controls_and_new_owned_paths(li
     assert all(identifier not in ('ordinary', 'joy', 'first', 'second') for identifier in [*result['reference_ids'], *result['profile_ids']])
 
 
+def test_fish_package_keeps_its_model_with_or_without_a_local_install(library, tmp_path, monkeypatch):
+    from mymio_heart import fish_assets
+
+    source, _ = library
+    source.find('profiles', 'first')['checkpoint_id'] = fish_assets.CHECKPOINT_ID
+    path = tmp_path / 'fish-voice.zip'
+    packages.export_package(source, path, ['first'])
+    assert packages.inspect_package(path)['voices'][0]['checkpoint_id'] == fish_assets.CHECKPOINT_ID
+    assert not any(name.endswith('.gguf') for name in contents(path))
+    for installed in (False, True):
+        monkeypatch.setattr(fish_assets, 'status', lambda _: {'available': installed})
+        target = Store(tmp_path / f'target-{installed}')
+        result = packages.import_package(target, path)
+        restored = target.find('profiles', result['profile_ids'][0])
+        assert restored['checkpoint_id'] == fish_assets.CHECKPOINT_ID
+        assert restored['generation']['language_id'] == 'pl' and restored['generation']['seed'] == 193
+        assert any(fish_assets.NAME in warning for warning in result['warnings']) == (not installed)
+
+
 def test_package_versions_and_characteristic_recording_remapping(library, tmp_path):
     source, _ = library
     old = exported(library, tmp_path)

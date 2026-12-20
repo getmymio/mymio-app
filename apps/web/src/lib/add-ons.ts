@@ -15,6 +15,16 @@ export type Extension = {
   restart_required: boolean;
   open_available?: boolean;
   open_path: string;
+  installed_version?: string | null;
+  active_build?: string | null;
+  installed_build?: string | null;
+  host_api?: number;
+  installation?: {
+    phase: 'checking' | 'downloading' | 'verifying' | 'publishing' | 'cancelling';
+    downloaded_bytes: number;
+    total_bytes: number | null;
+    can_cancel: boolean;
+  } | null;
 };
 
 const icons: Record<string, typeof Puzzle> = {
@@ -34,5 +44,5 @@ export function canOpenAddOn(extension: Extension) {
     extension.status === 'bundled' || extension.status === 'installed' ||
     (extension.status === 'error' && extension.version !== null)
   );
-  return available && !extension.restart_required;
+  return available && (!extension.restart_required || (extension.id === 'akustia' && Boolean(extension.active_build)));
 }

@@ -47,6 +47,24 @@ _CLEAR_DISTRESS = re.compile(
     r'\b(?:i am having a panic attack|i am terrified|mam atak paniki|ich habe (?:eine panikattacke|panik)|'
     r'je fais une crise de panique|ho un attacco di panico|jag har panik|tengo un ataque de p[áa]nico)\b',
     re.IGNORECASE)
+# Restrict these Fish corrections to a complete, literal clause. Mentions,
+# conditionals and reported speech still belong to contextual analysis.
+_FISH_NEGATED_ANGER = re.compile(
+    r"(?:i(?: am|['’]m) not (?:angry|mad|furious)|"
+    r'nie jestem (?:z[łl][ay]|w[śs]ciek[łl][ay]|zdenerwowan[ay])|nie (?:gniewam si[ęe]|z[łl]oszcz[ęe] si[ęe])|'
+    r'ich bin nicht (?:wütend|sauer|ärgerlich)|je (?:ne )?suis pas (?:en colère|furieu(?:x|se)|fâch[ée]e?)|'
+    r'non sono (?:arrabbiat[oa]|furios[oa])|jag är inte (?:arg|förbannad|ilsken)|'
+    r'no estoy (?:enfadad[oa]|enojad[oa]|furios[oa]|molest[oa]))', re.IGNORECASE)
+_FISH_REASSURANCE = re.compile(
+    r"(?:(?:it|everything)(?: will|['’]ll) be (?:okay|all right|fine)|"
+    r'(?:wszystko )?b[ęe]dzie dobrze|(?:es|alles) wird (?:wieder )?gut|tout (?:ira bien|va bien se passer)|[çc]a va aller|'
+    r'andr[àa] tutto bene|(?:(?:allt|det) )?(?:kommer att bli bra|kommer att ordna sig|ordnar sig)|'
+    r'(?:todo )?(?:va a estar|estar[áa]|saldr[áa]|va a salir) bien)', re.IGNORECASE)
+_FISH_GENTLE_CHECK_IN = re.compile(
+    r'(?:are you (?:okay|all right)|is everything (?:okay|all right)|'
+    r'(?:czy )?wszystko w porz[ąa]dku|(?:czy )?nic ci nie jest|(?:ist )?alles in ordnung|geht es dir gut|'
+    r'(?:est-ce que )?[çc]a va|tu vas bien|(?:tutto (?:bene|a posto)|stai bene)|'
+    r'(?:är )?allt okej|mår du bra|(?:est[áa]s bien|(?:est[áa] )?todo bien))', re.IGNORECASE)
 _DIRECT_CUE_NEGATION = re.compile(
     r'''(?<!\w)(?:nie|not|non|no|nicht|inte|pas)\s*(?:["'“„«‘]\s*)*$''',
     re.IGNORECASE)
@@ -121,6 +139,17 @@ def punctuation_cues(text: str) -> dict:
     return {'intonation': intonation, 'pause_after_ms': pause}
 
 
+def literal_fish_delivery(span: dict) -> str | None:
+    clause = ' '.join(span['text'].split()).strip(' .!?…。！？¡¿')
+    if span.get('intonation') == 'question':
+        return 'reassurance' if _FISH_GENTLE_CHECK_IN.fullmatch(clause) else None
+    if _FISH_NEGATED_ANGER.fullmatch(clause):
+        return 'anger_denied'
+    if _FISH_REASSURANCE.fullmatch(clause):
+        return 'reassurance'
+    return None
+
+
 def split_groups(text: str, maximum: int = DEFAULT_GROUPS) -> list[dict]:
     """Keep every original code point, including leading/trailing whitespace.
 
@@ -165,11 +194,12 @@ def split_groups(text: str, maximum: int = DEFAULT_GROUPS) -> list[dict]:
     return spans
 
 
-def punctuation_labels(span: dict, labels: dict | None = None, *, preceding_text: str = '') -> dict:
+def punctuation_labels(span: dict, labels: dict | None = None, *, preceding_text: str = '', fish: bool = False) -> dict:
     """Punctuation guides reference selection; labels are not native emotion knobs."""
     value = dict(labels or {'emotion': 'neutral', 'speech_type': 'normal', 'pace': 'normal'})
     original = dict(value)
     cue = span.get('intonation', 'statement')
+    literal_delivery = literal_fish_delivery(span) if fish else None
     grief = _has_literal_cue(_CLEAR_GRIEF, span['text'])
     distress = _has_literal_cue(_CLEAR_DISTRESS, span['text'])
     thanks = list(_GRATITUDE.finditer(span['text']))
@@ -181,7 +211,13 @@ def punctuation_labels(span: dict, labels: dict | None = None, *, preceding_text
     # Tiny local models can copy a neutral/excited format example. Strong,
     # literal cues constrain those labels; ambiguous/sarcastic wording stays
     # with the contextual model. These are delivery hints, never moderation.
-    if grief and value['emotion'] in ('neutral', 'happy', 'excited'):
+    if literal_delivery == 'anger_denied':
+        if value['emotion'] in ('angry', 'happy', 'excited', 'sad'):
+            value['emotion'] = 'neutral'
+    elif literal_delivery == 'reassurance' and cue != 'question':
+        if value['emotion'] in ('neutral', 'sad', 'angry'):
+            value['emotion'] = 'calm'
+    elif grief and value['emotion'] in ('neutral', 'happy', 'excited'):
         value['emotion'] = 'sad'
     elif distress:
         if value['emotion'] in ('happy', 'excited'):
@@ -193,7 +229,7 @@ def punctuation_labels(span: dict, labels: dict | None = None, *, preceding_text
     if cue == 'question' and value['speech_type'] == 'normal':
         value['speech_type'] = 'conversation'
     if cue == 'exclamation':
-        if value['emotion'] == 'neutral' and not grief and not distress and not negative_thanks:
+        if value['emotion'] == 'neutral' and not literal_delivery and not grief and not distress and not negative_thanks:
             value['emotion'] = 'excited'
         # Semantic pace is a real part of the model result. Punctuation already
         # controls emphasis and pauses; do not turn a sad/calm phrase or a

@@ -1,0 +1,29 @@
+.broadcast-calendar{padding:clamp(16px,2vw,24px);display:grid;gap:14px}
+.broadcast-calendar-header,.broadcast-calendar-row{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.broadcast-calendar-header h2,.broadcast-calendar-row h3,.broadcast-calendar-form h3,.broadcast-calendar-form h4{margin:0}
+.broadcast-calendar-header h2,.broadcast-calendar-links a,.broadcast-calendar-details>summary{display:inline-flex;align-items:center;gap:8px}
+.broadcast-calendar-header p,.broadcast-calendar-row p,.broadcast-calendar-empty p{margin:4px 0 0;color:var(--muted)}
+.broadcast-calendar-actions,.broadcast-calendar-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.broadcast-calendar-row{padding:12px 0;border-block-end:1px solid var(--border)}
+.broadcast-calendar-row>:first-child{min-width:0;overflow-wrap:anywhere}
+.broadcast-calendar-row time,.broadcast-calendar-row small,.broadcast-calendar-form small,.broadcast-calendar-details small{font-size:.82rem;color:var(--muted)}
+.broadcast-calendar-row small{display:block;margin-top:6px}
+.broadcast-calendar-links:not(:empty){margin-top:8px;font-size:.83rem}
+.broadcast-calendar-links>:is(a,span){border-radius:6px;padding:3px 7px;border:1px solid var(--border)}
+.broadcast-calendar-empty{display:flex;align-items:center;gap:12px;padding:18px;border:1px solid var(--border);border-radius:10px}
+.broadcast-calendar-empty>svg,.broadcast-calendar-header h2>svg{color:var(--accent);flex:none}
+.broadcast-calendar-details{padding:11px 0;border-block-start:1px solid var(--border)}
+.broadcast-calendar-details>summary{cursor:pointer;min-height:26px;font-weight:600}
+.broadcast-calendar-details>summary:before{content:'›';display:inline-block;color:var(--muted)}
+.broadcast-calendar-details[open]>summary:before{transform:rotate(90deg)}
+.broadcast-calendar-details>summary small{font-weight:400}
+.broadcast-calendar-form{display:grid;gap:14px}
+.broadcast-calendar-form :is(p,ul){margin:0}.broadcast-calendar-form .broadcast-calendar-details>*:not(summary){margin-top:9px}
+.broadcast-calendar-form label{display:grid;gap:5px;min-width:0}.broadcast-calendar-form input,.broadcast-calendar-form select,.broadcast-calendar-form textarea{min-width:0}
+.broadcast-calendar-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.broadcast-calendar-form .broadcast-calendar-check{display:flex;align-items:center;gap:7px;min-height:30px}
+.broadcast-calendar-check input{flex:none}.broadcast-calendar-description{white-space:pre-wrap;overflow-wrap:anywhere}
+.broadcast-calendar-clips{display:grid;gap:6px;padding-inline-start:21px}.broadcast-calendar-clips>li{padding:5px 0;border-block-end:1px solid var(--border)}
+.broadcast-calendar-clips .broadcast-calendar-actions{float:right}
+.broadcast-calendar-menu{position:relative}.broadcast-calendar-menu[open]{min-width:160px}.broadcast-calendar-menu>summary{cursor:pointer;padding:5px 8px;color:var(--muted);width:max-content}
+.broadcast-calendar-menu[open]>div{display:grid;gap:5px;margin-top:5px}.broadcast-calendar-menu .button{justify-content:flex-start}
+@media(max-width:800px){.broadcast-calendar-header,.broadcast-calendar-row{flex-wrap:wrap}.broadcast-calendar-grid{grid-template-columns:1fr}}

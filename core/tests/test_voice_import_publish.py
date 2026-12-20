@@ -222,6 +222,47 @@ def test_import_prefers_ready_base_that_supports_takes_language(prepared):
     assert preferred_ready_checkpoint(store, 'en') == 'english-base'
 
 
+def test_import_defaults_to_ready_fish_when_omnivoice_runtime_is_unavailable(prepared, monkeypatch):
+    from omni_fixtures import install_omni_checkpoint
+    from mymio_heart import fish_assets
+    from mymio_heart.voice_import_publish import _preview_settings
+
+    store, record = prepared
+    install_omni_checkpoint(store, 'omnivoice', language='pl')
+    monkeypatch.setattr(fish_assets, 'status', lambda _: {'available': True})
+    availability = {'engine_available': False}
+    monkeypatch.setattr(engine, 'runtime_capabilities', lambda _: availability)
+    checkpoint, _, generation, _, _ = _preview_settings(store, record, record['candidates'][0], 'pl', 'quick', None)
+    assert checkpoint == fish_assets.CHECKPOINT_ID and generation == {'language_id': 'pl', 'seed': -1}
+    assert publish(prepared)['profiles'][0]['checkpoint_id'] == fish_assets.CHECKPOINT_ID
+
+    availability['engine_available'] = True
+    assert _preview_settings(store, record, record['candidates'][0], 'pl', 'quick', None)[0] == 'omnivoice'
+
+
+def test_explicit_fish_can_be_saved_and_retry_binds_the_engine(prepared):
+    from mymio_heart.fish_assets import CHECKPOINT_ID
+    from mymio_heart.voice_import_publish import _preview_settings
+
+    store, record = prepared
+    first, other = record['candidates']
+    args = (store, record, [first['id']], {}, {'person1': 'pl'}, '1' * 32)
+    result = publish_import(*args, checkpoint_id=CHECKPOINT_ID)
+    profile = result['profiles'][0]
+    assert profile['checkpoint_id'] == CHECKPOINT_ID
+    assert publish_import(*args, checkpoint_id=CHECKPOINT_ID)['reused']
+    with pytest.raises(HTTPException) as changed:
+        publish_import(*args, checkpoint_id='omnivoice')
+    assert changed.value.status_code == 409
+    stored = store.find('profiles', profile['id'])
+    stored['generation'].update({'num_step': 23, 'duration': 2.5, 'seed': 88})
+    checkpoint, _, generation, _, _ = _preview_settings(store, record, first, 'pl', 'voice', None)
+    assert checkpoint == CHECKPOINT_ID
+    assert generation == {'language_id': 'pl', 'seed': 88}
+    batch = publish_import(store, record, [other['id']], {}, {}, '2' * 32, checkpoint_id='omnivoice')
+    assert batch['profiles'][0]['id'] == profile['id'] and batch['profiles'][0]['checkpoint_id'] == CHECKPOINT_ID
+
+
 def test_media_pair_with_conflicting_speaker_embeddings_waits_for_side_by_side_review(prepared):
     import hashlib
     from mymio_heart.reference_comparison import compare_takes

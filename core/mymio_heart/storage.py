@@ -74,6 +74,9 @@ class Store:
 
     def find(self, collection: str, identifier: str) -> dict | None:
         safe_id(identifier)
+        if collection == 'checkpoints' and identifier == 'fish-drama3':
+            from .fish_assets import checkpoint_entry
+            return checkpoint_entry(self)
         return next((item for item in self.data[collection] if item["id"] == identifier), None)
 
     def file(self, directory: str, identifier: str, extension: str) -> Path:

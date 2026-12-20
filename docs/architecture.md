@@ -37,9 +37,21 @@ The manager looks up the latest stable release in the official repository, verif
 | Interface | Purpose |
 | --- | --- |
 | `GET /api/health` | Check whether Heart and the speech engine are available. |
+| `GET /api/checkpoints` | List voice models, including Fish Audio Drama 3 once installed. |
+| `GET /api/fish-drama3/status` | Check installation, effective device and whether a cold Fish worker can start. |
+| `GET /api/speech-expression/status?profile_id=…` | Check automatic delivery for a saved voice, including its speech engine, effective language and optional local LLM. |
+| `PATCH /api/speech-expression/settings` | Set the current Fish mood and strength for new speech. |
 | `GET /api/jobs/{job_id}` | Read status and progress for a background job. |
 | `WS /ws/events` | Receive Live events, including alert delivery and queue state. |
 | `WS /ws/stream` | Stream speech audio. |
+
+Voice profiles carry a `checkpoint_id` that the speech engine uses for both completed WAVs and PCM streaming. Consumers should use the sample rate returned with each result. Installation and hardware readiness are separate from adapter training, which uses OmniVoice.
+
+Fish Audio Drama 3 uses a local worker shared by the speech queue. An interactive Fish preview has a ten-minute render budget and can yield between passages when an approved Live alert is waiting. Live publishes the finished audio after validation. Fish timing receipts distinguish worker startup, native generation and pace processing.
+
+Live captures the workspace mood when a Fish alert enters the queue. Greenroom and other private previews can override it for one render. The Fish adapter combines that overall delivery with phrase-level cues and the selected voice recording. Balanced and zero strength omit the overall cue.
+
+Speech generation works from prepared text even when local chat models are unavailable. Donation repair and delivery analysis use a compatible installed LLM for the speech language. Persona writing uses the selected reply model. Delivery analysis returns bounded labels and leaves the spoken words intact. OmniVoice uses the labels to choose recordings. Fish converts acting labels into native directions and translates approved reaction tags. Audio Review uses the explicitly selected adviser with the controls supported by the voice under review.
 
 While Heart is running, open `http://127.0.0.1:8765/docs` for the REST request and response schemas. Check the router implementation and its tests when changing a WebSocket message.
 

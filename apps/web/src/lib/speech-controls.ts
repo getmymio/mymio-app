@@ -1,5 +1,5 @@
 /** Bracketed native sounds and pronunciation sequences must reach OmniVoice intact. */
-const controls=/\[[^\[\]\r\n]{1,500}\]|(?<![A-Za-z])[A-ZÜV:]{1,9}[0-5](?![A-Za-z0-9])/gu;
+const controls=/<\|phoneme_start\|>[\p{L}\p{M}012\u02c8\u02cc\u02d0. -]{1,120}<\|phoneme_end\|>|\[[^\[\]\r\n]{1,500}\]|(?<![A-Za-z])[A-ZÜV:]{1,9}[0-5](?![A-Za-z0-9])/gu;
 const tokens=/(?:https?:\/\/|www\.)[^\s<>]+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}|\d+(?:[.,:]\d+)+/giu;
 function tokenLength(token:string):number{
   return /^(?:https?:\/\/|www\.)/i.test(token)?token.replace(/[.,!?;:…。！？]+$/u,'').length:token.length;

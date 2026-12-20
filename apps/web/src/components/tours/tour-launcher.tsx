@@ -20,7 +20,7 @@ function availableForGuide({root,dialogId}:TourContext){
     if(!(root instanceof HTMLElement)||!root.matches(modal)||document.activeElement?.closest(modal)!==root)return false;
   }else if(document.querySelector(modal))return false;
   if(document.activeElement?.matches('input:not([type=button]):not([type=submit]),textarea,select:not(#sandbox-test-kind):not([data-guide-navigation]),[contenteditable="true"]'))return false;
-  if(root.querySelector('.record-button.is-recording,.voice-recording-state'))return false;
+  if(root.querySelector('.record-button.is-recording,.voice-recording-state,.greenroom-recording,[data-cue-cards-running="true"]'))return false;
   return !Array.from(root.querySelectorAll<HTMLMediaElement>('audio,video')).some(media=>!media.paused&&!media.ended);
 }
 

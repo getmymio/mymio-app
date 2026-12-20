@@ -99,6 +99,30 @@ def test_select_saved_persona_preserves_other_current_live_settings(client):
     assert client.get('/api/chat/settings').json() == selected.json()
 
 
+def test_first_persona_selection_does_not_override_a_persona_selected_elsewhere(client):
+    first = persona(client, 'pl')
+    second = persona(client, 'en')
+    path = '/api/chat/settings/persona?only_if_unset=true'
+    assert client.put(path, json={'persona_id': first['id']}).json()['persona_id'] == first['id']
+    assert client.put(path, json={'persona_id': second['id']}).json()['persona_id'] == first['id']
+    assert client.get('/api/chat/settings').json()['language'] == 'pl'
+
+
+def test_persona_removal_checks_the_version_and_reports_live_state(client):
+    active = persona(client, 'pl')
+    inactive = persona(client, 'sv')
+    settings = client.get('/api/chat/settings').json()
+    assert client.put('/api/chat/settings', json={**settings, 'enabled': True, 'persona_id': active['id']}).is_success
+    path = f"/api/chat/personas/{inactive['id']}"
+    newest = client.patch(path, json={'name': 'Newer inactive persona'}).json()
+    assert client.delete(path, params={'expected_updated_at': inactive['updated_at']}).status_code == 409
+    removed = client.delete(path, params={'expected_updated_at': newest['updated_at']}).json()
+    assert removed['deleted'] and removed['settings']['enabled'] and removed['settings']['persona_id'] == active['id']
+    path = f"/api/chat/personas/{active['id']}"
+    removed = client.delete(path, params={'expected_updated_at': active['updated_at']}).json()
+    assert removed['deleted'] and not removed['settings']['enabled'] and removed['settings']['persona_id'] is None
+
+
 def test_existing_partial_answer_labels_survive_reply_language_change(client):
     profile = persona(client, 'pl')
     client.app.state.store.data['chat_personas'][0]['answer_languages'] = {'vibe': 'de'}

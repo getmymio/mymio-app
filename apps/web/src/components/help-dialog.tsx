@@ -4,6 +4,8 @@ import Link from '@/components/app-link';
 import { useEffect, useRef } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import {MYMIO_RELEASE_URL,MYMIO_SOURCE_ZIP_URL} from '@/lib/release';
+import {application} from '@/lib/application';
+import {runnableVoiceCheckpoints} from '@/lib/voice-checkpoint';
 import {useInterfaceMode} from './interface-mode';
 import {keepDialogTabInside,keepWorkspaceDialogFocus,lockWorkspaceScroll,restoreWorkspaceDialogFocus} from './workspace-dialog-focus';
 import {SetupContinuation} from './setup-continuation';
@@ -11,22 +13,23 @@ import {FirstVoiceIllustration} from './first-voice-illustration';
 import {useHeart} from './heart-context';
 import './getting-started.css';
 
-function DownloadGuide() {
+function DownloadGuide({onClose}:{onClose:()=>void}) {
   return <details className="help-destinations help-downloads">
     <summary>Downloads and installation</summary>
     <section aria-labelledby="help-download-mymio">
-      <h3 id="help-download-mymio">Mymio</h3>
-      <p>Use Mymio for streaming, voice generation and video editing.</p>
+      <h3 id="help-download-mymio">Yap! by Mymio</h3>
+      <p>Use Yap! for local voices, spoken alerts, personas, and video editing.</p>
       <div className="help-download-links">
-        <a className="button" href={MYMIO_SOURCE_ZIP_URL}>Download Mymio ZIP</a>
-        <a href={MYMIO_RELEASE_URL} target="_blank" rel="noreferrer">Mymio release on GitHub</a>
+        <a className="button" href={MYMIO_SOURCE_ZIP_URL}>Download the release ZIP</a>
+        <a href={MYMIO_RELEASE_URL} target="_blank" rel="noreferrer">View release on GitHub</a>
       </div>
       <ol>
         <li>Use the ZIP link above, or open <strong>Assets</strong> on GitHub and choose <strong>Source code (zip)</strong>.</li>
         <li><strong>Windows x64 (Intel or AMD)</strong> · Right-click the ZIP and choose <strong>Extract All</strong>, then double-click <code>setup.bat</code> in the extracted folder.</li>
         <li><strong>macOS</strong> · Double-click the ZIP in Finder, then open <code>setup.command</code>. If the Python installer opens, finish it and open <code>setup.command</code> again. Speech needs an Apple Silicon Mac.</li>
-        <li>Keep <strong>Install OmniVoice and its multilingual voice model</strong> selected if you want voice generation. Leave advanced settings at their defaults, allow about 15 GB of free space for speech setup, and choose <strong>Install and open Mymio</strong>.</li>
+        <li>Keep <strong>Install OmniVoice and its multilingual voice model</strong> selected if you want voice generation. Leave advanced settings at their defaults, allow about 15 GB of free space for speech setup, and choose <strong>Install and open Yap!</strong>. The v0.2.2 installer calls this <strong>Install and open Mymio</strong>.</li>
       </ol>
+      <p>On Windows x64, you can also install Fish Audio Drama 3 from <Link href="/models/#fish-drama3" onClick={onClose}>Models &amp; training</Link> after opening the app.</p>
       <p>If setup stays closed on Windows, right-click the ZIP you downloaded from GitHub and open <strong>Properties</strong>. If <strong>Unblock</strong> appears, select it and extract the ZIP again.</p>
     </section>
     <section aria-labelledby="help-download-larynx">
@@ -49,7 +52,7 @@ function DownloadGuide() {
 export function HelpDialog({ onClose, onSetup }: { onClose: () => void; onSetup: () => void }) {
   const {advanced}=useInterfaceMode();
   const {health,checkpoints,refreshing,resourceError}=useHeart();
-  const ready=Boolean(health?.engine_available&&health.ffmpeg_available!==false&&checkpoints.some(item=>item.model==='OmniVoice'&&item.status==='ready'));
+  const ready=runnableVoiceCheckpoints(health,checkpoints).length>0;
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -70,7 +73,7 @@ export function HelpDialog({ onClose, onSetup }: { onClose: () => void; onSetup:
   }}>
     <button className="icon-button modal-close" onClick={onClose} aria-label="Close help"><X size={18}/></button>
     <h2 id="help-heading">Getting started</h2>
-    <DownloadGuide/>
+    <DownloadGuide onClose={onClose}/>
     <FirstVoiceIllustration/>
     {ready?<SetupContinuation compact onContinue={onClose}/>:refreshing&&(!health||!checkpoints.length)?<p role="status">Checking the local speech tools…</p>:<div className="setup-continuation is-compact" aria-label="Your next step">
       <p>{!health?'Open the Mymio shortcut on Windows or setup.command on Mac, then check the connection.':resourceError?'Mymio could not confirm which speech tools are installed. Open setup to check again.':'Prepare the speech tools on this computer before generating a preview.'}</p>
@@ -78,9 +81,9 @@ export function HelpDialog({ onClose, onSetup }: { onClose: () => void; onSetup:
     </div>}
     <details className="help-destinations"><summary>Where do I do each step?</summary><dl>
       <div><dt><Link href="/voices/" onClick={onClose}>My Voices</Link></dt><dd>Manage saved voices. In <Link href="/voices/?section=create" onClick={onClose}>Add a voice</Link>, use your microphone, upload a WAV, or find a speaker in YouTube or local media.</dd></div>
-      <div><dt><Link href="/sandbox/?tab=tts" onClick={onClose}>Speech sandbox</Link></dt><dd>Try a message and listen privately.</dd></div>
+      <div><dt><Link href="/sandbox/" onClick={onClose}>Speech sandbox</Link></dt><dd>Test a voice, spoken donation, or persona reply privately.</dd></div>
       <div><dt><Link href="/streamer/" onClick={onClose}>Streamer dashboard</Link></dt><dd>Choose the voice for your alerts and connect your overlay to OBS.</dd></div>
-      <div><dt><Link href="/addons/" onClick={onClose}>Add-ons</Link></dt><dd>Find optional tools for video editing, avatars and stream controls.</dd></div>
+      <div><dt><Link href="/addons/" onClick={onClose}>Add-ons</Link></dt><dd>Find optional tools for music, dubbing, video editing and avatars.</dd></div>
       <div><dt><Link href="/streamer/?tab=queue" onClick={onClose}>Review queue</Link></dt><dd>Review held messages and manage playback.</dd></div>
       <div><dt><Link href="/settings/#workspace-status" onClick={onClose}>Status &amp; setup</Link></dt><dd>Check the local connection and repair missing tools.</dd></div>
       <div><dt><Link href="/settings/#processing" onClick={onClose}>Performance</Link></dt><dd>Choose how Mymio uses your computer.</dd></div>

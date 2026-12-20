@@ -2,6 +2,7 @@ import type {Appearance} from './api';
 import {AUTO_REPAIR_LABEL,AUTO_REPAIR_MODEL,reactionReadingSettings} from './donation-analysis';
 import type {SandboxInput,SandboxReview,SandboxExpression,SandboxSpeech} from './speech-sandbox';
 import {copySandbox,normalizedSandbox} from './speech-sandbox';
+import {withoutFishMood} from './speech-expression';
 
 export type ProcessingSettings={
   language:SandboxInput['language'];profile_id:string|null;routing:boolean;
@@ -16,14 +17,14 @@ export type ProcessingPresets={presets:ProcessingPreset[];current:ProcessingSett
 export function captureProcessing(input:SandboxInput,appearance:Appearance,mapped_appearance:boolean,display_seconds:number,queue?:ProcessingSettings['queue']):ProcessingSettings{
   const draft=normalizedSandbox(input);
   return copySandbox({language:draft.language,profile_id:draft.profile_id,routing:draft.routing,
-    analysis:draft.analysis,filters:draft.filters,review:draft.review,expression:draft.expression,speech:draft.speech,
+    analysis:draft.analysis,filters:draft.filters,review:draft.review,expression:withoutFishMood(draft.expression),speech:withoutFishMood(draft.speech),
     appearance,mapped_appearance,display_seconds,...(queue?{queue}:{})});
 }
 
 /** Loading processing preferences cannot replace a test message or AI personality. */
 export function loadProcessing(input:SandboxInput,settings:ProcessingSettings):SandboxInput{
   return {...input,...copySandbox({language:settings.language,profile_id:settings.profile_id??input.profile_id,routing:settings.routing,
-    analysis:settings.analysis,filters:settings.filters,review:settings.review,expression:{...settings.expression,render_grouping:settings.expression.render_grouping??'fluent'},speech:settings.speech})};
+    analysis:settings.analysis,filters:settings.filters,review:settings.review,expression:{...withoutFishMood(settings.expression),render_grouping:settings.expression.render_grouping??'fluent'},speech:{...withoutFishMood(settings.speech),mood:input.speech.mood,mood_intensity:input.speech.mood_intensity}})};
 }
 
 function canonical(value:unknown):string{
@@ -33,7 +34,7 @@ function canonical(value:unknown):string{
 }
 export function sameProcessing(left:ProcessingSettings|undefined,right:ProcessingSettings|undefined):boolean{
   if(!left||!right)return false;
-  const normalized=(value:ProcessingSettings)=>({...value,analysis:reactionReadingSettings(value.analysis),expression:{...value.expression,render_grouping:value.expression.render_grouping??'fluent'}});
+  const normalized=(value:ProcessingSettings)=>({...value,analysis:reactionReadingSettings(value.analysis),expression:{...withoutFishMood(value.expression),render_grouping:value.expression.render_grouping??'fluent'},speech:withoutFishMood(value.speech)});
   return canonical(normalized(left))===canonical(normalized(right.profile_id===null?{...right,profile_id:left.profile_id}:right));
 }
 
@@ -96,8 +97,8 @@ export function processingOptionSections(value:ProcessingSettings,names?:Process
     {title:'Voice and language',rows:rows({language:value.language,profile_id:value.profile_id,routing:value.routing,default_profile_id:value.filters.default_profile_id,rules:value.filters.rules})},
     {title:'Text cleanup and reading',rows:rows(reactionReadingSettings(value.analysis))},
     {title:'Words and special characters',rows:rows(Object.fromEntries(Object.entries(value.filters).filter(([key])=>!['rules','default_profile_id','appearances','default_appearance_id'].includes(key))))},
-    {title:'Review and speaking styles',rows:[...rows(value.review,'Review'),...rows({...value.expression,render_grouping:value.expression.render_grouping??'fluent'},'Style analysis')]},
-    {title:'Speech generation',rows:rows(value.speech)},
+    {title:'Review and speaking styles',rows:[...rows(value.review,'Review'),...rows({...withoutFishMood(value.expression),render_grouping:value.expression.render_grouping??'fluent'},'Style analysis')]},
+    {title:'Speech generation',rows:rows(withoutFishMood(value.speech))},
     {title:'Overlay and saved designs',rows:[...rows({mapped_appearance:value.mapped_appearance}),...rows(value.appearance,'Main design'),...rows({default_appearance_id:value.filters.default_appearance_id,appearances:value.filters.appearances??[]})]},
     {title:'Delivery timing and queue',rows:rows({display_seconds:value.display_seconds,queue:value.queue??{cooldown_seconds:null,max_pending:null}})},
   ];

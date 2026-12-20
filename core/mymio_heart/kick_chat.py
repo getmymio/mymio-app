@@ -258,11 +258,11 @@ class KickChatControl:
         async with self._connection:
             self._session = None
 
-    async def _api(self, session, method, path, query=None, body=None):
+    async def _api(self, session, method, path, query=None, body=None, *, version=1):
         async with self._requests:
             if self._current() is not session:
                 raise HTTPException(401, 'Reconnect Kick on the streaming computer.')
-            code, response = await self._request(method, API_HOST, '/public/v1'+path,
+            code, response = await self._request(method, API_HOST, f'/public/v{version}'+path,
                 {'Authorization': 'Bearer '+session.token}, query, body)
         if code in (200, 201, 204):
             return response

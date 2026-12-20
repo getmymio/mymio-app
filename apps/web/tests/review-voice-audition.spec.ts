@@ -1,6 +1,6 @@
 import {expect,test} from '@playwright/test';
 import {NATIVE_GENERATION_DEFAULTS} from '../src/components/voice-generation-controls';
-import {HEART} from './heart-fixture';
+import {checkpoint,HEART} from './heart-fixture';
 import {mockSpeechSandbox} from './speech-sandbox-fixture';
 
 const reviewId='b'.repeat(32);
@@ -20,7 +20,7 @@ test('private audition preserves the marked script and delivery, isolates the dr
   let revision=4;
   await page.route(HEART+'/api/audio-review/sessions/'+reviewId,route=>route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},
     json:{id:reviewId,revision,context:{expected_text:script},recommendation:{...settings,based_on_revision:revision}}}));
-  await page.goto(sandbox);
+  await page.goto(sandbox+'?tab=tts');
   await page.getByRole('textbox',{name:'Sandbox message'}).fill('Keep this unrelated message.');
   const original=await page.evaluate(({key,trialKey,trial})=>{
     sessionStorage.setItem(trialKey,JSON.stringify(trial));return sessionStorage.getItem(key);
@@ -44,8 +44,36 @@ test('private audition preserves the marked script and delivery, isolates the dr
   await page.reload();
   await expect(page.getByLabel('Proposed settings reading')).toBeVisible();
   expect(fixture.liveRequests.filter(r=>r.path==='/api/synthesize')).toHaveLength(1);
-  await page.getByRole('link',{name:'Open my usual sandbox'}).click();
+  await page.getByRole('link',{name:'Open the usual voice test'}).click();
   await expect(page.getByRole('textbox',{name:'Sandbox message'})).toHaveValue('Keep this unrelated message.');
+});
+
+test('a Fish proposal preserves mood, acting cues and seed while comparing the proposed pace',async({page})=>{
+  const fixture=await mockSpeechSandbox(page);
+  const model='fish-drama3';
+  const headers={'Access-Control-Allow-Origin':'*'};
+  fixture.profiles[0].checkpoint_id=model;
+  const fishSettings={generation:{...NATIVE_GENERATION_DEFAULTS,seed:42,language_id:'pl'},speed:1.12};
+  const fishTrial={...trial,checkpointId:model,settings:fishSettings,delivery:{...trial.delivery,checkpointId:model,
+    mood:'playful',mood_intensity:80,phrases:[{...trial.delivery.phrases[0],acting_cue:'dry_teasing'},trial.delivery.phrases[1]]}};
+  await page.route(HEART+'/api/health',route=>route.fulfill({headers,json:{status:'ok',engine_available:true,omnivoice_available:false,fish_drama3_available:true,training_available:false,ffmpeg_available:true,device:'cpu'}}));
+  await page.route(HEART+'/api/checkpoints',route=>route.fulfill({headers,json:[{...checkpoint,id:model,name:'Fish Audio Drama 3',model:'Fish Audio Drama 3'}]}));
+  await page.route(HEART+'/api/audio-review/sessions/'+reviewId,route=>route.fulfill({headers,json:{
+    id:reviewId,revision:3,context:{expected_text:script,profile_id:'sandbox-voice',checkpoint_id:model},
+    recommendation:{...fishSettings,checkpoint_id:model,based_on_revision:3},
+  }}));
+  await page.addInitScript(({key,value})=>{if(!sessionStorage.getItem(key))sessionStorage.setItem(key,JSON.stringify(value));},{key:trialKey,value:fishTrial});
+
+  await page.goto(sandbox+'?tab=tts&trial=review');
+  await page.getByRole('button',{name:'Generate comparison reading'}).click();
+  await expect(page.getByLabel('Proposed settings reading')).toBeVisible();
+  const synthesis=fixture.liveRequests.filter(request=>request.path==='/api/synthesize');
+  expect(synthesis).toHaveLength(1);
+  expect(synthesis[0].body).toMatchObject({checkpoint_id:model,text:script,speed:1.12,
+    generation:{seed:42,language_id:'pl',duration:null},align_words:false,mood:'playful',mood_intensity:80,
+    segments:[{acting_cue:'dry_teasing',text:'Dziękuję. '},{text:'Gramy dalej!'}]});
+  expect(await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)!),previewKey)).toMatchObject({checkpoint_id:model,speed:1.12,review_revision:3});
+  expect(fixture.requests).toEqual([]);
 });
 
 test('a new browser without a private test gets a direct route back to review and does no work',async({page})=>{

@@ -1,11 +1,77 @@
 import {test,expect} from '@playwright/test';
-import {HEART} from './heart-fixture';
+import {checkpoint,HEART,mockHeart,reference} from './heart-fixture';
 import {mockLiveExtras} from './live-extras-fixture';
 import {mockSpeechSandbox} from './speech-sandbox-fixture';
+import {mockSeekableStudioAudio} from './studio-media-fixture';
 
 const livePrefix=process.env.MYMIO_LIVE_TEST_PREFIX??'';
 
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Content-Type','Access-Control-Allow-Methods':'GET,OPTIONS'};
+
+test('recap seeks the finished recording and saves a follow-up for a timeline event',async({page})=>{
+  await mockHeart(page);
+  const show={id:'a'.repeat(32),title:'Community night',started_at:'2026-12-11T18:00:00Z',ended_at:'2026-12-11T18:01:00Z'};
+  const id='b'.repeat(32),media=`/api/studio/video/sources/${id}/media`;
+  const item='c'.repeat(32),moment='highlight:outro';
+  const checklist:{id:string;title:string;event_id:string;done:boolean}[]=[];
+  await mockSeekableStudioAudio(page,media,10);
+  await page.route(url=>url.origin===HEART&&url.pathname.startsWith('/api/production/show-recap'),route=>{
+    const request=route.request(),path=new URL(request.url()).pathname;
+    const cors={...headers,'Access-Control-Allow-Headers':'Content-Type, X-Mymio-Production-Tools',
+      'Access-Control-Allow-Methods':'GET, POST, PATCH, OPTIONS'};
+    if(request.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+    if(path.endsWith('/checklist')){
+      expect(request.postDataJSON()).toEqual({title:'Review Good outro',event_id:moment});
+      checklist.push({id:item,title:'Review Good outro',event_id:moment,done:false});
+      return route.fulfill({headers:cors,json:{checklist}});
+    }
+    if(path.endsWith('/checklist/'+item)){
+      expect(request.postDataJSON()).toEqual({done:true});
+      checklist[0].done=true;
+      return route.fulfill({headers:cors,json:{checklist}});
+    }
+    if(path.endsWith('/show-recap'))return route.fulfill({headers:cors,json:{active:null,shows:[show]}});
+    return route.fulfill({headers:cors,json:{show,recordings:[{id,name:'OBS program',duration:10,media_url:media}],matched_source:null,
+      events:[{id:moment,kind:'highlight',title:'Good outro',description:'',show_seconds:5,recordings:{[id]:6.25}}],
+      metrics:{chat_messages:5,tips:1,polls:null,output_changes:null,sampled_dropped_frames:null},checklist}});
+  });
+  await page.goto(livePrefix+'/streamer/#show-recap');
+  const recap=page.locator('#show-recap');
+  await expect(recap).toHaveAttribute('open','');
+  await expect(recap.getByLabel('Show',{exact:true})).toHaveValue(show.id);
+  await expect(recap.getByLabel('Observed show activity')).toContainText('Unavailable');
+  await recap.locator('.show-recap-event').filter({hasText:'Good outro'}).click();
+  await expect.poll(async()=>recap.locator('video').evaluate(node=>(node as HTMLVideoElement).currentTime)).toBeCloseTo(6.25,1);
+  await expect(recap.getByRole('link',{name:'Open moment in Studio'})).toHaveAttribute('href',
+    '/studio/editor/?tool=video&recording='+id+'&at=6.25');
+  await recap.getByRole('button',{name:'Add follow-up for Good outro'}).click();
+  const task=recap.getByRole('checkbox',{name:'Review Good outro'});
+  await task.check();
+  await expect(task).toBeChecked();
+  await expect(recap.getByRole('heading',{name:'Follow-up 1 of 1 done'})).toBeVisible();
+});
+
+test('reports a cold Fish voice memory problem and can check it again',async({page})=>{
+  const heart=await mockHeart(page,{interfaceMode:'simple'});
+  const voice={id:'fish-alt',name:'Fish reader',checkpoint_id:'fish-drama3',reference_id:reference.id,speed:1};
+  heart.profiles.push(voice);
+  let lowMemory=true;
+  await page.route(`${HEART}/api/checkpoints`,route=>route.fulfill({headers,json:[
+    checkpoint,{...checkpoint,id:'fish-drama3',name:'Fish Audio Drama 3'},
+  ]}));
+  await page.route(`${HEART}/api/live/voice-readiness`,route=>route.fulfill({headers,json:{
+    default_profile_id:voice.id,profile_ids:[voice.id],warnings:[],issues:lowMemory?[{
+      code:'insufficient_voice_memory',message:'Fish Audio Drama 3 needs about 6 GB of free system memory to start.',
+    }]:[],
+  }}));
+  await page.goto(livePrefix+'/streamer/');
+  const readiness=page.locator('.sd-readiness');
+  await expect(readiness).toContainText('needs about 6 GB of free system memory');
+  lowMemory=false;
+  await readiness.getByRole('button',{name:'Check memory again'}).click();
+  await expect(readiness).toContainText('The saved voice files are available.');
+  await expect(readiness.getByRole('button',{name:'Check memory again'})).toHaveCount(0);
+});
 
 test('an empty dashboard rehearses privately and gives an incoming alert priority on return',async({page})=>{
   const sandbox=await mockSpeechSandbox(page,{interfaceMode:'simple'});

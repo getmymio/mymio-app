@@ -1,0 +1,17 @@
+.phone-camera-panel {padding:0 15px;min-width:0}
+.phone-camera-panel > summary {display:flex;align-items:center;gap:9px;padding:13px 0;cursor:pointer;font-weight:650}
+.phone-camera-panel > summary small {margin-left:auto;color:var(--muted);font-weight:500}
+.phone-camera-body {display:grid;gap:13px;padding:0 0 14px}
+.phone-camera-body :is(p,h3) {margin:0;color:var(--muted)}
+.phone-camera-body section {display:grid;gap:11px}
+.phone-camera-body details {border-top:1px solid var(--line);padding:10px 0 0}
+.phone-camera-body details > summary {cursor:pointer;font-weight:600;margin-block:0 8px}
+.phone-camera-body details :is(form,p,a,button) + p {margin-top:8px}
+.phone-camera-body label {display:grid;gap:5px;min-width:0}
+.phone-camera-body button {justify-self:start}
+.phone-camera-actions {display:flex;flex-wrap:wrap;align-items:end;gap:9px}
+.phone-camera-actions .phone-check {display:flex;align-items:center;gap:7px;min-height:38px}
+.phone-pair-code {display:grid;align-items:start;gap:15px;grid-template-columns:minmax(114px,180px) minmax(0,1fr);padding:12px;background:var(--surface-2,#23292f);border-radius:9px}
+.phone-pair-code > div {display:grid;align-self:center;gap:8px}
+.phone-pair-code svg {width:100%;border-radius:7px}
+.phone-private-preview {width:min(100%,740px);aspect-ratio:16/9;border:1px solid var(--line);border-radius:9px;background:#141b20}

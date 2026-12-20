@@ -6,9 +6,10 @@ import {useHeart} from './heart-context';
 import {api,mediaUrl,type Synthesis} from '@/lib/api';
 import {reviewApi,type ReviewPreview,type ReviewSession} from '@/lib/audio-generation-review';
 import {auditionRequest,currentReviewProposal,keepReviewAudition,readReviewAudition,type ReviewAudition} from '@/lib/review-audition';
+import {speechRuntimeAvailable} from '@/lib/voice-checkpoint';
 
 export default function ReviewVoiceAudition(){
-  const {health,profiles,refreshing,resourceError}=useHeart();
+  const {health,checkpoints,profiles,refreshing,resourceError}=useHeart();
   const [trial,setTrial]=useState<ReviewAudition|null>(null),[ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const request=useRef<AbortController|null>(null);
@@ -17,18 +18,21 @@ export default function ReviewVoiceAudition(){
     setReady(true);return()=>request.current?.abort();
   },[]);
   const voice=profiles.find(p=>p.id===trial?.profileId);
+  const checkpointId=trial?.checkpointId??trial?.delivery?.checkpointId??voice?.checkpoint_id;
+  const modelMatches=Boolean(voice&&voice.checkpoint_id===checkpointId);
+  const modelReady=Boolean(voice&&speechRuntimeAvailable(health,checkpoints,voice.checkpoint_id));
   async function render(){
-    if(!trial||!voice||!health||request.current)return;
+    if(!trial||!voice||!modelMatches||!modelReady||request.current)return;
     const controller=new AbortController();request.current=controller;setBusy(true);setError('');setNotice('');
     try{
       const review=await reviewApi<ReviewSession>(`/api/audio-review/sessions/${trial.reviewId}`,{signal:controller.signal});
-      if(!currentReviewProposal(trial,review))throw new Error('The review or proposed settings changed. Return to audio review and prepare the current proposal.');
+      if(!currentReviewProposal({...trial,checkpointId},review))throw new Error('The review or proposed settings changed. Return to audio review and prepare the current proposal.');
       const body=auditionRequest(trial,voice);
       const output=await api<Synthesis>('/api/synthesize?cancel_on_disconnect=true',{method:'POST',body:JSON.stringify(body),signal:controller.signal});
       if(controller.signal.aborted)return;
       if(!/^\/api\/audio\/[a-zA-Z0-9_-]+\.wav$/.test(output.audio_url)||!output.id||!(output.duration>0))throw new Error('The engine returned an incomplete recording. Try generating the reading again.');
       const result:ReviewPreview={id:output.id,audio_url:output.audio_url,duration:output.duration,text:trial.text,profile_id:voice.id,
-        language:trial.language,generation:body.generation,speed:body.speed,settings_known:true,review_id:trial.reviewId,review_revision:trial.revision};
+        language:trial.language,checkpoint_id:body.checkpoint_id,generation:body.generation,speed:body.speed,settings_known:true,review_id:trial.reviewId,review_revision:trial.revision};
       setTrial({...trial,result});
       try{keepReviewAudition(trial,result);setNotice('Reading ready. Return to audio review to compare it with the original.');}
       catch{setError('Your reading is ready to play here. Browser storage could not keep it for the review.');}
@@ -47,13 +51,15 @@ export default function ReviewVoiceAudition(){
         {resourceError&&<p role="alert">{resourceError}</p>}
         {health&&!refreshing&&!resourceError&&!voice&&<p role="alert">This voice is unavailable. Return to the review and choose a saved voice.</p>}
         {!health&&<p role="status">Connect to Heart to generate this private reading.</p>}
-        {!trial.result&&<button type="button" className="button primary" disabled={busy||!voice||!health} onClick={()=>void render()}>{busy?'Generating the comparison reading…':'Generate comparison reading'}</button>}
+        {voice&&health&&!modelMatches&&<p role="alert">The voice’s speech model changed. Prepare a comparison with the current model in My Voices.</p>}
+        {voice&&health&&modelMatches&&!modelReady&&<p role="status">Set up this voice’s speech runtime in <Link href="/models/">Models &amp; training</Link>.</p>}
+        {!trial.result&&<button type="button" className="button primary" disabled={busy||!modelReady||!modelMatches} onClick={()=>void render()}>{busy?'Generating the comparison reading…':'Generate comparison reading'}</button>}
         {busy&&<button type="button" className="button" onClick={()=>{request.current?.abort();request.current=null;setBusy(false);setNotice('Generation stopped. Your test settings are kept.');}}>Stop generation</button>}
         {trial.result&&<audio controls preload="none" aria-label="Proposed settings reading" src={mediaUrl(trial.result.audio_url)} onError={()=>{setError('This reading could not be played. Check the connection or generate it again.');setTrial({...trial,result:undefined});}}/>}
       </>}
       {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
       <Link className="button" href="/voices/?section=review">Return to audio review</Link>
-      <Link href="/sandbox/">Open my usual sandbox</Link>
+      <Link href="/sandbox/?tab=tts">Open the usual voice test</Link>
     </div>
   </section>;
 }

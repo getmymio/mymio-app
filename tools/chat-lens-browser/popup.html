@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mymio Chat Lens</title>
+  <link rel="stylesheet" href="popup.css">
+  <script defer src="popup.js"></script>
+</head>
+<body>
+  <main>
+    <header><h1>Chat Lens</h1><p id="source" class="muted">Checking this tab…</p></header>
+    <p id="status" class="status" role="status" aria-live="polite" hidden></p>
+    <form id="start" hidden>
+      <label for="code">Pairing code</label>
+      <input id="code" type="password" autocomplete="off" spellcheck="false" maxlength="128" required placeholder="Paste from Chat Lens">
+      <button id="start-reading" type="submit">Start reading</button>
+    </form>
+    <button id="stop-reading" type="button" class="quiet" hidden>Stop reading</button>
+    <a href="http://127.0.0.1:8765/live/chat-lens/" target="_blank" rel="noopener noreferrer">Open Chat Lens in Mymio</a>
+  </main>
+</body>
+</html>

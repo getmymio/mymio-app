@@ -1,7 +1,7 @@
 import {test,expect,type Page} from '@playwright/test';
 import {HEART,mockHeart,silentWav} from './heart-fixture';
 
-const entry=(process.env.MYMIO_LIVE_TEST_PREFIX??'')+'/studio/?tool=video';
+const entry=(process.env.MYMIO_STUDIO_TEST_ENTRY??(process.env.MYMIO_LIVE_TEST_PREFIX??'')+'/studio/')+'?tool=video';
 const base='/api/studio/video/sources',id='b'.repeat(32);
 const source={id,name:'Local broadcast.mp4',duration:120,width:320,height:180,has_audio:true,media_url:base+'/'+id+'/media'};
 
@@ -17,6 +17,9 @@ async function recording(page:Page) {
 
 test('local notes become named cuts without an account, with early-start alignment, edge feedback and deduplication',async({page})=>{
   await recording(page);
+  const tools=page.getByRole('tab',{name:'Tools',exact:true});
+  const cut=page.getByRole('tab',{name:'Cut',exact:true});
+  await tools.click();
   const header=page.locator('summary').filter({hasText:'Clip from a timestamp'});
   const size=await header.boundingBox();
   expect(size!.height).toBeLessThanOrEqual(40);
@@ -29,13 +32,18 @@ test('local notes become named cuts without an account, with early-start alignme
   await page.getByLabel('Time in recording').fill('0:20');
   await expect(page.getByText('In Local broadcast.mp4 · 0:20–0:50')).toBeVisible();
   await page.getByRole('button',{name:'Preview marker'}).click();
+  await cut.click();
+  await page.getByText('Exact times',{exact:true}).click();
   await expect(page.getByLabel('In point',{exact:true})).toHaveValue('0:20');
+  await tools.click();
   await page.getByRole('button',{name:'Add marker to edit'}).click();
+  await expect(page.getByRole('button',{name:'Already in edit'})).toBeDisabled();
+  await cut.click();
   const cuts=page.getByRole('list',{name:'Cuts in export order'});
   await expect(cuts).toContainText('Walkout');
-  await expect(page.getByRole('button',{name:'Already in edit'})).toBeDisabled();
   await page.reload();
   await expect(cuts).toContainText('Walkout');
+  await tools.click();
   await page.getByText('Clip from a timestamp',{exact:true}).click();
   await page.getByLabel('Marker time',{exact:true}).fill('2:00');
   await expect(page.getByText(/after the recording ends/)).toBeVisible();
@@ -62,6 +70,7 @@ test('Twitch markers share a clock match only for their own archive and local re
   await page.getByText('Match broadcast and recording clocks',{exact:true}).click();
   await page.getByLabel('Time in broadcast').fill('5:00');
   await page.getByRole('button',{name:'Add marker to edit'}).click();
+  await page.getByRole('tab',{name:'Cut',exact:true}).click();
   await expect(page.getByRole('list',{name:'Cuts in export order'})).toContainText('0:20 – 0:50');
   await choose('Second marker');
   await expect(page.getByText('In Local broadcast.mp4 · 0:50–1:20')).toBeVisible();
@@ -84,6 +93,7 @@ test('Kick last 30 seconds uses the stream clock and can end on the last frame o
   await page.getByText('Match broadcast and recording clocks',{exact:true}).click();
   await page.getByLabel('Time in broadcast').fill('5:00');
   await page.getByRole('button',{name:'Add marker to edit'}).click();
+  await page.getByRole('tab',{name:'Cut',exact:true}).click();
   const cuts=page.getByRole('list',{name:'Cuts in export order'});
   await expect(cuts).toContainText('Late kickoff');
   await expect(cuts).toContainText('1:30 – 2:00');

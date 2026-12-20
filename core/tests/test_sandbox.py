@@ -647,6 +647,29 @@ def test_voice_rules_use_original_amount_command_tier_and_explicit_profile_overr
     assert routed['profile_id'] == 'alternate' and routed['routing']['matched_rule'] == 0
     assert prepare(client, '[q] Cześć!', amount=25, tier='vip', profile_id='voice', filters=filters)['profile_id'] == 'voice'
     assert prepare(client, '[q] Cześć!', amount=25, tier='vip', profile_id=None, filters=filters, kind='tts')['profile_id'] is None
+    unmatched = prepare(client, '[q] Cześć!', amount=25, tier='vip', profile_id=None, filters=filters, routing=False)
+    assert unmatched['profile_id'] == 'voice' and unmatched['routing']['matched_rule'] is None
+
+
+def test_sandbox_config_copies_the_effective_live_processing_settings(setup):
+    from mymio_heart import processing_presets
+
+    client, store, _ = setup
+    store.data[processing_presets.LIVE_KEY] = {
+        'language': 'pl', 'profile_id': 'voice', 'routing': False, 'mapped_appearance': False,
+        'speech': {'mode': 'automatic', 'quality': 'balanced', 'speed': .9},
+    }
+    store.data['live_queue_settings'] = {'display_seconds': 14, 'review_mode': 'manual', 'cooldown_seconds': 4, 'max_pending': 50}
+    before = deepcopy(store.data)
+    response = client.get('/api/sandbox/config')
+    assert response.status_code == 200, response.text
+    defaults = response.json()['defaults']
+    assert {key: defaults[key] for key in ('language', 'profile_id', 'routed_profile_id', 'routing', 'mapped_appearance', 'display_seconds')} == {
+        'language': 'pl', 'profile_id': 'voice', 'routed_profile_id': 'voice', 'routing': False, 'mapped_appearance': False, 'display_seconds': 14}
+    assert defaults['speech']['mode'] == 'automatic' and defaults['speech']['quality'] == 'balanced' and defaults['speech']['speed'] == .9
+    assert defaults['review'] == {'mode': 'manual', 'model_id': None}
+    assert defaults['queue'] == {'cooldown_seconds': 4, 'max_pending': 50}
+    assert store.data == before
 
 
 def test_render_pins_saved_quality_is_idempotent_and_allows_explicit_private_holds(setup):

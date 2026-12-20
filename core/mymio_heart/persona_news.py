@@ -6,6 +6,7 @@ import re
 
 from . import reply_facts
 from .bing_news import _topic_matches, _topic_words
+from .fish_assets import CHECKPOINT_ID as FISH_CHECKPOINT_ID
 from .native_controls import only_nonverbal
 from .persona_prompts import spoken_format
 
@@ -139,7 +140,7 @@ def _participant_forms(side, language):
 
 
 def _prompt(messages, question, language, reports=(), *, background=False, topic=None, direct_source=False,
-            long_form=False, for_speech=True, reaction_sounds=True):
+            long_form=False, for_speech=True, reaction_sounds=True, checkpoint_id=None):
     position, missing, evidence = _INSTRUCTIONS.get(language, _INSTRUCTIONS['en'])
     if background and not reports:
         missing += ('Przy tym pytaniu encyklopedycznym możesz użyć własnej wiedzy, jeśli masz pewność. ' if language == 'pl'
@@ -227,7 +228,7 @@ def _prompt(messages, question, language, reports=(), *, background=False, topic
                     'Do not attribute actions, decisions, dates or results to anyone. Omit search commentary.')
         if not long_form and not background:
             body += (' Zmieść reakcję w jednym krótkim zdaniu.' if language == 'pl' else ' Keep the reaction to one short sentence.')
-    instructions += spoken_format(language, for_speech=for_speech, reaction_sounds=reaction_sounds)
+    instructions += spoken_format(language, for_speech=for_speech, reaction_sounds=reaction_sounds, checkpoint_id=checkpoint_id)
     # Keep the persona, action, owner instructions and final viewer message.
     # Models with native chat templates may reject two consecutive user turns.
     return [{'role': 'system', 'content': messages[0]['content'] + '\n\n' + instructions + ' /no_think'},
@@ -267,19 +268,19 @@ def _citations_fit(text, picked):
         part.strip() in sources for match in _INLINE_SOURCE_ID.finditer(text) for part in match[1].split(','))
 
 
-def _finished(text, result):
+def _finished(text, result, *, fish=False):
     if result.get('finish_reason') != 'length' or _SENTENCE_BREAK.search(text[-2:]):
         return text
     end = max((boundary.end() for boundary in _SENTENCE_BREAK.finditer(text)), default=0)
     tail = text[end:]
     # A brief dangling phrase can be dropped without deleting an entire
     # unfinished argument. Leave complete audible cues for normal reply cleanup.
-    if end < 32 or len(tail) > 72 or only_nonverbal(_DECORATED_BRACKET.sub(r'\2', tail)):
+    if end < 32 or len(tail) > 72 or only_nonverbal(_DECORATED_BRACKET.sub(r'\2', tail), fish=fish):
         return text
     return text[:end]
 
 
-def _with_sources(result, reports):
+def _with_sources(result, reports, *, fish=False):
     draft = result.get('text')
     if not isinstance(draft, str) or not (source_line := _SOURCE_LINE.match(draft)):
         return None
@@ -292,7 +293,7 @@ def _with_sources(result, reports):
     if (any(index not in allowed for index in picked)
             or len(set(picked)) != len(picked) or not _usable(text, reports)):
         return None
-    return {**result, 'text': _finished(text, result)}, [index - 1 for index in picked]
+    return {**result, 'text': _finished(text, result, fish=fish)}, [index - 1 for index in picked]
 
 
 def _direct_source(facts, question, language, reports, dispute_topic):
@@ -334,28 +335,29 @@ def _specifics_fit(text, question, reports, used):
 
 
 async def generate(facts, messages, question, language, budget, infer, model_id, *,
-                   long_form=False, for_speech=True, reaction_sounds=True):
+                   long_form=False, for_speech=True, reaction_sounds=True, checkpoint_id=None):
     metadata = reply_facts.public_sources(facts) if facts is not None else None
     if facts is None or not facts['requested']:
         return await infer(messages, 'reply', budget), metadata
     all_reports = _reports(facts['sources'])
+    fish = checkpoint_id == FISH_CHECKPOINT_ID
     background = facts.get('kind') == 'background'
     dispute_topic = None if background else _dispute_topic(question, language)
     reports = _dispute_reports(all_reports, question, language) if dispute_topic else all_reports
     if reports:
         direct = _direct_source(facts, question, language, reports, dispute_topic)
         prompt = _prompt(messages, question, language, reports, background=background, direct_source=direct,
-                         long_form=long_form, for_speech=for_speech, reaction_sounds=reaction_sounds)
+                         long_form=long_form, for_speech=for_speech, reaction_sounds=reaction_sounds, checkpoint_id=checkpoint_id)
         if direct:
             draft = await infer(prompt, 'reply', min(budget, 144) if background and not long_form else budget)
             raw = draft.get('text')
             text = _prose(raw)
             report_id = reports[0]['id']
-            accepted = (({**draft, 'text': _finished(text, draft)}, [report_id - 1])
+            accepted = (({**draft, 'text': _finished(text, draft, fish=fish)}, [report_id - 1])
                         if _citations_fit(raw, [report_id]) and _usable(text, reports) else None)
         else:
             draft = await infer(prompt, 'persona-facts', budget + FORMAT_TOKENS)
-            accepted = _with_sources(draft, reports)
+            accepted = _with_sources(draft, reports, fish=fish)
         if accepted is not None:
             result, used = accepted
             if background or (used and _specifics_fit(result['text'], question, reports, used)):
@@ -363,7 +365,7 @@ async def generate(facts, messages, question, language, budget, infer, model_id,
                 return result, {**metadata, 'answer_method': method, 'sources_used': used, 'analysis_model_id': model_id}
     reaction_budget = budget if background else min(budget, _FULL_REACTION_TOKENS if long_form else _REACTION_TOKENS)
     prompt = _prompt(messages, question, language, background=background, topic=dispute_topic,
-                     long_form=long_form, for_speech=for_speech, reaction_sounds=reaction_sounds)
+                     long_form=long_form, for_speech=for_speech, reaction_sounds=reaction_sounds, checkpoint_id=checkpoint_id)
     result = await infer(prompt, 'reply', reaction_budget)
     text = _prose(result.get('text'))
     guarded = not background and not _specifics_fit(text, question, (), ())
@@ -372,7 +374,7 @@ async def generate(facts, messages, question, language, budget, infer, model_id,
         result = {**result, 'finish_reason': 'stop'}
     elif not _usable(text, all_reports):
         raise RuntimeError('The local model did not return a usable persona reaction. Try another chat model or retry.')
-    return {**result, 'text': _finished(text, result)}, {
+    return {**result, 'text': _finished(text, result, fish=fish)}, {
         **metadata, 'answer_method': 'persona_reaction', 'sources_used': [], 'analysis_model_id': model_id,
         **({'reaction_guarded': True} if guarded else {}),
     }

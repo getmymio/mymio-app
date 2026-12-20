@@ -74,7 +74,7 @@ export function OverlaySource({ appearance, dirty, loaded }: { appearance: Appea
   const manualCopyHint=<p role="status" className="source-small-note">The text is selected. Press Ctrl+C or use your device’s Copy action.</p>;
   const copiedCurrent=Boolean(obsUrl&&copiedUrl===obsUrl);
   const sourceGuide=[
-    {icon:Copy,label:'Copy the overlay URL',detail:!health?'Start Mymio to get your saved URL.':error?'Reload settings below to recover your saved URL.':!ready?'Checking the saved URL on this computer.':'Copy the address below. Keep Mymio running while you stream.'},
+    {icon:Copy,label:'Copy the overlay URL',detail:!health?'Start Yap! to get your saved URL.':error?'Reload settings below to recover your saved URL.':!ready?'Checking the saved URL on this computer.':'Copy the address below. Keep Yap! running while you stream.'},
     {icon:Monitor,label:'Add it in OBS',detail:'In your scene, open Sources, choose + then Browser. Paste the URL, set 1920 × 1080 and select OK.'},
     {icon:Radio,label:'Check a test alert',detail:'Send a dashboard test while OBS is off air. Look for the alert in OBS and listen if you chose a voice.'},
   ];
@@ -95,7 +95,7 @@ export function OverlaySource({ appearance, dirty, loaded }: { appearance: Appea
       {ready&&pairing?.enabled&&<p role="status" className="source-small-note">Paste the updated URL above into one OBS Browser Source. <Link href="/streamer/?tab=queue#recent-playback">Recent queue activity</Link> will show when that source plays a voice. The preview link and HTML wrapper use the unpaired source.</p>}
       <div className="stream-context-actions"><OBSControls rules/></div>
       <details className="overlay-disclosure"><summary>Open the live browser source</summary>
-        <p className="source-small-note">The page is transparent between alerts. Send a test from the Streamer dashboard to see it here. For a private donation test, use the <Link href="/sandbox/?tab=donation">Speech Sandbox</Link>.</p>
+        <p className="source-small-note">The page is transparent between alerts. Send a test from the Streamer dashboard to see it here. For a private donation test, use the <Link href="/sandbox/?tab=donation">Greenroom</Link>.</p>
         <a className="button small" href={source} target="_blank" rel="noreferrer"><ExternalLink size={14}/>Open source</a>
       </details>
       <details data-advanced className="overlay-disclosure" onToggle={event=>setCodeOpen(event.currentTarget.open)}><summary>HTML file and embed code</summary><label className="check-label"><input type="checkbox" checked={followRules} onChange={event=>setFollowRules(event.target.checked)}/>HTML wrapper follows saved donation amount rules</label><p className="source-small-note">{followRules?'This file picks up future design changes after you save them.':'This file keeps the visuals shown in the editor. Download it again after changing the design. Voice, intro and background audio follow the alert’s saved rules.'}</p><div className="source-code-heading"><strong>HTML, CSS and JavaScript</strong><button className="icon-button" aria-label="Copy overlay snippet" disabled={!html} onClick={() => void copy(html, 'Overlay snippet')}>{copied === 'Overlay snippet' ? <Check size={16}/> : <Copy size={16}/>}</button></div>

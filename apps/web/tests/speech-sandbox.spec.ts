@@ -22,8 +22,8 @@ async function showAnalysis(page:Page){
 
 test('runs a private, request-scoped pipeline only when asked and keeps saved settings untouched',async({page})=>{
   const heart=await mockSpeechSandbox(page);
-  await page.goto(sandbox);
-  await expect(page.getByRole('heading',{name:'Speech sandbox',exact:true})).toBeVisible();
+  await page.goto(sandbox+'?tab=tts');
+  await expect(page.getByRole('heading',{name:'Greenroom',exact:true})).toBeVisible();
   await donations(page);
   expect(heart.requests).toEqual([]);
   const reading=await options(page,'Text & pronunciation');
@@ -62,7 +62,7 @@ test('runs a private, request-scoped pipeline only when asked and keeps saved se
 
 test('makes generated audio stale after edits and restores only the draft after reload',async({page})=>{
   const heart=await mockSpeechSandbox(page);
-  await page.goto(sandbox);
+  await page.goto(sandbox+'?tab=tts');
   await donations(page);
   await page.getByRole('textbox',{name:'Sandbox message',exact:true}).fill('A private message.');
   await page.getByRole('button',{name:'Test donation',exact:true}).click();
@@ -88,7 +88,7 @@ test('ignores a late analysis after the user changes the message while waiting',
   const heart=await mockSpeechSandbox(page);
   let release!:()=>void;
   heart.control.prepareGate=new Promise<void>(resolve=>{release=resolve;});
-  await page.goto(sandbox);
+  await page.goto(sandbox+'?tab=tts');
   await donations(page);
   await page.getByRole('textbox',{name:'Sandbox message',exact:true}).fill('The first submitted message.');
   await page.getByRole('button',{name:'Test donation',exact:true}).click();
@@ -108,7 +108,7 @@ test('explicitly stops the owned speech attempt and keeps the private draft',asy
   let release!:()=>void;
   heart.control.renderGate=new Promise<void>(resolve=>{release=resolve;});
   try{
-    await page.goto(sandbox);
+    await page.goto(sandbox+'?tab=tts');
     await donations(page);
     const text=page.getByRole('textbox',{name:'Sandbox message',exact:true});
     await text.fill('Keep this private draft.');
@@ -132,7 +132,7 @@ test('uses the routed Polish voice language for action prompt editing while keep
   const heart=await mockSpeechSandbox(page);
   heart.config.profile_languages={['sandbox-voice']:'pl'};
   const english=heart.config.defaults.actions.actions[0].prompts!.en;
-  await page.goto(sandbox);
+  await page.goto(sandbox+'?tab=tts');
   await expect(page.getByText('Automatic language: Polish',{exact:true})).toBeVisible();
   await expect(page.getByRole('textbox',{name:'Sandbox message',exact:true})).toHaveValue(/Cze[śs][ćc]|dziękuj|dziekuj/i);
   await page.getByRole('tab',{name:'Personas',exact:true}).click();
@@ -157,7 +157,7 @@ test('expires private speech access without requiring another edit or playing ca
   await page.clock.install();
   const heart=await mockSpeechSandbox(page);
   heart.control.receipt.expires_at=new Date(Date.now()+60000).toISOString();
-  await page.goto(sandbox);
+  await page.goto(sandbox+'?tab=tts');
   await donations(page);
   await page.getByRole('button',{name:'Test donation',exact:true}).click();
   await expect(page.getByRole('button',{name:'Generate speech',exact:true})).toBeEnabled();
@@ -171,7 +171,7 @@ test('expires private speech access without requiring another edit or playing ca
 
 test('keeps the last valid overlay dimensions while an empty draft blocks playback without rerunning models',async({page})=>{
   const heart=await mockSpeechSandbox(page);
-  await page.setViewportSize({width:320,height:900});await page.goto(sandbox);
+  await page.setViewportSize({width:320,height:900});await page.goto(sandbox+'?tab=tts');
   await donations(page);
   await page.getByRole('button',{name:'Test donation',exact:true}).click();
   await page.getByRole('button',{name:'Open overlay preview',exact:true}).click();
@@ -203,7 +203,7 @@ test('keeps the last valid overlay dimensions while an empty draft blocks playba
 test('shows a deterministic filter rejection without exposing a playable overlay or speech action',async({page})=>{
   const heart=await mockSpeechSandbox(page);
   heart.control.receipt={review:{decision:'block',available:true,reason:'A test word was blocked.'},renderable:false,render_reasons:['The test message was rejected by your filters.'],stages:[{id:'filter-input',label:'Words and character rules',status:'blocked',input_text:'spoiler',output_text:null,seconds:.01,reason:'A test word was blocked.',model_id:null}]};
-  await page.goto(sandbox);await donations(page);await page.getByRole('textbox',{name:'Sandbox message',exact:true}).fill('spoiler');
+  await page.goto(sandbox+'?tab=tts');await donations(page);await page.getByRole('textbox',{name:'Sandbox message',exact:true}).fill('spoiler');
   await page.getByRole('button',{name:'Test donation',exact:true}).click();
   await expect(page.getByText('Blocked by message filters',{exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Generate speech',exact:true})).toBeDisabled();
@@ -218,7 +218,7 @@ test('shows a deterministic filter rejection without exposing a playable overlay
 test('recovers unavailable options and rejects a malformed stored draft without changing live settings',async({page})=>{
   const heart=await mockSpeechSandbox(page);heart.control.configError='The test options are temporarily unavailable.';
   await page.addInitScript(({key})=>sessionStorage.setItem(key,JSON.stringify({version:1,updated_at:Date.now(),input:{kind:'donation',filters:{rules:null}}})),{key:`mymio:speech-sandbox:v1:${API}`});
-  await page.goto(sandbox);
+  await page.goto(sandbox+'?tab=tts');
   await expect(page.locator('main').getByRole('alert')).toContainText('temporarily unavailable');
   heart.control.configError='';await page.getByRole('button',{name:'Retry test options',exact:true}).click();
   await expect(page.getByRole('button',{name:'Generate preview',exact:true})).toBeEnabled();
@@ -228,7 +228,7 @@ test('recovers unavailable options and rejects a malformed stored draft without 
 
 test('resetting test options in plain TTS keeps a usable saved voice while donation routing stays off',async({page})=>{
   const heart=await mockSpeechSandbox(page);
-  await page.goto(sandbox);
+  await page.goto(sandbox+'?tab=tts');
   await expect(page.getByRole('button',{name:'Generate preview',exact:true})).toBeEnabled();
   await expect(page.getByRole('combobox',{name:'What would you like to test?'})).toHaveValue('tts');
   const voice=page.getByRole('combobox',{name:'Sandbox voice profile',exact:true});

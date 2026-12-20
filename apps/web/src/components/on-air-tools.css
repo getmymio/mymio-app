@@ -1,0 +1,31 @@
+.on-air-panel,.on-air-form,.on-air-block,.on-air-source{min-width:0;display:grid;gap:10px}
+.on-air-panel :is(p,h3,h4),.on-air-form :is(p,h3,h4){margin:0}
+.on-air-panel p,.on-air-form small,.on-air-panel small{color:var(--muted)}
+.on-air-panel summary{cursor:pointer}
+.on-air-panel summary>svg,.on-air-widget-summary small>svg,.producer-tool>summary>svg{display:inline-block;vertical-align:text-bottom;margin-inline-end:5px}
+.on-air-picker,.on-air-fields{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.on-air-fields label{min-width:105px}
+.on-air-form label,.on-air-source label{display:grid;gap:5px}
+.on-air-check{display:flex!important;gap:7px;align-items:center}
+.on-air-widget-summary,.on-air-track-list li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.on-air-badge{font-size:.83rem;color:var(--muted)}
+.on-air-badge[data-active="true"]{color:var(--accent)}
+.on-air-form fieldset,.on-air-option-group,.on-air-block,.on-air-source{border:1px solid var(--border);border-radius:8px;padding:10px}
+.on-air-form fieldset{display:grid;gap:7px}
+.on-air-track-list{display:grid;gap:7px;padding:0;list-style:none;max-height:340px;overflow:auto;scrollbar-gutter:stable}
+.on-air-track-list li{padding:8px;border:1px solid var(--border);border-radius:7px;justify-content:flex-start}
+.on-air-track-list li>div:first-child{flex:1;min-width:120px;overflow-wrap:anywhere}
+.on-air-track-list small{display:block}
+.on-air-track-list details[open]{width:100%}
+.on-air-meters{display:grid;gap:6px}
+.on-air-meters>div{display:grid;grid-template-columns:90px minmax(0,1fr) 75px;gap:6px;align-items:center}
+.on-air-meters meter{width:100%}
+.on-air-meters strong{font-variant-numeric:tabular-nums;text-align:right;font-size:.84rem}
+.on-air-graphic-preview{display:grid;gap:6px;padding:18px;min-height:92px;border-inline-start:4px solid;border-radius:9px;color:#f6f7fa;background:#10161d}
+.on-air-graphic-preview strong{font-size:2em;line-height:1.05;overflow-wrap:anywhere}
+.on-air-graphic-preview[data-theme="snow"]{color:#151921;background:#f6f3ed}
+.on-air-graphic-preview[data-theme="clear"]{color:var(--text);background:transparent}
+.on-air-graphic-preview[data-align="center"]{text-align:center;border-inline-start-width:0;border-top:4px solid}
+.on-air-graphic-preview[data-align="right"]{text-align:right;border-inline-start-width:0;border-inline-end:4px solid}
+.on-air-spectrum{height:160px;background:#10161d;border:1px solid #596374;border-radius:8px;padding:12px}
+.on-air-spectrum canvas{width:100%;height:100%;display:block}

@@ -22,7 +22,7 @@ test('a late Live style response cannot claim readiness after Heart disconnects'
   const heart=await mockHeart(page);heart.profiles.push(profile);
   let release!:()=>void,entered!:()=>void;
   const gate=new Promise<void>(resolve=>{release=resolve;}),started=new Promise<void>(resolve=>{entered=resolve;});
-  await page.route(`${HEART}/api/speech-expression/status`,async route=>{
+  await page.route(url=>url.origin===HEART&&url.pathname==='/api/speech-expression/status'&&url.searchParams.get('profile_id')===profile.id,async route=>{
     if(route.request().method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
     entered();await gate;
     await route.fulfill({headers,contentType:'application/json',body:JSON.stringify({enabled:true,available:true,message:null})}).catch(()=>{});

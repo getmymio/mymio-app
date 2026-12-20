@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mymio Backstage Producer</title>
+  <link rel="stylesheet" href="/producer/episode-producer.css">
+  <script defer src="/producer/episode-producer.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div><p class="label">Mymio Live</p><h1>Backstage producer</h1><p id="show" class="muted">Private show controls</p></div>
+      <button id="sign-in" type="button">Open producer desk</button>
+    </header>
+    <p id="failure" role="alert" hidden></p>
+    <section id="desk" hidden aria-label="Private producer desk">
+      <div class="columns">
+        <section class="card" aria-labelledby="current-title">
+          <p class="label" id="active-label">Current cue</p>
+          <h2 id="current-title"></h2>
+          <p id="position" class="muted" role="status"></p>
+          <div class="row" aria-label="Cue controls">
+            <button id="previous" type="button">Previous cue</button>
+            <button id="next" type="button">Next cue</button>
+          </div>
+          <p id="controls-note" class="muted"></p>
+          <div class="row reader-controls">
+            <button id="scroll" type="button">Start scroll</button>
+            <button id="top" type="button">Top</button>
+            <label>Speed <select id="speed"><option value="18">Slow</option><option value="34" selected>Steady</option><option value="60">Fast</option></select></label>
+          </div>
+          <div id="lines" class="reader" tabindex="0" aria-label="Shared show script" role="region"></div>
+        </section>
+        <div class="side">
+          <section class="card" aria-labelledby="guest-status-title">
+            <h2 id="guest-status-title">Guest health</h2>
+            <ul id="guests" class="rows"></ul>
+          </section>
+          <section class="card" aria-labelledby="stage-media">
+            <h2 id="stage-media">Stage media</h2>
+            <p class="muted">Your cue goes to the host for a live take.</p>
+            <ul id="media" class="rows"></ul>
+            <p id="action-note" role="status"></p>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Camera studio · Mymio Live</title>
+  <link rel="stylesheet" href="/api/production/camera/assets/camera.css">
+  <script type="module" src="/api/production/camera/assets/camera.js"></script>
+</head>
+<body>
+<main>
+  <header><div><small>Mymio Live</small><h1>Camera studio</h1></div><a href="/live/streamer/#camera-studio">Back to Streamer</a></header>
+  <p class="status" id="status" role="status" aria-live="polite">Camera off. Start a private preview to check the result.</p>
+  <div class="studio-layout">
+    <section class="panel output-panel" aria-label="Preview and share camera">
+      <div class="preview"><canvas id="program" width="1280" height="720" aria-label="Processed camera preview"></canvas>
+        <span id="live-badge" hidden>Sharing with OBS</span></div>
+      <div class="buttons">
+        <button id="camera-start" type="button" class="primary">Start private preview</button>
+        <button id="share" type="button" disabled>Share processed camera</button>
+        <button id="pause" type="button" disabled>Show holding card</button>
+        <button id="stop" type="button" disabled>Turn camera off</button>
+      </div>
+      <div class="source-line"><label>OBS Browser Source<input id="output-url" type="url" readonly></label><button id="copy" type="button">Copy URL</button></div>
+      <small id="performance" role="status">Camera processing is idle.</small>
+      <details id="raw-details"><summary>Inspect the original privately</summary><video id="raw" muted playsinline aria-label="Original camera preview"></video></details>
+    </section>
+    <section class="panel controls" aria-label="Camera settings">
+      <label>Camera<select id="device"><option value="">System default</option></select></label>
+      <div class="row"><label>Output quality<select id="quality"><option value="balanced">Balanced · 720p / 30 FPS</option><option value="eco">Lower load · 480p / 24 FPS</option><option value="detail">Details · 1080p / 30 FPS</option></select></label>
+        <label>Look<select id="look"><option value="natural">Natural</option><option value="lowlight">Low light</option><option value="cool">Cool studio</option><option value="contrast">High contrast</option></select></label></div>
+      <label>Background<select id="mode"><option value="original">Keep camera background</option><option value="blur">Blur background</option><option value="solid">Replace with a color</option><option value="photo">Replace with an image</option><option value="green">Green screen for OBS</option></select></label>
+      <div id="background-settings" hidden>
+        <label id="color-field">Background color<input type="color" id="color" value="#222733"></label>
+        <label id="photo-field">Background image<input id="photo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+        <label id="blur-field">Background blur<input id="blur" type="range" min="6" max="28" value="14"></label>
+      </div>
+      <div class="toggles">
+        <label><input type="checkbox" id="mirror">Mirror the shared video</label>
+        <label><input type="checkbox" id="frame">Follow my framing</label>
+        <label><input type="checkbox" id="protect">Hide camera if subject tracking drops</label>
+      </div>
+      <details><summary>Fine adjustment</summary>
+        <label>Exposure <output id="light-value"></output><input id="light" type="range" min="65" max="150" value="100"></label>
+        <label>Contrast <output id="contrast-value"></output><input id="contrast" type="range" min="70" max="145" value="100"></label>
+        <label>Saturation <output id="saturation-value"></output><input id="saturation" type="range" min="0" max="175" value="100"></label>
+        <label>Zoom <output id="zoom-value"></output><input id="zoom" type="range" min="100" max="175" value="100"></label>
+      </details>
+      <details><summary>Saved camera looks and fallback</summary>
+        <label>Holding card text<input id="fallback" type="text" value="We’ll be right back" maxlength="68"></label>
+        <label>Saved look<select id="look-library"><option value="">Choose a saved look</option></select></label>
+        <label>Name this look<input id="look-name" maxlength="48" placeholder="Desk camera"></label>
+        <div class="buttons"><button id="save" type="button">Save look</button><button id="remove" type="button" disabled>Remove saved look</button></div>
+      </details>
+    </section>
+  </div>
+</main>
+</body></html>

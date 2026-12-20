@@ -168,7 +168,7 @@ export function ModelHub({ jobs, onDownload, pending }: { jobs: Job[]; onDownloa
   const indexedAt = discovery?.updated_at && Number.isFinite(Date.parse(discovery.updated_at)) ? new Date(discovery.updated_at).toLocaleString() : null;
   const startModel=visible.find(model=>state(model)==='installed')??visible.find(model=>state(model)==='downloadable');
   const startInstalled=Boolean(startModel&&state(startModel)==='installed');
-  const speechReady=Boolean(health?.engine_available&&health.ffmpeg_available!==false);
+  const speechReady=Boolean((health?.omnivoice_available??health?.engine_available)&&health?.ffmpeg_available!==false);
   const startJob=startModel?[...jobs].reverse().find(job=>job.kind===`download:${startModel.id}`):null;
   const startBusy=Boolean(startModel&&(pending===startModel.id||active(startJob)));
 

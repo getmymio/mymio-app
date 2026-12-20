@@ -1,14 +1,17 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from mymio_heart.app import create_app
+from mymio_heart.chat_overlay import featured_events
 
 
 HEADERS = {'X-Mymio-Launchpad': '1', 'Origin': 'http://127.0.0.1:8765'}
 SETUP = '/api/streamer/chat-overlay'
+FEATURED = SETUP + '/featured'
 
 
 @pytest.fixture
@@ -57,6 +60,61 @@ def test_overlay_source_key_is_private_persisted_and_required(client):
             assert error.value.code == code
     with TestClient(create_app(client.app.state.store.root), client=('127.0.0.1', 52002)) as restarted:
         assert restarted.get(SETUP, headers=HEADERS).json()['key'] == source.json()['key']
+
+
+def test_featured_question_has_separate_read_key_and_publishes_to_selected_platforms(client):
+    assert client.get(FEATURED).status_code == 403
+    controls = client.get(FEATURED, headers=HEADERS).json()
+    rolling_key = client.get(SETUP, headers=HEADERS).json()['key']
+    assert controls['card'] is None and controls['key'] != rolling_key
+    assert client.get(FEATURED+'/events', params={'key': rolling_key}).status_code == 403
+    assert client.get(FEATURED+'/events', params={'key': controls['key'], 'platforms':'x'}).status_code == 422
+    incoming(client, event('youtube', 'question', 'Czy mogę dołączyć?', user='Łucja'))
+    app = client.app
+    feed = app.state.integrations.launchpad_feed
+    identifier = next(iter(feed.chat.values()))['id']
+
+    async def subscribe(selection):
+        request = Request({'type':'http','app':app})
+        response = await featured_events(request, controls['key'], selection)
+        assert response.headers['cache-control'] == 'no-store'
+        return response.body_iterator
+
+    youtube = client.portal.call(subscribe, 'youtube')
+    twitch = client.portal.call(subscribe, 'twitch')
+    assert '"card": null' in client.portal.call(anext, youtube)
+    assert '"card": null' in client.portal.call(anext, twitch)
+    command = {'action':'show','source':'chat','id':identifier}
+    assert client.post(FEATURED, json=command).status_code == 403
+    assert client.post(FEATURED, headers={**HEADERS, 'Origin':'https://unrelated.example'}, json=command).status_code == 403
+    saved = client.post(FEATURED, headers=HEADERS, json=command)
+    assert saved.json()['card']['text'] == 'Czy mogę dołączyć?'
+    frame = client.portal.call(anext, youtube)
+    assert 'Łucja' in frame and 'Czy mogę dołączyć?' in frame and identifier not in frame
+    assert '"card": null' in client.portal.call(anext, twitch)
+    assert client.post(FEATURED, headers=HEADERS, json={'action':'clear'}).json()['card'] is None
+    assert '"card": null' in client.portal.call(anext, youtube)
+    client.portal.call(youtube.aclose)
+    client.portal.call(twitch.aclose)
+    assert not app.state.chat_overlay.featured_subscribers
+
+
+def test_private_pins_require_explicit_publication_and_moderators_need_permission(client):
+    headers = {**HEADERS, 'X-Mymio-Cue-Cards':'1'}
+    response = client.post('/api/cue-cards/questions', headers=headers, json={'action':'add','revision':0,'text':'Private question'})
+    identifier = response.json()['questions'][0]['id']
+    assert client.get(FEATURED, headers=HEADERS).json()['card'] is None
+    payload = {'action':'show','source':'pin','id':identifier}
+
+    async def moderator_command(command):
+        return await client.app.state.launchpad.command('featured_question', command, role='moderator')
+
+    with pytest.raises(HTTPException) as error:
+        client.portal.call(moderator_command, payload)
+    assert error.value.status_code == 403
+    assert client.put(FEATURED+'/settings', headers=HEADERS, json={'paired_moderators':True}).json()['paired_moderators'] is True
+    assert client.portal.call(moderator_command, payload)['card']['text'] == 'Private question'
+    assert client.portal.call(moderator_command, {'action':'clear'})['card'] is None
 
 
 def test_three_platforms_merge_and_filter_in_chronological_order(client):

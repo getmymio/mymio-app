@@ -20,7 +20,7 @@ test('Polish expressive reading configures a private draft without changing the 
   heart.config.defaults.expression.enabled=false;heart.config.defaults.speech.mode='natural';
   delete heart.config.defaults.analysis.express_reactions;
   const saved=structuredClone(heart.config.defaults);
-  await page.goto('/sandbox/');
+  await page.goto('/sandbox/?tab=tts');
   await loadExpressiveExample(page);
   await expect(page.getByRole('textbox',{name:'Sandbox message',exact:true})).toHaveValue('Czescwszystkim! Dziekujeza superstream :) ❤️ KEKW');
   await expect(page.getByRole('combobox',{name:'Sandbox language',exact:true})).toHaveValue('pl');
@@ -38,7 +38,7 @@ test('Polish expressive reading configures a private draft without changing the 
 });
 
 test('sandbox sound palette changes its text draft and does not render or dispatch an alert',async({page})=>{
-  const heart=await mockSpeechSandbox(page);await page.goto('/sandbox/');
+  const heart=await mockSpeechSandbox(page);await page.goto('/sandbox/?tab=tts');
   const text=page.getByRole('textbox',{name:'Sandbox message',exact:true});await text.fill('Dziękuję!');
   await page.getByRole('button',{name:'Examples & sounds',exact:true}).click();
   const examples=page.getByRole('dialog',{name:'Examples & vocal sounds',exact:true});
@@ -56,7 +56,7 @@ test('explicit Polish preset selects ready Bielik for repair and delivery only i
   const heart=await mockSpeechSandbox(page);
   heart.config.models.push({...heart.config.models[0],id:POLISH_EXPRESSIVE_MODEL,name:'Bielik 1.5B',language_codes:['pl'],status:'ready'});
   const saved=structuredClone(heart.config.defaults);
-  await page.goto('/sandbox/');
+  await page.goto('/sandbox/?tab=tts');
   await loadExpressiveExample(page);
   const options=await openReadingOptions(page);
   await expect(options.getByRole('combobox',{name:'Sandbox repair model',exact:true})).toHaveValue(POLISH_EXPRESSIVE_MODEL);

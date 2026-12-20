@@ -12,6 +12,7 @@ import pytest
 from mymio_heart.storage import Store
 from mymio_heart.studio_cue_cache import CacheBusy, StudioCueCache, cue_fingerprint
 from omni_test_helpers import bundle
+from test_fish_speech_routing import fish
 from test_speech_memory import speech
 
 
@@ -245,6 +246,19 @@ def test_timeline_rerenders_only_edited_sentence_and_reorders_cached_audio(speec
     assert len(speech.calls) == 7 and forced['cue_cache']['hits'] == 0
     bypass = engine.compile_timeline(blocks, 'reference', 'checkpoint', 1, generation={'seed': 17}, reuse_cues=False)
     assert len(speech.calls) == 10 and not bypass['cue_cache']['enabled']
+
+
+def test_fish_timeline_reuses_unchanged_speech_audio_at_its_native_rate(fish):
+    engine, checkpoint, reference, calls, _, _ = fish
+    engine.store.data['alignment_enabled'] = False
+    blocks = [{'id': 'first', 'text': 'Dzięki!'}, {'id': 'second', 'text': 'Do jutra.'}]
+    first = engine.compile_timeline(blocks, reference['id'], checkpoint['id'], 1, {'seed': 17})
+    assert first['sample_rate'] == 44100 and first['cue_cache']['misses'] == 2
+    assert len(calls) == 2 and engine.store.file('audio', first['id'], 'srt').is_file()
+    blocks[1]['text'] = 'Do zobaczenia!'
+    second = engine.compile_timeline(blocks, reference['id'], checkpoint['id'], 1, {'seed': 17})
+    assert len(calls) == 3 and second['cue_cache']['hits'] == 1
+    assert [block['cache_hit'] for block in second['blocks']] == [True, False]
 
 
 def test_changing_voice_characteristic_invalidates_only_a_matching_cue(speech, tmp_path, monkeypatch):

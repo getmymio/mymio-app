@@ -1,7 +1,7 @@
 import type {GenerationOptions,Health} from './api';
 
 export function canOfferCpu10(health:Health|null):boolean{
-  return Boolean(health?.engine_available&&health.device==='cpu'&&(health.speech_backend_requested??'pytorch')==='pytorch');
+  return Boolean((health?.omnivoice_available??health?.engine_available)&&health?.device==='cpu'&&(health.speech_backend_requested??'pytorch')==='pytorch');
 }
 
 export function cpu10Preset(current:GenerationOptions):GenerationOptions{

@@ -95,6 +95,11 @@ class GenerationSettings(BaseModel):
     generate_while_paused: bool | None = None
 
 
+class AlertMute(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    muted: bool
+
+
 def retained_alerts(items):
     pending = [item for item in items if item["status"] in PENDING]
     terminal = []
@@ -154,12 +159,20 @@ def _audio_error_message(error):
         detail = ' '.join(str(error).split())[:500]
         if detail:
             return detail
-    return 'Check the selected voice and its generation settings in Speech Sandbox. See Observability for the speech operation.'
+    return 'Check the selected voice and its generation settings in Greenroom. See Observability for the speech operation.'
 
 
 def uses_word_reveal(appearance):
     design = appearance or {}
     return design.get('text_animation') != 'none' and 'message' in design.get('block_order', ('message',))
+
+
+def _captured_fish_mood(store, item):
+    from .schemas import DEFAULT_MOOD_INTENSITY
+    from .speech_mood import fish_mood_settings
+
+    saved = item.get('_fish_mood') or (item.get('_processing_settings') or {}).get('expression') or {}
+    return fish_mood_settings(store, saved.get('mood', 'balanced'), saved.get('mood_intensity', DEFAULT_MOOD_INTENSITY))
 
 
 async def _prepare_speech(workspace, item):
@@ -168,6 +181,7 @@ async def _prepare_speech(workspace, item):
     from .donation_analysis import reaction_hints
     from .donation_flow import refresh_saved_reactions, reply_speech_language
     from .expressive_speech import _native_segments, map_render_plan
+    from .fish_assets import CHECKPOINT_ID
     from .language_codes import primary_language
     from .omnivoice_runtime import _report_stage
     from .processing_presets import alert_policy
@@ -177,6 +191,8 @@ async def _prepare_speech(workspace, item):
     profile = workspace.find('profiles', item['profile_id']) if item.get('profile_id') else None
     if item.get('profile_id') and profile is None:
         raise ValueError('The selected voice is no longer in My Voices. Choose a saved voice in Live settings.')
+    fish = (profile or {}).get('checkpoint_id') == CHECKPOINT_ID
+    mood = _captured_fish_mood(workspace, item) if fish else {}
     # A persona's answer already has a known language, even when the operator
     # skips donation cleanup or uses a different default for incoming tips.
     reply_language = reply_speech_language(item) if item.get('source') == 'assistant' else None
@@ -203,8 +219,9 @@ async def _prepare_speech(workspace, item):
         hints = reaction_hints(item['text'])
     context = {**(supplied.get('context') or {}), **(hints or {})}
     _report_stage(workspace, 'Planning live alert delivery')
+    performance = {'checkpoint_id': CHECKPOINT_ID, **mood} if fish else {}
     plan = await plan_text(workspace, spoken, language, supplied or None, allow_inference=profile is not None,
-                           **({'context': context} if context else {}))
+                            **performance, **({'context': context} if context else {}))
     if profile is None:
         return plan, plan, None
 
@@ -214,11 +231,15 @@ async def _prepare_speech(workspace, item):
     generation = mapped.pop('generation')
     segments = _native_segments(mapped['render_segments'])
     first = segments[0]
-    needs_segments = len(segments) > 1 or first.get('pause_after_ms', 0) > 0
+    needs_segments = (len(segments) > 1 or first.get('pause_after_ms', 0) > 0 or
+                      (fish and
+                       (first.get('emotion', 'neutral') != 'neutral' or first.get('speech_type', 'normal') != 'normal'
+                        or first.get('intonation', 'statement') != 'statement' or first.get('acting_cue'))))
     request = SynthesisRequest(text=spoken, profile_id=profile['id'], speech_traits=item.get('_voice_speech_traits'),
                                reference_id=first['reference_id'], checkpoint_id=profile['checkpoint_id'],
                                speed=mapped['speed'] if needs_segments else first['speed'], generation=generation,
                                segments=segments if needs_segments else None,
+                                **mood,
                                align_words=spoken == item['text'] and uses_word_reveal(item.get('appearance'))
                                and (workspace.data.get('live_queue_settings') or {}).get('caption_timing') != 'fast')
     return plan, mapped, request
@@ -643,7 +664,7 @@ class LiveQueue:
         classifier = classifier_status(self.store) if settings.review_mode == "llm" else None
         if view == "full" and classifier is None:
             classifier = {"available": False, "message": "Automatic queue review is turned off."}
-        return {**common, "settings": settings.model_dump(), "active": active, "items": rows,
+        return {**common, "settings": settings.model_dump(), "active": active, "items": rows, "muted": self.muted,
                 "classifier": classifier, "scene": scene, "generation": generation,
                 "retention": "Pending alerts plus up to 200 recent terminal alerts; pending content is bounded to 16 MB."}
 
@@ -745,6 +766,7 @@ class LiveQueue:
         return next(iter(self._queued_for_delivery()), None)
 
     def _reading_signature(self, item):
+        from .fish_assets import CHECKPOINT_ID
         from .reference_comparison import reference_speech_problem
 
         profile = self.store.find('profiles', item['profile_id']) if item.get('profile_id') else None
@@ -781,20 +803,25 @@ class LiveQueue:
         voice = {k: v for k, v in (profile or {}).items() if k != 'name'}
         from .omnivoice_runtime import checkpoint_fingerprint
         try:
-            weights = checkpoint_fingerprint(checkpoint) if checkpoint else None
+            weights = checkpoint_fingerprint(checkpoint, store=self.store) if checkpoint else None
         except (OSError, ValueError, KeyError, TypeError):
             weights = None
+        uses_omnivoice = checkpoint_id != CHECKPOINT_ID
         variant = None
-        if memory.get('speech_backend') == 'openvino':
+        if uses_omnivoice and memory.get('speech_backend') == 'openvino':
             from .openvino_assets import selected_render_stamp
             variant = selected_render_stamp(self.store)
-        vulkan_device = memory.get('speech_vulkan_device') if memory.get('speech_backend') == 'vulkan' else None
+        vulkan_device = memory.get('speech_vulkan_device') if uses_omnivoice and memory.get('speech_backend') == 'vulkan' else None
+        runtime_settings = ([memory.get(k) for k in ('speech_backend', 'speech_cpu_mode', 'speech_cpu_threads')]
+                            if uses_omnivoice else [memory.get('speech_cpu_threads'), _captured_fish_mood(self.store, item)])
+        expression = policy.get('expression', data.get('speech_expression_settings')) or {}
+        expression = {key: value for key, value in expression.items() if key not in ('mood', 'mood_intensity')}
         inputs = [voice, checkpoint, weights, variant, vulkan_device, refs, [item.get(k) for k in keys],
                   not uses_word_reveal(self.scene_policy().get('appearance') or item.get('appearance')),
                   analysis.get('delivery_context'), pending_reactions,
                   data.get('alignment_enabled'), data.get('alignment_backend'), self.settings.caption_timing, data.get('processing_settings'),
-                  [memory.get(k) for k in ('speech_backend','speech_cpu_mode','speech_cpu_threads')],
-                  policy.get('language'), policy.get('speech'), policy.get('expression', data.get('speech_expression_settings')),
+                  runtime_settings,
+                   policy.get('language'), policy.get('speech'), expression,
                   {key: moderation[key] for key in ModerationSettings.model_fields if key in moderation}]
         return hashlib.sha256(json.dumps(inputs, sort_keys=True, ensure_ascii=False).encode()).digest()
 
@@ -935,6 +962,7 @@ class LiveQueue:
                 self.rendering_id = None
 
     async def _prepare_reading(self, item, *, ahead):
+        from .fish_assets import CHECKPOINT_ID
         from .processing_presets import alert_store
         from .speech_scheduler import live_speech_request
         from .speech_traits import allow_trait_text
@@ -964,14 +992,17 @@ class LiveQueue:
                 reading.timing = {'preparation_seconds': round(render_started-started,4),
                                   'render_service_seconds': round(perf_counter()-render_started,4),
                                   'audio_seconds': reading.result.get('duration',0),
+                                  'checkpoint_id': request.checkpoint_id,
                                   'render_group_count': len(reading.mapped['render_segments']),
                                   'word_alignment_requested': request.align_words}
-                for field in ('backend_requested', 'backend_used', 'backend_fallback_reason', 'backend_variant', 'word_timing'):
+                for field in ('backend_requested', 'backend_used', 'backend_fallback_reason', 'backend_variant',
+                              'word_timing', 'fish_runtime', 'fish_mood'):
                     if reading.result.get(field) is not None:
                         reading.timing[field] = reading.result[field]
                 if reading.result.get('backend_spans'):
                     reading.timing['native_passages'] = sum(span.get('passage_count', 1) for span in reading.result['backend_spans'])
-                reading.timing['num_step'] = request.generation.num_step if request.generation else 32
+                if request.checkpoint_id != CHECKPOINT_ID:
+                    reading.timing['num_step'] = request.generation.num_step if request.generation else 32
                 native = reading.result.get('render_timings') or {}
                 if native.get('total_seconds') is not None:
                     reading.timing['render_timings'] = native
@@ -1360,7 +1391,7 @@ def preparing_for_playback(item):
 
 async def ground_control(request: Request, action: Literal['mute', 'skip', 'replay'], *,
                          muted: bool | None = None, alert_id: str | None = None):
-    """Operate Mymio's own alert output from an authorized Launchpad client."""
+    """Operate Yap!'s own alert output from its operator controls."""
     queue = manager(request)
     if action == 'mute':
         if muted is None:
@@ -1378,6 +1409,8 @@ async def ground_control(request: Request, action: Literal['mute', 'skip', 'repl
                      if value['status'] == 'delivering' and value.get('delivery_phase') == 'displaying'), None)
         if not item or (alert_id and item['id'] != alert_id):
             raise HTTPException(409, 'That alert is no longer on screen.')
+        if item.get('kind') == 'avatar_interaction':
+            raise HTTPException(409, 'This Facecast effect has already started and cannot be skipped.')
         try:
             skipped = queue.transition(item['id'], expected={'delivering'}, status='rejected',
                                        delivery_phase='skipped', review_reason='Skipped during playback by you.')
@@ -1411,6 +1444,24 @@ async def ground_control(request: Request, action: Literal['mute', 'skip', 'repl
     if replay['status'] == 'rejected':
         raise HTTPException(409, replay['review_reason'])
     return {'message': 'Replay sent to the alert queue.', 'alert': action_result(queue.store, replay, 'operator')}
+
+
+@router.put('/mute')
+async def mute_alert_audio(payload: AlertMute, request: Request, view: Literal['full', 'operator'] = 'full'):
+    await ground_control(request, 'mute', muted=payload.muted)
+    return manager(request).snapshot(view)
+
+
+@router.post('/{identifier}/skip')
+async def skip_live_alert(identifier: str, request: Request, view: Literal['full', 'operator'] = 'full'):
+    await ground_control(request, 'skip', alert_id=identifier)
+    return manager(request).snapshot(view)
+
+
+@router.post('/{identifier}/replay')
+async def replay_live_alert(identifier: str, request: Request, view: Literal['full', 'operator'] = 'full'):
+    await ground_control(request, 'replay', alert_id=identifier)
+    return manager(request).snapshot(view)
 
 
 @router.post("/{identifier}/approve")

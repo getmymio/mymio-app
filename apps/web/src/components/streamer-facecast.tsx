@@ -1,14 +1,16 @@
 'use client';
 
-import {ExternalLink,Layers,Palette,ScanFace} from 'lucide-react';
+import {Camera,ExternalLink,Layers,Palette,ScanFace} from 'lucide-react';
 import {addOnsHref, canOpenAddOn, type Extension} from '@/lib/add-ons';
+import {appUrl} from '@/lib/application';
 import {useAddOns} from './add-ons-context';
-import {FacecastGameTools} from './facecast-scoreboard';
+import {useHeart} from './heart-context';
+import {CameraStudio} from './camera-studio';
 import './streamer-facecast.css';
 
 function FacecastAvailability({extension, version, checking}: {extension?: Extension; version: 'V1' | 'V2'; checking: boolean}) {
   const id = version === 'V1' ? 'facecast-v1' : 'facecast-v2';
-  const message = extension?.restart_required ? 'Reopen Mymio to finish activating this add-on.'
+  const message = extension?.restart_required ? 'Reopen Yap! to finish activating this add-on.'
     : extension?.status === 'installing' ? 'Installation is in progress.'
     : extension?.status === 'available' ? 'Install this add-on to use its avatar and camera tools.'
     : extension?.status === 'error' ? 'Installation needs attention.'
@@ -27,6 +29,7 @@ function FacecastAvailability({extension, version, checking}: {extension?: Exten
 
 export function StreamerFacecast(){
   const {extensions, loadError} = useAddOns();
+  const {health} = useHeart();
   const v1 = extensions?.find(item=>item.id==='facecast-v1');
   const v2 = extensions?.find(item=>item.id==='facecast-v2');
   const facecast = v1 && canOpenAddOn(v1) ? v1.open_path : null;
@@ -35,6 +38,8 @@ export function StreamerFacecast(){
   const checking = !extensions && !loadError;
 
   return <div className="streamer-facecast">
+    <CameraStudio online={Boolean(health)}/>
+    <a className="button" href={appUrl('live','/sandbox/?tab=guests')}><Camera size={16}/>Open video guest room</a>
     {facecast ? <div className="facecast-entry-grid" role="group" aria-label="Facecast V1">
       <section className="panel facecast-entry-card facecast-entry-avatar" aria-labelledby="facecast-avatar-heading">
         <div className="facecast-entry-heading">
@@ -95,13 +100,12 @@ export function StreamerFacecast(){
         <a className="button" href={facecastV2+'?workspace=effects'} target="_blank" rel="noopener noreferrer">Open V2 camera effects <ExternalLink size={14} aria-hidden="true"/></a>
       </div>
     </section> : <FacecastAvailability extension={v2} version="V2" checking={checking}/>}
-    <FacecastGameTools/>
     <details className="panel facecast-entry-shared-help facecast-entry-help">
       <summary>Use a webcam already open in OBS</summary>
       <p>In OBS, open the gear next to <strong>Start Virtual Camera</strong>. Set <strong>Output Type</strong> to <strong>Source</strong> and choose your physical webcam. This keeps the Facecast output out of its own camera feed.</p>
       <p>Start the virtual camera, then choose <strong>OBS Virtual Camera</strong> under <strong>Tracking → Camera source</strong> in Facecast. Use <strong>Refresh cameras</strong> if needed.</p>
       <p>To reload an existing Facecast Browser Source, open its properties in OBS and select <strong>Refresh cache of current page</strong>.</p>
-      <p>Keep Mymio Live running while OBS uses a Facecast source.</p>
+      <p>Keep Yap! running while OBS uses a Facecast source.</p>
     </details>
   </div>;
 }

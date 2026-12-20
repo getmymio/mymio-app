@@ -18,7 +18,7 @@ test('restores a pending WAV and its exact metadata across navigation and reload
   await page.getByRole('tab',{name:'Record microphone',exact:true}).click();
   await capture.getByRole('slider', { name: 'Microphone volume', exact: true }).fill('1.4');
   await expect(capture.getByText('Your audio and words are kept as a browser draft for up to 7 days.', { exact: false })).toBeVisible();
-  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Speech sandbox'}).click();
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Greenroom'}).click();
   await expect(page).toHaveURL(/\/sandbox\//);
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'My voices'}).click();
   await page.locator('#voice-library-tab-create').click();

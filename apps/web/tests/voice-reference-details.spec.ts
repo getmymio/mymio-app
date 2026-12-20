@@ -56,6 +56,40 @@ test('repairs a blocked voice in Simple view and returns to the pending profile 
   expect(fixture.profile.name).toBe('Repair voice');
 });
 
+test('Live saves a pending voice with the language corrected on its reference recording',async({page})=>{
+  const fixture=await referenceFixture(page,'simple');
+  const [recording]=fixture.refs;
+  recording.language_id='en';
+  fixture.profile.samples![0].language_id='en';
+  await page.route(`${HEART}/api/references/${recording.id}`,async route=>{
+    if(route.request().method()==='OPTIONS')return route.fulfill({headers,status:204});
+    const changes=route.request().postDataJSON();
+    Object.assign(recording,changes);
+    fixture.profile.samples![0].language_id=changes.language_id;
+    return route.fulfill({headers,json:recording});
+  });
+  await page.route(`${HEART}/api/profiles/${fixture.profile.id}`,async route=>{
+    if(route.request().method()==='OPTIONS')return route.fulfill({headers,status:204});
+    expect(route.request().method()).toBe('PUT');
+    const voice=route.request().postDataJSON() as Profile;
+    expect(voice.samples?.find(sample=>sample.reference_id===recording.id)?.language_id).toBe('pl');
+    Object.assign(fixture.profile,voice);
+    return route.fulfill({headers,json:fixture.profile});
+  });
+  await page.goto((process.env.MYMIO_LIVE_TEST_PREFIX??'')+'/voices/');
+  await page.getByRole('button',{name:'Edit Repair voice',exact:true}).click();
+  const form=page.locator('#create-voice-profile');
+  await form.getByRole('textbox',{name:'Voice name',exact:true}).fill('Naprawiony głos');
+  await form.getByRole('button',{name:'Add words for Needs a transcript',exact:true}).press('Enter');
+  await editor(page).getByRole('textbox',{name:'Exact recording transcript',exact:true}).fill('Zażółć gęślą jaźń.');
+  await editor(page).getByLabel('Recording language').selectOption('pl');
+  await editor(page).getByRole('button',{name:'Save recording changes',exact:true}).click();
+  await editor(page).getByRole('button',{name:'Return to voice draft',exact:true}).click();
+  await form.getByRole('button',{name:'Save profile changes',exact:true}).click();
+  await expect(page.getByRole('heading',{name:/Naprawiony głos/}).first()).toBeVisible();
+  expect(fixture.profile.name).toBe('Naprawiony głos');
+});
+
 test('a streamer can save, reopen and turn off vocal texture for one recording',async({page})=>{
   const fixture=await referenceFixture(page);
   const ref=fixture.refs[0];

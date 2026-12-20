@@ -84,13 +84,18 @@ def _enabled_from_filter(details: dict) -> bool:
 
 class LaunchpadOBSConnection(OBSConnection):
     timeout_seconds = 5
-    # Inputs, Filters and Outputs (ReplayBufferSaved). No high-volume subscriptions.
-    event_subscriptions = OBSConnection.event_subscriptions | (1 << 3) | (1 << 5) | (1 << 6)
+    # Inputs, Filters, Outputs, Scene Items and Media Inputs. No high-volume subscriptions.
+    event_subscriptions = OBSConnection.event_subscriptions | (1 << 3) | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 8)
 
     def __init__(self, store, events, wake):
         super().__init__(store, events, wake)
         self.replay = OBSReplay(self)
         self.studio_recordings = None
+        self.greenroom = None
+        self.production = None
+        self.production_replay = None
+        self.audio_mixer = None
+        self.on_air_music = None
         self.record_start_lock = asyncio.Lock()
         self._action_replies: dict[str, asyncio.Future] = {}
         self._action_lock = asyncio.Lock()
@@ -113,6 +118,12 @@ class LaunchpadOBSConnection(OBSConnection):
     async def changed(self):
         if self.status != 'connected':
             self.replay.disconnected()
+            if self.audio_mixer is not None:
+                self.audio_mixer.connection_lost()
+            if self.production is not None:
+                self.production.connection_lost()
+            if self.greenroom is not None:
+                self.greenroom.connection_changed()
             self._mute_holds.clear()
             self._larynx_epoch += 1
             self._larynx_holds.clear()
@@ -143,12 +154,22 @@ class LaunchpadOBSConnection(OBSConnection):
         if self.status == 'connected' and isinstance(data, dict) and frame.get('op') == 5:
             value = data.get('eventData')
             if isinstance(value, dict):
-                if data.get('eventType') == 'ReplayBufferSaved':
+                event_type = data.get('eventType')
+                private = self.greenroom is not None and self.greenroom.observe_event(self.socket, event_type, value)
+                if event_type == 'ReplayBufferSaved':
                     self.replay.saved_event(value.get('savedReplayPath'))
-                elif data.get('eventType') in ('RecordStateChanged', 'RecordFileChanged') and self.studio_recordings is not None:
-                    self.studio_recordings.observe_event(self.socket, data['eventType'], value)
-                self._mute_event(data.get('eventType'), value)
-                self._larynx_event(data.get('eventType'), value)
+                elif event_type in ('RecordStateChanged', 'RecordFileChanged') and self.studio_recordings is not None and not private:
+                    self.studio_recordings.observe_event(self.socket, event_type, value)
+                self._mute_event(event_type, value)
+                self._larynx_event(event_type, value)
+                if self.production is not None:
+                    self.production.observe_event(self.socket, event_type, value)
+                if self.production_replay is not None:
+                    self.production_replay.observe_event(self.socket, event_type, value)
+                if self.audio_mixer is not None:
+                    self.audio_mixer.observe_event(self.socket, event_type, value)
+                if self.on_air_music is not None:
+                    self.on_air_music.observe(self.socket, event_type, value)
         await super()._frame(frame)
 
     def _larynx_event(self, event, data):
@@ -286,7 +307,7 @@ class LaunchpadOBSConnection(OBSConnection):
         if not isinstance(status, dict) or ack.get('requestType') != kind or not isinstance(status.get('result'), bool):
             raise HTTPException(502, 'OBS returned an incomplete confirmation. Check the source in OBS.')
         if not status['result']:
-            raise OBSRequestRejected(409, failure)
+            raise OBSRequestRejected(409, failure, obs_code=status.get('code'))
         response = ack.get('responseData', {})
         if not isinstance(response, dict):
             raise HTTPException(502, 'OBS returned an unreadable response. Check the source in OBS.')
@@ -460,6 +481,9 @@ class LaunchpadOBSConnection(OBSConnection):
     async def program_image(self) -> tuple[str, str]:
         socket = self._connected_socket()
         scene = self.scene or await self._program_scene(socket)
+        return scene, await self.scene_image(socket, scene)
+
+    async def scene_image(self, socket, scene: str) -> str:
         response = await self._request(socket, 'GetSourceScreenshot', {
             'sourceName': scene, 'imageFormat': 'jpg', 'imageWidth': 480, 'imageHeight': 270,
             'imageCompressionQuality': 55,
@@ -470,7 +494,7 @@ class LaunchpadOBSConnection(OBSConnection):
             if mime in {'data:image/jpeg;base64', 'data:image/jpg;base64'}:
                 try:
                     if base64.b64decode(data, validate=True).startswith(b'\xff\xd8\xff'):
-                        return scene, 'data:image/jpeg;base64,' + data
+                        return 'data:image/jpeg;base64,' + data
                 except (ValueError, binascii.Error):
                     pass
         raise HTTPException(502, 'OBS did not return a valid preview image.')
@@ -487,6 +511,8 @@ class LaunchpadOBSConnection(OBSConnection):
         return item_id, enabled
 
     async def _set_visible(self, socket, scene: str, item_id: int, enabled: bool):
+        if enabled and self.audio_mixer is not None and self.audio_mixer.blocks_reveal(scene, item_id):
+            raise HTTPException(409, 'Restore this source through Privacy Shield before showing it from Launchpad.')
         await self._request(socket, 'SetSceneItemEnabled', {
             'sceneName': scene, 'sceneItemId': item_id, 'sceneItemEnabled': enabled,
         }, f'OBS could not change the source in “{scene}”. Refresh its scene items.')
@@ -535,6 +561,8 @@ class LaunchpadOBSConnection(OBSConnection):
         return muted
 
     async def _set_mute(self, socket, source, muted):
+        if not muted and self.audio_mixer is not None and self.audio_mixer.blocks_unmute(source):
+            raise HTTPException(409, 'Restore this input through Privacy Shield before unmuting it from Launchpad.')
         await self._request(socket, 'SetInputMute', {'inputName': source, 'inputMuted': muted},
                             f'OBS could not change the mute state for “{source}”. Choose an input with audio.')
 

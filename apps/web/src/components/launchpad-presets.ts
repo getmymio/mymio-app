@@ -74,6 +74,7 @@ const chooseAudio='Choose the OBS audio input.';
 const chooseSource='Choose a source in the scene that should change.';
 const chooseFilter='Choose your OBS audio input and its Larynx-FX filter.';
 const chooseCounter='Choose the counter this button will update.';
+const hasMediaPlaylists=(state:PadState)=>state.media_playlists!=null;
 const larynxTarget={source:'',filter_name:defaultLarynxFilter};
 
 const needsCounter=(state:PadState)=>state.stream_tools?.counters.length?undefined:'Create a counter in Streamer → Tools';
@@ -159,6 +160,17 @@ export const padPresets:readonly PadPreset[]=[
     {setup:'Choose the media source already configured in OBS.',terms:['video','stinger','sound','music','clip','replay']}),
   preset('obs-show-restart-media','Show and play OBS media','OBS','play','Show a video or audio source and restart it in one press.',[{action:'obs_media',source:'',show:true}],
     {setup:'Choose the media source and the scene where it should appear.',terms:['video','stinger','sound','music','clip']}),
+  preset('media-playlist-play','Play media playlist','OBS','play','Play the first clip of a saved playlist.',
+    [{action:'media_playlist',operation:'play'}],{available:hasMediaPlaylists,setup:'Choose the saved playlist to play.',
+      readiness:state=>state.media_playlists?.length?undefined:'Save a playlist in Streamer first.',terms:['video','clip','media','playlist']}),
+  preset('media-playlist-next','Next playlist clip','OBS','skip','Advance the active playlist to its next clip.',
+    [{action:'media_playlist',operation:'next'}],{available:hasMediaPlaylists,terms:['video','skip','media','playlist']}),
+  preset('media-playlist-pause','Pause playlist','OBS','pause','Pause the clip playing in the active playlist.',
+    [{action:'media_playlist',operation:'pause'}],{available:hasMediaPlaylists,terms:['video','media','playlist']}),
+  preset('media-playlist-resume','Resume playlist','OBS','play','Continue the current clip where playback paused.',
+    [{action:'media_playlist',operation:'resume'}],{available:hasMediaPlaylists,terms:['video','unpause','media','playlist']}),
+  preset('media-playlist-stop','Stop playlist','OBS','power','End playback using the playlist’s saved finish behavior.',
+    [{action:'media_playlist',operation:'stop'}],{available:hasMediaPlaylists,terms:['video','media','playlist','return']}),
 
   preset('while-held-effect','While-held effect','Larynx-FX','voice','Apply a voice effect while held. Restore the previous effect and bypass state on release.',
     [{action:'obs_larynx_temporary',...larynxTarget,preset:null,bypass:false}],
@@ -221,6 +233,30 @@ export const padPresets:readonly PadPreset[]=[
   preset('resume-countdown','Resume countdown','Stream tools','play','Continue a paused countdown.',[resumeCountdown],{terms:['timer','break','widget']}),
   preset('reset-countdown','Reset countdown','Stream tools','wait','Return the countdown to its saved duration.',[resetCountdown],{terms:['timer','break','widget']}),
   preset('restart-countdown','Restart countdown','Stream tools','wait','Reset and immediately start the countdown.',[resetCountdown,startCountdown],{terms:['timer','break','widget','macro']}),
+  preset('show-lower-third','Show lower third','Stream tools','overlay','Display the saved lower third on its Browser Source.',
+    [{action:'on_air_widget',widget:'lower-third',visible:true}],{terms:['title','guest','widget','OBS']}),
+  preset('hide-lower-third','Hide lower third','Stream tools','overlay','Clear the lower third from its Browser Source.',
+    [{action:'on_air_widget',widget:'lower-third',visible:false}],{terms:['title','guest','widget','OBS']}),
+  preset('show-sponsor-card','Show sponsor card','Stream tools','overlay','Display the saved sponsor card.',
+    [{action:'on_air_widget',widget:'sponsor',visible:true}],{terms:['sponsor','graphic','widget']}),
+  preset('hide-sponsor-card','Hide sponsor card','Stream tools','overlay','Clear the sponsor card.',
+    [{action:'on_air_widget',widget:'sponsor',visible:false}],{terms:['sponsor','graphic','widget']}),
+  preset('cue-cards-next','Next cue','Stream tools','next','Advance the current Cue Cards show to its next segment.',[{action:'cue_step',direction:'next'}],
+    {available:state=>state.cue_cards_controls===true,terms:['cue cards','producer','show plan','run of show']}),
+  preset('cue-cards-previous','Previous cue','Stream tools','previous','Return to the previous segment in your Cue Cards show.',[{action:'cue_step',direction:'previous'}],
+    {available:state=>state.cue_cards_controls===true,terms:['cue cards','producer','show plan','run of show']}),
+  preset('clear-featured-question','Clear featured question','Stream tools','chat','Remove the current question from its OBS Browser Source.',[{action:'clear_featured_question'}],
+    {available:state=>Boolean(state.featured_question),terms:['question','chat','overlay','hide']}),
+  preset('mark-show-highlight','Mark highlight','Stream tools','flag','Mark the current moment for editing in Studio.',[{action:'show_highlight'}],
+    {available:state=>state.show_highlights_controls===true,terms:['marker','clip','OBS','Studio','show timeline']}),
+  preset('viewer-highlight-capture','Capture highlight for review','Stream tools','scene','Save the last moments from OBS for review and export.',[{action:'viewer_highlight'}],
+    {available:state=>state.viewer_highlight_controls===true,terms:['clip','GIF','replay','viewer highlight']}),
+  preset('pause-interaction-effects','Pause and clear effects','Stream tools','pause','Freeze incoming interaction rules and clear the active visual effects.',[{action:'interaction_control',operation:'pause_clear'}],
+    {available:state=>state.interaction_recipes!=null,terms:['interactions','reset','safety','stop','overlay']}),
+  preset('resume-interaction-effects','Resume interaction effects','Stream tools','play','Allow saved interaction rules to receive new events again.',[{action:'interaction_control',operation:'resume'}],
+    {available:state=>state.interaction_recipes!=null,terms:['interactions','physics','overlay']}),
+  preset('play-interaction-recipe','Run an interaction recipe','Stream tools','launch','Play a saved interaction from this button.',[{action:'run_interaction',recipe_id:''}],
+    {available:state=>Boolean(state.interaction_recipes?.length),setup:'Choose an enabled interaction recipe.',terms:['interactions','chat','effects','prop']}),
   preset('start-quiet-break','Start a quiet break','Stream tools','wait','Pause alerts and start a fresh break countdown.',[pauseAlerts,resetCountdown,startCountdown],
     {terms:['BRB','timer','macro','intermission']}),
   preset('finish-quiet-break','Finish a quiet break','Stream tools','live','Clear the countdown and resume alert delivery.',[resetCountdown,resumeAlerts],{terms:['BRB','timer','macro','intermission']}),

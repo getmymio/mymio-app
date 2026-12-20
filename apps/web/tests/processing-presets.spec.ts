@@ -19,7 +19,7 @@ test('loading and saving shared processing settings preserves private content an
   input.chat.enabled=true;input.chat.extra_prompt='PRIVATE PERSONA PROMPT';input.actions.actions[0].extra_prompt='PRIVATE ACTION PROMPT';
   const before=structuredClone(input);
   await page.addInitScript(({key,input,appearance})=>sessionStorage.setItem(key,JSON.stringify({version:1,updated_at:Date.now(),input,appearance,mapped_appearance:true,display_seconds:8})),{key:`mymio:speech-sandbox:v1:${API}`,input,appearance:fixture.config.appearance});
-  await page.goto('/sandbox/');const picker=page.getByRole('combobox',{name:'Sandbox processing preset',exact:true});
+  await page.goto('/sandbox/?tab=tts');const picker=page.getByRole('combobox',{name:'Sandbox processing preset',exact:true});
   await presets(page);await picker.selectOption('polish-clean');await page.getByRole('button',{name:'Load into test',exact:true}).click();
   await expect(page.getByRole('textbox',{name:'Sandbox message',exact:true})).toHaveValue(before.text);
   await expect(page.getByRole('combobox',{name:'Sandbox language',exact:true})).toHaveValue('pl');
@@ -42,7 +42,7 @@ test('loading and saving shared processing settings preserves private content an
 test('sandbox fluent phrasing is private and is included when explicitly saving a processing preset',async({page})=>{
   const fixture=await mockProcessingPresets(page);
   fixture.config.defaults.expression.render_grouping='precise';
-  await page.goto('/sandbox/');
+  await page.goto('/sandbox/?tab=tts');
   await page.getByRole('combobox',{name:'What would you like to test?'}).selectOption('donation');
   const options=await testOptions(page,'Voice & delivery');
   await options.getByRole('combobox',{name:'Sandbox speaking style'}).selectOption('automatic');
@@ -79,7 +79,7 @@ test('a saved sandbox preset can be previewed and explicitly applied in Streamer
 test('custom presets can be updated, renamed and deleted while applied settings stay unchanged',async({page})=>{
   const fixture=await mockProcessingPresets(page),input=initialSandbox(fixture.config),settings=captureProcessing(input,fixture.config.appearance,true,8);
   fixture.presets.push({id:'personal',name:'My setup',description:'Original',builtin:false,settings,issues:[]});
-  await page.goto('/sandbox/');await presets(page);await page.getByRole('combobox',{name:'Sandbox processing preset',exact:true}).selectOption('personal');await page.getByRole('button',{name:'Load into test',exact:true}).click();
+  await page.goto('/sandbox/?tab=tts');await presets(page);await page.getByRole('combobox',{name:'Sandbox processing preset',exact:true}).selectOption('personal');await page.getByRole('button',{name:'Load into test',exact:true}).click();
   await page.getByRole('combobox',{name:'Sandbox language',exact:true}).selectOption('pl');await presets(page);await expect(page.getByText('· Modified',{exact:false})).toBeVisible();
   await page.getByRole('button',{name:'Update selected preset',exact:true}).click();await expect.poll(()=>fixture.presets.find(row=>row.id==='personal')!.settings.language).toBe('pl');
   await page.getByRole('button',{name:'Rename',exact:true}).click();let dialog=page.getByRole('dialog',{name:'Rename processing preset',exact:true});
@@ -101,7 +101,7 @@ test('missing resources block live apply but the preset can be opened in Sandbox
 });
 
 test('save failure keeps the form and draft and mobile modal keyboard focus returns to its trigger',async({page})=>{
-  const fixture=await mockProcessingPresets(page);await page.setViewportSize({width:320,height:900});await page.goto('/sandbox/');
+  const fixture=await mockProcessingPresets(page);await page.setViewportSize({width:320,height:900});await page.goto('/sandbox/?tab=tts');
   await presets(page);
   await page.getByRole('button',{name:'Save current settings as preset',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Save processing preset',exact:true});
   await dialog.getByRole('textbox',{name:'Preset name',exact:true}).fill('Keep my draft');fixture.presetState.saveError='Preset storage is temporarily unavailable.';

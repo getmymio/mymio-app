@@ -1,0 +1,13 @@
+.sve-keymap { display: grid; gap: 12px; }
+.sve-keymap > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.sve-keymap-list { display: grid; list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.sve-keymap-list li {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, auto) auto;
+  align-items: center; gap: 10px; min-height: 46px; padding: 4px 0;
+  border-bottom: 1px solid var(--border); font-size: 13px;
+}
+.sve-keymap-binding[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sve-keymap-binding kbd { color: var(--text); font: 12px ui-monospace, Consolas, monospace; }
+.sve-keymap .sve-keymap-status { min-height: 1.6em; }
+.sve-keymap .sve-keymap-status.is-error { color: #f4b5a6; }
+.sve-keymap-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }

@@ -118,7 +118,21 @@ async def compare_recordings(payload: TakeComparison, request: Request):
 @router.post('/{reference_id}/speaker-check')
 async def recheck_speaker(reference_id: str, request: Request):
     from .request_receipts import owned_thread
-    return public_reference(await owned_thread(check_saved_take, request.app.state.store, reference_id))
+    result = await owned_thread(check_saved_take, request.app.state.store, reference_id)
+    refresh_queued_voices(request.app.state, reference_id)
+    return public_reference(result)
+
+
+def refresh_queued_voices(state, reference_id):
+    queue = getattr(state, 'live_queue', None)
+    if queue is None:
+        return
+    with state.store.lock:
+        profiles = [profile['id'] for profile in state.store.data['profiles']
+                    if profile.get('reference_id') == reference_id or
+                    any(take['reference_id'] == reference_id for take in profile.get('samples', []))]
+    for profile_id in profiles:
+        queue.voice_changed(profile_id)
 
 
 def prepare_take_comparison(store, identifiers):
@@ -209,4 +223,6 @@ async def edit_reference(reference_id: str, payload: ReferenceDetails, request: 
             store.data['references'] = previous
             store.data['profiles'] = previous_profiles
             raise HTTPException(503, 'The recording details could not be saved. Your previous details and audio are kept; check free space and retry.') from error
+    if any(updated.get(key) != original.get(key) for key in ('transcript', 'language_id', 'preserve_performance')):
+        refresh_queued_voices(request.app.state, reference_id)
     return public_reference(updated)

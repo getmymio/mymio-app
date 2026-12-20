@@ -44,8 +44,9 @@ export function StudioVoiceCommand({connected,buffer}: {connected:boolean;buffer
     {open&&<div className="studio-voice-body">
       <label>When I say “record video”<select value={selected} disabled={armed} onChange={e=>setMode(e.target.value as VoiceCommandMode)}>
         <option value="replay">Save the last moments</option><option value="record">Start recording from now</option>
+        {selected==='highlight'&&<option value="highlight">Mark highlights</option>}
       </select></label>
-      <p>{selected==='replay'?'The command saves the footage already in the Replay Buffer to Studio. Listening stays on for the next play.':'The command starts recording in OBS and disarms the microphone. Stop in OBS, then look for the file under Finished OBS recordings.'}</p>
+      <p>{selected==='highlight'?'The show timeline is listening for “mark highlight”.':selected==='replay'?'The command saves the footage already in the Replay Buffer to Studio. Listening stays on for the next play.':'The command starts recording in OBS and disarms the microphone. Stop in OBS, then look for the file under Finished OBS recordings.'}</p>
       {selected==='record'&&<StudioRecordingCueSettings armed={armed||availability?.armed===true}/>}
       {armed?<div className="studio-voice-active">
         <div><strong>{listener.stage==='listening'?'Listening':listener.stage==='saving'?'Saving replay':'Arming microphone…'}</strong>

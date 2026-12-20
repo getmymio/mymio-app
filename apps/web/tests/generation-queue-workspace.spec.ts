@@ -37,7 +37,7 @@ test('the Live workspace opens the generation queue on demand and shows speech e
   await expect(engine).toContainText('Private Sandbox preview');
   await expect(engine).toContainText('Chunk 2 of 4 · 25% of chunk');
 
-  await page.locator('.sidebar').getByRole('link',{name:/^Speech sandbox$/i}).click();
+  await page.locator('.sidebar').getByRole('link',{name:/^Greenroom$/i}).click();
   await expect(page.locator('main')).toHaveAttribute('data-view','sandbox');
   await expect(dialog).toBeVisible();
   await page.getByRole('button',{name:'Close generation queue',exact:true}).click();

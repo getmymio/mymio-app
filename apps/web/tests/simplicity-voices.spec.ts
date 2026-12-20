@@ -80,7 +80,7 @@ test('fresh Polish voice audition generates in one action, waits for manual play
 });
 
 test('linked voice audition keeps a restored message and hidden overrides instead of replacing them with a script',async({page})=>{
-  await mode(page,'simple');const heart=await mockSpeechSandbox(page);await page.goto('/sandbox/');
+  await mode(page,'simple');const heart=await mockSpeechSandbox(page);await page.goto('/sandbox/?tab=tts');
   await page.getByRole('textbox',{name:'Sandbox message',exact:true}).fill('Keep this exact personal audition text.');
   await page.getByRole('combobox',{name:'Sandbox language',exact:true}).selectOption('sv');
   await page.getByRole('group',{name:'Interface view',exact:true}).getByRole('button',{name:'Advanced',exact:true}).click();
@@ -152,7 +152,7 @@ test('Simple voice selection explains a missing profile before any generation re
 });
 
 test('Simple donation testing keeps its independent analysis and generate controls',async({page})=>{
-  await mode(page,'simple');const heart=await mockSpeechSandbox(page);await page.goto('/sandbox/');await page.getByRole('button',{name:'Run analysis',exact:true}).click();
+  await mode(page,'simple');const heart=await mockSpeechSandbox(page);await page.goto('/sandbox/?tab=tts');await page.getByRole('button',{name:'Run analysis',exact:true}).click();
   await expect(page.getByRole('button',{name:'Generate speech',exact:true})).toBeEnabled();expect(heart.requests).toHaveLength(1);
   await expect(page.getByRole('button',{name:'Generate preview',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Generate speech',exact:true}).click();await expect(page.getByRole('button',{name:'Play speech preview',exact:true})).toBeEnabled();expect(heart.requests).toHaveLength(2);expect(heart.liveRequests).toEqual([]);

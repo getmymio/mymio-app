@@ -7,7 +7,7 @@ import Link from './app-link';
 import {useHeart} from './heart-context';
 import {application} from '@/lib/application';
 import {nextVoiceStep} from '@/lib/setup-next-step';
-import {isReadyVoiceCheckpoint} from '@/lib/voice-checkpoint';
+import {runnableVoiceCheckpoints,speechRuntimeAvailable} from '@/lib/voice-checkpoint';
 import './setup-continuation.css';
 
 export function validSetupReturn(value:string|null):string|null{
@@ -23,9 +23,11 @@ function SetupContinuationContent({onContinue,compact,returnOnly}:{onContinue?:(
   const {health,checkpoints,profiles,references,refreshing,resourceError}=useHeart();
   const query=useSearchParams(),returnTo=validSetupReturn(query.get('returnTo'));
   if(refreshing&&(!health||!profiles.length&&!references.length&&!returnTo))return null;
-  const runtime=Boolean(health?.engine_available&&health.ffmpeg_available!==false),model=checkpoints.some(isReadyVoiceCheckpoint);
+  const runtime=speechRuntimeAvailable(health,checkpoints);
+  const readyModels=runnableVoiceCheckpoints(health,checkpoints);
+  const model=readyModels.length>0;
   if(!runtime||returnOnly&&(!returnTo||!model))return null;
-  const destination=!model?{href:`/models/${returnTo?`?returnTo=${encodeURIComponent(returnTo)}`:''}`,label:'Choose a speech model',message:'The speech runtime is ready. Add a compatible model to generate speech.'}:returnTo?{href:returnTo,label:'Return to your task',message:'Speech setup is ready. Continue where you left off.'}:nextVoiceStep(profiles,references,checkpoints,resourceError);
+  const destination=!model?{href:`/models/${returnTo?`?returnTo=${encodeURIComponent(returnTo)}`:''}`,label:'Choose a speech model',message:'The speech runtime is ready. Add a compatible model to generate speech.'}:returnTo?{href:returnTo,label:'Return to your task',message:'Speech setup is ready. Continue where you left off.'}:nextVoiceStep(profiles,references,checkpoints,resourceError,readyModels);
   return <aside className={`setup-continuation${compact?' is-compact':''}`} aria-label="Your next step"><p>{destination.message}</p><Link className="button primary" href={destination.href} onClick={onContinue}>{destination.label}<ArrowRight size={15}/></Link></aside>;
 }
 

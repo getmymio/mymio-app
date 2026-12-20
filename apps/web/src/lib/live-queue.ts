@@ -15,7 +15,7 @@ export type LiveAudioTiming={
   render_timings?:{load_seconds?:number; preparation_seconds?:number; inference_seconds?:number; alignment_seconds?:number; total_seconds:number}
 };
 export type OperatorAlert=Pick<QueueAlert,'id'|'kind'|'user'|'text'|'original_text'|'spoken_text'|'analysis'|'status'|'audio_status'|'review_reason'|'reviewed_by'|'_received_text'|'_analysis_pending'>&Partial<Pick<Donation,'is_test'|'amount'|'currency'|'created_at'>>&Preparation&{playback?:SourcePlayback;audio_error?:string;audio_timing?:LiveAudioTiming};
-export type OperatorQueue=Omit<AlertQueue,'active'|'items'|'classifier'>&{active:OperatorAlert|null;items:OperatorAlert[];message?:string|null;classifier:AlertQueue['classifier']|null;generation?:QueueGeneration};
+export type OperatorQueue=Omit<AlertQueue,'active'|'items'|'classifier'>&{active:OperatorAlert|null;items:OperatorAlert[];message?:string|null;classifier:AlertQueue['classifier']|null;generation?:QueueGeneration;muted?:boolean};
 
 export function elapsedPreparation(active:Preparation|null|undefined){
   if(active?.delivery_phase!=='preparing'||!active.preparation_started_at)return null;

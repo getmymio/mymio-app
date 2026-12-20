@@ -7,7 +7,7 @@ const id='c'.repeat(32),sourcePath='/api/studio/video/sources/'+id;
 const source={id,name:'Final.mp4',duration:110,width:320,height:180,has_audio:true,media_url:sourcePath+'/media'};
 const draft={...newVideoDraft(id),cuts:[{key:'first',start:20,end:80,title:'Round one'}]};
 const versions=HEART+sourcePath+'/versions';
-const entry=(process.env.MYMIO_LIVE_TEST_PREFIX??'')+'/studio/?tool=video';
+const entry=(process.env.MYMIO_STUDIO_TEST_ENTRY??((process.env.MYMIO_LIVE_TEST_PREFIX??'')+'/studio/'))+'?tool=video';
 async function edit(page:Page,currentDraft=draft){
   await mockHeart(page);
   await page.route(HEART+'/api/studio/video/sources',r=>r.fulfill({json:{sources:[source]}}));
@@ -48,6 +48,7 @@ test('saved versions recover after a failed list, wrap long names and keep confi
 test('chapter validation keeps focus, removing a renamed chapter releases its title, blocked clipboard selects the text',async({page})=>{
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new Error('Denied');}},configurable:true}));
   await edit(page);
+  await page.getByRole('tab',{name:'Export',exact:true}).click();
   await page.getByText('YouTube chapters',{exact:true}).click();
   const at=page.getByRole('textbox',{name:'Finished video time'}),title=page.getByRole('textbox',{name:'New chapter title'});
   async function add(time:string,label:string){await at.fill(time);await title.fill(label);await title.press('Enter');}
@@ -96,6 +97,7 @@ test('a recap drafts chapters from its edited Polish speech and downloads a post
       {start:40,end:43,text:'Bronimy ostatniego strzału.'}
     ]};
   await edit(page,recap);
+  await page.getByRole('tab',{name:'Export',exact:true}).click();
   let modelCalls=0;
   await page.route(HEART+'/api/studio/video/channel-copy',route=>{modelCalls++;return route.abort();});
   await page.getByText('YouTube chapters',{exact:true}).click();
@@ -163,12 +165,14 @@ test('cover suggestions favor a clear frame inside the kept section and save the
     return route.fulfill({status:range?206:200,headers,contentType:'video/webm',body:bytes.subarray(first,last+1)});
   });
   await page.getByLabel('Recent recordings',{exact:true}).selectOption(id);
+  await page.getByText('Exact times',{exact:true}).click();
   await page.getByLabel('In point',{exact:true}).fill('1');
   await page.getByLabel('Out point',{exact:true}).fill('3.2');
   await page.getByRole('button',{name:'Add to edit',exact:true}).click();
-  await page.getByLabel('Export framing').selectOption('vertical');
-  await page.getByLabel('Picture fit').selectOption('fill');
-  await page.getByLabel('Crop focus').selectOption('right');
+  await page.getByRole('tab',{name:'Export',exact:true}).click();
+  await page.getByRole('radio',{name:'Vertical Short',exact:true}).check();
+  await page.getByRole('radio',{name:'Fill frame',exact:true}).check();
+  await page.getByRole('radio',{name:'Right side',exact:true}).check();
   await page.getByRole('button',{name:'Suggest cover frame'}).click();
   await expect(page.getByRole('status').filter({hasText:'Cover suggestion at'})).toBeVisible();
   const media=page.getByLabel('Original recording');

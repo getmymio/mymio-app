@@ -234,7 +234,7 @@ def validate_snapshot(store: Store, value: dict) -> dict:
     if snapshot['action']:
         marker = snapshot['action'].get('matched_tag') or ''
         if snapshot['action']['source'] == 'tag' and marker.casefold() in _NATIVE_SOUND_TAGS:
-            raise HTTPException(422, f'This saved action used {marker}, which is reserved for an OmniVoice sound. Choose a different action alias before retrying it.')
+            raise HTTPException(422, f'This saved action used {marker}, which is reserved for a speech reaction. Choose a different action alias before retrying it.')
         values = configuration(store)
         if not values['enabled'] or not any(item['id'] == snapshot['action']['id'] and item['enabled'] for item in values['actions']):
             raise HTTPException(422, 'This action is now disabled or missing. Its automatic reply was not generated.')
@@ -349,7 +349,7 @@ def save_actions(payload: ActionWriteConfiguration, request: Request):
     for action in payload.actions:
         for tag in action.tags:
             if tag.casefold() in _NATIVE_SOUND_TAGS:
-                raise HTTPException(422, f'The tag {tag} is reserved for an OmniVoice sound. Change the action alias to a different bracket tag, or use # or ! instead.')
+                raise HTTPException(422, f'The tag {tag} is reserved for a speech reaction. Change the action alias to a different bracket tag, or use # or ! instead.')
     store = request.app.state.store
     with store.lock:
         previous = store.data.get('chat_actions')

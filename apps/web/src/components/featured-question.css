@@ -1,0 +1,43 @@
+.featured-question-source {
+  justify-content: center;
+  padding: min(18px, 4vmin);
+}
+
+.featured-question-graphic {
+  --featured-accent: #b5cce0;
+  width: min(100%, 68ch);
+  padding: .72em .9em;
+  border: 1px solid #ffffff32;
+  border-inline-start: .2em solid var(--featured-accent);
+  border-radius: .48em;
+  background: #151b25f7;
+  color: #f7f7fa;
+  font: 500 var(--featured-font, 22px)/1.32 system-ui, sans-serif;
+  text-align: start;
+  animation: featured-question-appear 160ms ease-out both;
+}
+
+.featured-question-graphic[data-platform='twitch'] { --featured-accent: #d9b8ff; }
+.featured-question-graphic[data-platform='kick'] { --featured-accent: #bbf48d; }
+.featured-question-graphic[data-platform='youtube'] { --featured-accent: #ffb8ba; }
+.featured-question-graphic[data-style='plain'] { background: transparent; border: 0; text-shadow: 0 1px 5px #000, 0 0 9px #000; }
+.featured-question-byline { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; margin-bottom: .25em; font-size: .74em; overflow-wrap: anywhere; }
+.featured-question-byline span { padding: .08em .45em; border-radius: .3em; background: var(--featured-accent); color: #171922; font-weight: 700; text-shadow: none; }
+.featured-question-graphic p { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.featured-question-source .featured-question-graphic { max-height: 100%; overflow: hidden; }
+.featured-question-controls { display: grid; gap: .8rem; }
+.featured-question-controls :is(h3,p,fieldset) { margin: 0; }
+.featured-question-controls section { display: grid; gap: .55rem; }
+.featured-question-control-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.featured-question-control-row input[readonly] { min-width: 0; flex: 1 1 20rem; }
+.featured-question-choices { display: flex; flex-wrap: wrap; gap: .7rem 1.1rem; border: 0; padding: 0; }
+.featured-question-choices label { display: inline-flex; gap: .35rem; align-items: center; }
+
+@keyframes featured-question-appear {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .featured-question-graphic { animation: none; }
+}

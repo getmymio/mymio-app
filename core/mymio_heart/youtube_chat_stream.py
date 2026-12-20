@@ -28,6 +28,7 @@ def _message(item):
                         'displayMessage': snippet.display_message,
                         'textMessageDetails': {'messageText': snippet.text_message_details.message_text}},
             'authorDetails': {'channelId': author.channel_id, 'displayName': author.display_name,
+                              'profileImageUrl': author.profile_image_url,
                               'isChatModerator': author.is_chat_moderator},
         }
     if snippet.type == snippet.TOMBSTONE:

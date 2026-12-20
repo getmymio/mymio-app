@@ -64,10 +64,11 @@ Option = Annotated[str, Field(min_length=1, max_length=25)]
 class ChannelUpdate(TwitchInput):
     title: Annotated[str, Field(min_length=1, max_length=140)] | None = None
     category_id: CategoryID | None = None
+    tags: list[Annotated[str, Field(min_length=1, max_length=25, pattern=r'^[^\s]+$')]] | None = Field(default=None,max_length=10)
 
     @model_validator(mode='after')
     def has_update(self):
-        if self.title is None and self.category_id is None:
+        if self.title is None and self.category_id is None and self.tags is None:
             raise ValueError('Enter a title or select a category.')
         return self
 

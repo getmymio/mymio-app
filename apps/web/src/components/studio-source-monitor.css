@@ -1,0 +1,92 @@
+.sve .sve-monitor-head {
+  min-height: 38px;
+  padding: 6px 12px;
+}
+
+.sve-monitor-head .sve-preview-formats {
+  padding: 0;
+  border: 0;
+}
+
+.sve-monitor-docked .sve-player video {
+  max-height: var(--sve-monitor-frame-height, clamp(160px, 32vh, 340px));
+}
+
+.sve-monitor-docked .sve-player[data-format="vertical"] video,
+.sve-monitor-docked .sve-player[data-format="square"] video {
+  height: var(--sve-monitor-frame-height, clamp(160px, 32vh, 340px));
+}
+
+.sve-monitor-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 38px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.sve-monitor-time {
+  color: var(--muted);
+  white-space: nowrap;
+  font: 12px/1.4 ui-monospace, Consolas, monospace;
+}
+
+.sve-monitor-frame-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.sve-monitor-frame-tools .sve-text-button {
+  font-size: 12px;
+}
+
+.sve .sve-monitor-message {
+  margin: 4px 12px 8px;
+}
+
+.sve .sve-player video[hidden] { display: none; }
+.sve-monitor-fallback { display: grid; justify-items: center; gap: 6px; padding: 14px; text-align: center; }
+.sve-monitor-fallback svg { color: var(--muted); }
+.sve-monitor-fallback strong { color: var(--text); font-size: 14px; }
+.sve-monitor-fallback p { max-width: 38ch; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+.sve-mark-points {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sve-mark-point {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-raised);
+  color: var(--text);
+  text-align: left;
+}
+
+.sve-mark-point span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sve-mark-point span svg { color: var(--accent); }
+.sve-mark-point time { font: 600 15px/1.3 ui-monospace, Consolas, monospace; }
+.sve-mark-point:hover:not(:disabled) { border-color: var(--accent); }
+.sve-mark-point:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sve-mark-point:disabled { opacity: .55; }
+.sve-trim-options { border-top: 1px solid var(--border); padding-top: 7px; }
+.sve-trim-options .sve-text-button, .sve-exact-time summary { font-size: 12px; }
+.sve-exact-time summary { display: flex; align-items: center; gap: 6px; width: fit-content; padding: 4px 0; cursor: pointer; }
+.sve-exact-time .sve-time-fields { margin-top: 6px; }
+.sve-exact-time input { display: block; margin: 5px 0; }

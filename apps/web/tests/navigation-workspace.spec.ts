@@ -6,7 +6,7 @@ test('desktop navigation separates daily work from voice tools and keeps voices 
   const nav=page.getByRole('navigation',{name:'Main navigation',exact:true});
   const work=nav.getByRole('group',{name:'YOUR WORKSPACE',exact:true}),tools=nav.getByRole('group',{name:'VOICE TOOLS',exact:true});
   await expect(work.getByRole('link').first()).toHaveAttribute('href','/voices/');
-  await expect(work.getByRole('link',{name:'Speech sandbox',exact:true})).toBeVisible();
+  await expect(work.getByRole('link',{name:'Greenroom',exact:true})).toBeVisible();
   await expect(tools.getByRole('link',{name:'Voice models & training',exact:true})).toHaveAttribute('href','/models/');
   await expect(tools.getByRole('link',{name:'Fine-tuning',exact:true})).toHaveCount(0);
   await expect(page.getByRole('navigation',{name:'Mobile navigation',exact:true})).toBeHidden();

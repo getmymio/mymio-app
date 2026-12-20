@@ -13,7 +13,8 @@ import {useStreamerSource} from './streamer-source';
 
 export type TestAlertDraft={user:string;amount:string;currency:string;text:string;voice:string;tier:string;open:boolean;sending:boolean;feedback:{kind:'sent'|'unconfirmed'|'rejected';message:string;submittedText:string;configuration?:string}|null};
 type SetupAcknowledgements={visualOnly:boolean;filters:string|null;obs:string|null;test:string|null};
-type LiveVoiceReadiness={default_profile_id:string|null;profile_ids:string[];issues:{code:string;message:string}[]};
+type VoiceReadinessNote={code:string;message:string};
+type LiveVoiceReadiness={default_profile_id:string|null;profile_ids:string[];issues:VoiceReadinessNote[];warnings?:VoiceReadinessNote[]};
 const freshSetup:SetupAcknowledgements={visualOnly:false,filters:null,obs:null,test:null};
 const setupKey=`mymio:live:setup:v1:${API}`;
 /** A local change marker, used only to invalidate the user's setup checklist. */
@@ -22,7 +23,7 @@ type StreamerState = {
   appearance: Appearance; setAppearance: Dispatch<SetStateAction<Appearance>>;
   settings: LiveSettings; setSettings: Dispatch<SetStateAction<LiveSettings>>;
   savedAppearance: Appearance; savedSettings: LiveSettings;
-  voiceReadiness:LiveVoiceReadiness|null; voiceCheckError:boolean;
+  voiceReadiness:LiveVoiceReadiness|null; voiceCheckError:boolean; refreshVoiceReadiness:()=>void;
   player: ReturnType<typeof useAlertPlayer>; connected: boolean; history: Donation[];
   refreshHistory: () => Promise<void>; loaded: boolean; saving: boolean; dirty: boolean;
   designDirty: boolean; otherSettingsDirty: boolean;
@@ -121,6 +122,8 @@ export function StreamerProvider({ children }: { children: ReactNode }) {
   const [savedSettings, setSavedSettings] = useState<LiveSettings>(defaultLiveSettings);
   const [voiceReadiness,setVoiceReadiness]=useState<LiveVoiceReadiness|null>(null);
   const [voiceCheckError,setVoiceCheckError]=useState(false);
+  const [voiceCheckVersion,setVoiceCheckVersion]=useState(0);
+  const refreshVoiceReadiness=useCallback(()=>setVoiceCheckVersion(value=>value+1),[]);
   const [history, setHistory] = useState<Donation[]>([]);
   // Keep an unfinished test and its last receipt while the user checks another
   // Streamer section. This is page memory, separate from saved stream rules.
@@ -186,7 +189,7 @@ export function StreamerProvider({ children }: { children: ReactNode }) {
       .catch(()=>{if(active)setVoiceCheckError(true);})
       .finally(()=>clearTimeout(timeout));
     return ()=>{active=false;clearTimeout(timeout);controller.abort();};
-  },[online,loaded,savedSettings,profiles,references,checkpoints]);
+  },[online,loaded,savedSettings,profiles,references,checkpoints,voiceCheckVersion]);
   useEffect(() => {
     mounted.current = true;
     try {
@@ -350,7 +353,7 @@ export function StreamerProvider({ children }: { children: ReactNode }) {
       return false;
     } finally { savingRef.current = false; if (mounted.current) setSaving(false); }
   }, [loaded, overlayRestartNeeded, profiles, notify, applyAppearance, applySettings, rememberAppearance, rememberSettings]);
-  return <StreamerContext.Provider value={{ appearance, setAppearance, settings, setSettings, savedAppearance, savedSettings, voiceReadiness, voiceCheckError, player, connected, history, refreshHistory, loaded, saving, dirty, designDirty, otherSettingsDirty, loadError, draftNotice, overlayRestartNeeded, reloadSettings, discardDraft, saveAll,testDraft,setTestDraft,setup,acknowledgeSetup,obsSource }}>{children}</StreamerContext.Provider>;
+  return <StreamerContext.Provider value={{ appearance, setAppearance, settings, setSettings, savedAppearance, savedSettings, voiceReadiness, voiceCheckError, refreshVoiceReadiness, player, connected, history, refreshHistory, loaded, saving, dirty, designDirty, otherSettingsDirty, loadError, draftNotice, overlayRestartNeeded, reloadSettings, discardDraft, saveAll,testDraft,setTestDraft,setup,acknowledgeSetup,obsSource }}>{children}</StreamerContext.Provider>;
 }
 
 export function useStreamer() {

@@ -74,7 +74,7 @@ test('local media and both ZIP actions have their own guide and leave the librar
 
 test('the four local chant guides preview separate arrangements without making a mix',async({page})=>{
   const fixture=await mockSpeechSandbox(page);
-  await page.goto(prefix+'/sandbox/');
+  await page.goto(prefix+'/sandbox/?tab=tts');
   await page.getByRole('button',{name:'Generate preview',exact:true}).click();
   await page.getByRole('button',{name:'Arrange a chant or crowd'}).click();
   const dialog=page.getByRole('dialog',{name:'Arrange a chant or crowd',exact:true});

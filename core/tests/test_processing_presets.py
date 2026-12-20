@@ -13,7 +13,9 @@ from omni_fixtures import install_omni_checkpoint
 
 
 @pytest.fixture
-def client(tmp_path):
+def client(tmp_path, monkeypatch):
+    from mymio_heart import engine
+    monkeypatch.setattr(engine, 'engine_available', lambda: True)
     with TestClient(create_app(tmp_path)) as value:
         yield value
 
@@ -457,6 +459,38 @@ def test_preflight_and_preset_reject_changed_weights_of_the_same_size(client):
     assert [row['code'] for row in client.get('/api/live/voice-readiness').json()['issues']] == ['missing_voice_model']
     preset = create(client)
     assert client.post('/api/processing-presets/' + preset['id'] + '/apply').status_code == 409
+
+
+def test_live_checks_the_recording_selected_for_its_language(client):
+    store = client.app.state.store
+    saved_voice(store)
+    original = store.data['references'][0]
+    other = {**original, 'id': 'english', 'language_id': 'en', 'name': 'English take',
+             'path': str(store.root / 'missing.wav')}
+    original['language_id'] = 'pl'
+    store.data['references'] = [original, other]
+    store.data['profiles'][0].update(reference_id='english', samples=[
+        {'reference_id': 'everyday', 'emotion': 'neutral', 'speech_type': 'normal'},
+        {'reference_id': 'english', 'emotion': 'neutral', 'speech_type': 'normal'},
+    ])
+    store.data['live_settings']['default_profile_id'] = 'voice'
+    store.data['speech_expression_settings'] = {'donation_language': 'pl'}
+    assert client.get('/api/live/voice-readiness').json()['issues'] == []
+    for mode in ('natural', 'automatic'):
+        store.data['live_processing_settings'] = {'language': 'pl', 'speech': {'mode': mode}}
+        assert client.get('/api/live/voice-readiness').json()['issues'] == []
+    store.data['live_processing_settings'] = {'language': 'en', 'speech': {'mode': 'natural'}}
+    assert [row['code'] for row in client.get('/api/live/voice-readiness').json()['issues']] == ['unavailable_recording']
+
+
+def test_live_checks_omnivoice_runtime_separately_from_the_saved_model(client, monkeypatch):
+    from mymio_heart import engine
+
+    store = client.app.state.store
+    saved_voice(store)
+    store.data['live_settings']['default_profile_id'] = 'voice'
+    monkeypatch.setattr(engine, 'engine_available', lambda: False)
+    assert [row['code'] for row in client.get('/api/live/voice-readiness').json()['issues']] == ['missing_voice_runtime']
 
 
 @pytest.mark.parametrize('quality,steps,guidance', [('profile',10,2.5), ('fast',16,2), ('balanced',32,2)])

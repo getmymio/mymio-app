@@ -14,12 +14,14 @@ from starlette.responses import FileResponse, JSONResponse
 
 from .launchpad_network import desktop, desktop_request
 from .observability import observe
+from .show_highlights import mark_show_highlight
 from .studio_obs import start_voice_replay, start_voice_recording
 from .studio_voice_detector import VoiceDetector, detector_status, MAX_PCM_BYTES
 
 
 router = APIRouter(tags=['Studio OBS voice commands'])
 PHRASE = 'record video'
+HIGHLIGHT_PHRASE = 'mark highlight'
 FRAME_BYTES = 3200  # 100 ms at 16 kHz, signed little-endian mono PCM
 COOLDOWN = 8.
 
@@ -30,7 +32,10 @@ class VoiceInputError(Exception):
 
 class Utterances:
     """Keep onset context, cut on silence, and discard overlong sentences whole."""
-    def __init__(self):
+    def __init__(self, *, continuous=False):
+        self.continuous = continuous
+        self.fragmented = False
+        self.complete = True
         self.before = deque(maxlen=3)
         self.frames = []
         self.quiet = 0
@@ -77,7 +82,16 @@ class Utterances:
             self.before.extend(self.frames[-3:])
             self.frames.clear()
             self.quiet = self.voiced = 0
+            self.complete = not self.fragmented
+            self.fragmented = False
             return clip if 3*FRAME_BYTES <= len(clip) <= MAX_PCM_BYTES else None
+        if self.continuous and len(self.frames)*FRAME_BYTES >= MAX_PCM_BYTES:
+            clip = b''.join(self.frames[:MAX_PCM_BYTES // FRAME_BYTES])
+            self.frames.clear()
+            self.voiced = self.quiet = 0
+            self.fragmented = True
+            self.complete = False
+            return clip
         if len(self.frames)*FRAME_BYTES > MAX_PCM_BYTES and not self.quiet:
             self.frames.clear()
             self.voiced = 0
@@ -101,6 +115,17 @@ async def confirmation_cue():
 
 
 async def check_obs(state, mode):
+    if mode == 'prompter':
+        if not getattr(state, 'episode_producer', None) or not state.cue_cards.data['run']:
+            raise VoiceInputError('Start the show in Cue Cards before following its script.')
+        return
+    if mode == 'captions':
+        service = getattr(state, 'live_captions', None)
+        if not service or not (service.settings.microphone or service.settings.shortcuts_enabled):
+            raise VoiceInputError('Enable microphone captions or spoken shortcuts before arming the microphone.')
+        return
+    if mode == 'highlight':
+        return
     if state.obs.status != 'connected':
         raise VoiceInputError('Open OBS and connect it in Streamer → Connections, then arm the microphone again.')
     if mode == 'replay':
@@ -117,10 +142,23 @@ class CommandSession:
         self.ready = False
         self.latest = asyncio.Queue(maxsize=1)
         self.last_frame = 0.
-        self.detector = VoiceDetector(self.state.store)
+        self.captions = self.state.live_captions if mode == 'captions' else None
+        self.prompter = self.state.episode_producer if mode == 'prompter' else None
+        self.continuous = bool(self.captions or self.prompter)
+        self.privacy = self.state.live_captions if self.continuous else None
+        self.phrase = None if self.continuous else HIGHLIGHT_PHRASE if mode == 'highlight' else PHRASE
+        if self.captions:
+            self.language = self.captions.settings.language
+            self.detector = VoiceDetector(self.state.store, phrase=None, language=None if self.language == 'auto' else self.language)
+        elif self.prompter:
+            self.detector = VoiceDetector(self.state.store, phrase=None, language=None)
+        else:
+            self.detector = (VoiceDetector(self.state.store, phrase=self.phrase) if mode == 'highlight' else
+                             VoiceDetector(self.state.store))
 
     async def receive(self):
-        gate = Utterances()
+        gate = Utterances(continuous=self.continuous)
+        privacy_epoch = self.privacy.privacy_epoch if self.privacy else 0
         clock = asyncio.get_running_loop().time
         budget, last = 20., clock()
         while True:
@@ -136,13 +174,18 @@ class CommandSession:
                 raise VoiceInputError('Microphone audio arrived too quickly. Re-arm the microphone to reconnect.')
             # Join only adjacent microphone audio; a suspended tab can resume much later.
             if now-last > .85:
-                gate = Utterances()
+                gate = Utterances(continuous=self.continuous)
             self.last_frame = last = now
+            if self.privacy:
+                if self.privacy.private or privacy_epoch != self.privacy.privacy_epoch:
+                    gate = Utterances(continuous=True)
+                    privacy_epoch = self.privacy.privacy_epoch
+                    continue
             pcm = gate.feed(frame)
             if pcm:
                 if self.latest.full():
                     self.latest.get_nowait()
-                self.latest.put_nowait((now, pcm))
+                self.latest.put_nowait((now, pcm, privacy_epoch, gate.complete))
 
     async def health(self):
         while True:
@@ -150,6 +193,8 @@ class CommandSession:
             if self.ready:
                 if asyncio.get_running_loop().time()-self.last_frame > 12:
                     raise VoiceInputError('The microphone stopped sending audio. Check the device, then arm it again.')
+                if self.captions and self.captions.settings.language != self.language:
+                    raise VoiceInputError('The caption language changed. Arm the microphone again to use it.')
                 await check_obs(self.state, self.mode)
 
     async def listen(self):
@@ -162,15 +207,35 @@ class CommandSession:
         await check_obs(self.state, self.mode)
         self.last_frame = clock()
         self.ready = True
-        await self.ws.send_json({'type':'ready', 'model_id':info['model_id'], 'phrase':PHRASE})
-        observe(self.state.store, category='studio', event='voice_command_armed', message='Studio microphone command armed.', details={'mode':self.mode})
+        await self.ws.send_json({'type':'ready', 'model_id':info['model_id'], 'phrase':self.phrase})
+        observe(self.state.store, category='stream' if self.captions else 'studio', event='voice_command_armed',
+                message='Live microphone armed.' if self.captions else 'Studio microphone command armed.', details={'mode':self.mode})
         while True:
-            heard, pcm = await self.latest.get()
-            if clock()-heard > 2.5 or self.mode=='replay' and clock()<getattr(self.state,'studio_voice_cooldown',0):
+            heard, pcm, privacy_epoch, complete = await self.latest.get()
+            if clock()-heard > 2.5 or self.mode in ('replay', 'highlight') and clock()<getattr(self.state,'studio_voice_cooldown',0):
+                del pcm
+                continue
+            if self.privacy and (self.privacy.private or privacy_epoch != self.privacy.privacy_epoch):
                 del pcm
                 continue
             matched = await self.detector.detect(pcm)
             del pcm
+            if self.prompter:
+                if clock()-heard < 5. and not self.privacy.private and privacy_epoch == self.privacy.privacy_epoch and matched['confidence']:
+                    self.prompter.heard(matched['text'])
+                continue
+            if self.captions:
+                if clock()-heard > 5.:
+                    continue
+                try:
+                    message = await self.captions.heard(matched['text'], confident=complete and matched['confidence'],
+                                                       delay=clock()-heard, privacy_epoch=privacy_epoch)
+                except HTTPException as failure:
+                    await self.ws.send_json({'type':'error','fatal':False,'message':str(failure.detail)})
+                else:
+                    if message:
+                        await self.ws.send_json({'type':'shortcut','message':message})
+                continue
             if not matched:
                 continue
             if clock()-heard > 5.:
@@ -182,6 +247,11 @@ class CommandSession:
                 await self.ws.send_json({'type':'recording','started':started,'message':message})
                 return
             self.state.studio_voice_cooldown = clock()+COOLDOWN
+            if self.mode == 'highlight':
+                marker = await mark_show_highlight(self.state, title='Spoken highlight', kind='voice',
+                                                   recognition_delay=clock()-heard)
+                await self.ws.send_json({'type':'marked','id':marker['id'],'message':'Highlight marked.'})
+                continue
             try:
                 task = start_voice_replay(self.state)
                 await self.ws.send_json({'type':'saving','message':'Saving the buffered replay to Studio…'})
@@ -205,8 +275,11 @@ class CommandSession:
             with anyio.CancelScope(shield=True):
                 await asyncio.gather(*tasks, return_exceptions=True)
                 await self.detector.close()
+            if self.captions:
+                self.captions.microphone = None
             if self.ready:
-                observe(self.state.store, category='studio', event='voice_command_disarmed', message='Studio microphone command disarmed.')
+                observe(self.state.store, category='stream' if self.captions else 'studio', event='voice_command_disarmed',
+                        message='Live microphone stopped.' if self.captions else 'Studio microphone command disarmed.')
 
 
 @router.websocket('/ws/studio/obs/voice-command')
@@ -219,8 +292,10 @@ async def commands(ws: WebSocket):
     mode = ws.query_params.get('mode', 'replay')
     owner = object()
     try:
-        if mode not in ('record','replay'):
+        if mode not in ('record','replay','highlight','captions','prompter'):
             raise VoiceInputError('Choose a supported recording mode and arm again.')
+        if mode in ('captions', 'prompter'):
+            await check_obs(state, mode)
         if getattr(state, 'studio_voice_owner', None) is not None:
             raise VoiceInputError('Voice capture is armed in another Mymio tab. Disarm it there first.')
         state.studio_voice_owner = owner

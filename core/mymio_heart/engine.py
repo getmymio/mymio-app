@@ -1,4 +1,4 @@
-"""Lazy OmniVoice adapter. Blocking model work is serialized on a worker, never the event loop."""
+"""Local voice synthesis. Blocking model work is serialized off the event loop."""
 import importlib.metadata
 import importlib.util
 import math
@@ -18,6 +18,8 @@ from pathlib import Path
 
 from .storage import Store, new_id
 from .omnivoice_runtime import _report_stage
+from .schemas import FishMood
+from .speech_mood import active_fish_mood, fish_mood_settings
 from .speech_traits import combined_receipt, guard_plans, plan_passage, resolve_traits, use_available_take
 
 
@@ -55,6 +57,15 @@ def _render_backend_receipt(result):
     result['backend_spans'] = list(spans)
     if len({span['backend_used'] for span in spans}) > 1:
         result.update(backend_used='mixed', speech_backend='mixed')
+    fish_spans = [span['fish_timing'] for span in spans if 'fish_timing' in span]
+    if fish_spans:
+        total_fields = ('worker_start_seconds', 'native_seconds', 'native_preparation_seconds', 'native_generation_seconds',
+                        'request_seconds', 'cold_overhead_seconds', 'tempo_seconds', 'validation_seconds')
+        result['fish_runtime'] = {
+            'requests': len(fish_spans), 'cold_starts': sum(bool(span.get('cold_start')) for span in fish_spans),
+            **{key: round(sum(span.get(key, 0) or 0 for span in fish_spans), 4)
+               for key in total_fields if any(span.get(key) is not None for span in fish_spans)},
+        }
     return result
 
 
@@ -72,7 +83,8 @@ def _measure_render(function):
                 message=f"Speech took {timing['total_seconds']:.1f} seconds. The model used "
                         f"{timing['inference_seconds']:.1f} seconds, and word timing used {timing['alignment_seconds']:.1f} seconds.",
                 details={**{field: round(seconds, 3) for field, seconds in timing.items()},
-                         "backend": result.get("backend_used"), "audio_seconds": result.get("duration")})
+                         "backend": result.get("backend_used"), "audio_seconds": result.get("duration"),
+                         **({'fish_runtime': result['fish_runtime']} if 'fish_runtime' in result else {})})
             return result
     return measured
 
@@ -339,7 +351,7 @@ def trim_internal_padding(pcm: bytes, sample_rate: int, pad_seconds: float, *, l
     return pcm[start:end]
 
 
-def streaming_chunks(text: str, limit: int = 100) -> list[str]:
+def streaming_chunks(text: str, limit: int = 100, *, fish=False) -> list[str]:
     """Bound native spans without turning punctuation into separate speech.
 
     Returned slices retain the original characters and whitespace. A very long
@@ -348,7 +360,7 @@ def streaming_chunks(text: str, limit: int = 100) -> list[str]:
     or punctuation cannot fit beside meaningful content fail before inference.
     """
     import unicodedata
-    from .native_controls import inside_control, protected_spans
+    from .native_controls import inside_control, render_control_spans
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 4:
         raise ValueError("A streaming batch must allow at least one UTF-8 character.")
     if not text.strip():
@@ -358,7 +370,7 @@ def streaming_chunks(text: str, limit: int = 100) -> list[str]:
         return any(not char.isspace() and not unicodedata.category(char).startswith("P") for char in value)
 
     masked = list(text)
-    protected = protected_spans(text)
+    protected = render_control_spans(text, fish=fish)
     for start, end in protected:
         if len(text[start:end].encode("utf-8")) > limit:
             raise ValueError("An inline pronunciation tag exceeds the speech span limit. Shorten the tag.")
@@ -418,7 +430,7 @@ def streaming_chunks(text: str, limit: int = 100) -> list[str]:
                 at = spaces[-1].end()
             # Native pronunciation overrides contain spaces; never split the
             # middle of [B EY1 S] or a nonverbal tag into unrelated speech.
-            control = inside_control(remaining, at)
+            control = inside_control(remaining, at, fish=fish)
             if control is not None:
                 opening, closing = control
                 if opening == 0:
@@ -433,7 +445,7 @@ def streaming_chunks(text: str, limit: int = 100) -> list[str]:
                 last_content = next(index for index in range(len(remaining) - 1, -1, -1)
                     if meaningful(remaining[index]))
                 at = min(at, last_content)
-                control = inside_control(remaining, at)
+                control = inside_control(remaining, at, fish=fish)
                 if control is not None:
                     at = control[0]
             if at <= 0 or not meaningful(remaining[:at]) or not meaningful(remaining[at:]):
@@ -445,7 +457,7 @@ def streaming_chunks(text: str, limit: int = 100) -> list[str]:
     return chunks
 
 
-def fluent_streaming_chunks(text: str, limit: int = 300, first_limit: int = 180) -> list[str]:
+def fluent_streaming_chunks(text: str, limit: int = 300, first_limit: int = 180, *, fish=False) -> list[str]:
     """Keep short sentences in context without delaying Live for a whole script.
 
     The first natural sentence can still use the normal span budget. Packing
@@ -454,12 +466,13 @@ def fluent_streaming_chunks(text: str, limit: int = 300, first_limit: int = 180)
     Paragraphs remain boundaries. Reactions stay with nearby speech whenever
     the hard byte budget permits, rather than becoming their own diffusion pass.
     """
-    from .native_controls import NONVERBAL_TAGS
-    units = streaming_chunks(text, limit)
+    from .native_controls import FISH_POINT_TAGS, NONVERBAL_TAGS
+    units = streaming_chunks(text, limit, fish=fish)
     chunks = []
+    reaction_tags = (*NONVERBAL_TAGS, *(f'[{tag}]' for tag in FISH_POINT_TAGS)) if fish else NONVERBAL_TAGS
 
     def reaction_only(value):
-        for tag in NONVERBAL_TAGS:
+        for tag in reaction_tags:
             value = value.replace(tag, '')
         return not any(char.isalnum() for char in value)
 
@@ -491,16 +504,18 @@ def speech_flow_enabled(controls: dict) -> bool:
     return controls.get('postprocess_output', True) and controls.get('duration') is None
 
 
-def prepare_generated_span(pcm: bytes, rate: int, text: str, controls: dict, *, left: bool, right: bool):
+def prepare_generated_span(pcm: bytes, rate: int, text: str, controls: dict, *, left: bool, right: bool, fish=False):
     from .speech_flow import prepare_span
-    from .native_controls import NONVERBAL_TAGS
+    from .native_controls import FISH_DIRECTOR_TAG, FISH_POINT_TAGS, NONVERBAL_TAGS
     if not speech_flow_enabled(controls):
         return pcm, {'mode': 'bypassed', 'reason': 'fixed-duration' if controls.get('duration') is not None else 'raw-output'}
     # Native reactions are intentional sound. Never classify their unvoiced
     # portions as disposable breath; context, rather than DSP, connects them.
+    reaction = (any(tag in text for tag in NONVERBAL_TAGS) or
+                fish and any(match[1] in FISH_POINT_TAGS for match in FISH_DIRECTOR_TAG.finditer(text)))
     return prepare_span(pcm, rate, pad_seconds=controls.get('pad_duration', .1),
                         left_internal=left, right_internal=right,
-                        protect_nonverbal=any(tag in text for tag in NONVERBAL_TAGS))
+                         protect_nonverbal=reaction)
 
 
 def passage_pause_frames(previous: bytes, following: bytes, rate: int, target_ms: int, controls: dict) -> int:
@@ -704,10 +719,12 @@ def _speech_operation(function):
     @wraps(function)
     def owned(self, *args, **kwargs):
         from .observability import operation
+        from .speech_scheduler import fish_passage_boundary
         label = "Compiling voiceover timeline" if function.__name__ == "compile_timeline" else "Generating speech"
-        # An API timeline retains its model across cues, but takes native
-        # ownership separately for each render so Live can use a queued turn.
-        cooperative = function.__name__ == "compile_timeline" and kwargs.get("between_cues") is not None
+        # Timeline exports and private Fish previews can release native
+        # ownership between completed passages so Live can take its turn.
+        cooperative = (function.__name__ == "compile_timeline" and kwargs.get("between_cues") is not None
+                       or fish_passage_boundary.get() is not None)
         with operation(self.store, "speech", label), self._memory_operation(serialize=not cooperative):
             _report_stage(self.store, "Checking speech request")
             return function(self, *args, **kwargs)
@@ -718,7 +735,8 @@ def _speech_stream_operation(function):
     @wraps(function)
     def owned(self, *args, **kwargs):
         from .observability import operation
-        with operation(self.store, "speech", "Streaming speech"), self._memory_operation():
+        from .speech_scheduler import fish_passage_boundary
+        with operation(self.store, "speech", "Streaming speech"), self._memory_operation(serialize=fish_passage_boundary.get() is None):
             _report_stage(self.store, "Checking speech request")
             started = time.perf_counter()
             first_pcm = None
@@ -732,6 +750,32 @@ def _speech_stream_operation(function):
                         _render_backend_receipt(packet)
                     yield packet
     return owned
+
+
+class _SpeechRenderLock:
+    """Release the native lock while parked, including if the request stops there."""
+
+    def __init__(self, lock):
+        self.lock = lock
+        self.owned = False
+
+    def __enter__(self):
+        self.lock.acquire()
+        self.owned = True
+        return self
+
+    def __exit__(self, *_):
+        if self.owned:
+            self.lock.release()
+
+    def wait_for_turn(self, boundary, report_wait):
+        self.owned = False
+        self.lock.release()
+        if not boundary(report_wait):
+            return False
+        self.lock.acquire()
+        self.owned = True
+        return True
 
 
 class SpeechEngine:
@@ -797,7 +841,8 @@ class SpeechEngine:
         return None, None  # Exact reference transcripts prevent implicit ASR downloads.
 
     def memory_status(self) -> dict:
-        from .speech_cpu import model_status
+        from .fish_assets import CHECKPOINT_ID
+        from .speech_cpu import model_status, requested_mode, requested_threads
         from .openvino_backend import requested as requested_backend
         policy = self._memory_policy()
         alignment = self._alignment_memory_status()
@@ -805,13 +850,18 @@ class SpeechEngine:
         with self._memory_guard:
             worker = self.model.worker_status() if hasattr(self.model, 'worker_status') else None
             loaded, last = self.model is not None and (worker is None or worker['loaded']), self._memory_last_used
+            fish = self.loaded_id == CHECKPOINT_ID
+            cpu = ({'requested_mode': requested_mode(self.store), 'mode': 'inactive', 'hardware_supported': None,
+                    'fallback': False, 'requested_threads': requested_threads(self.store), 'effective_threads': None,
+                    'message': 'Fish Audio Drama 3 uses a separate native runtime. The speech CPU precision setting applies to OmniVoice.'}
+                   if fish else model_status(self.model, self.store))
             return {"loaded": loaded, "busy": bool(self._memory_active or self.lock.locked() or alignment["busy"]),
                     "checkpoint_id": self.loaded_id if loaded else None, "device": self.device,
                     "mode": policy["speech_mode"], "idle_minutes": policy["idle_minutes"],
                     "idle_seconds": max(0.0, self._memory_clock() - last) if last is not None else None,
                     "alignment_loaded": alignment["loaded"], "reference_asr_loaded": reference_asr is not None,
-                    "cpu_optimization": model_status(self.model, self.store),
-                    "backend_requested": requested_backend(self.store),
+                    "cpu_optimization": cpu,
+                    "backend_requested": 'fish_drama3' if fish else requested_backend(self.store),
                     "backend_used": self._backend_receipt.get('backend_used'),
                     "native_worker": worker,
                     "closing": self._memory_closing}
@@ -1071,17 +1121,24 @@ class SpeechEngine:
             self._release_memory_blocking()
 
     def validate(self, checkpoint_id: str, reference_id: str, *, generation=None) -> tuple[dict, dict]:
+        from .fish_assets import CHECKPOINT_ID, status as fish_status
         checkpoint = self.store.find("checkpoints", checkpoint_id)
         reference = (_private_references.get() or {}).get(reference_id) or self.store.find("references", reference_id)
         if reference is None:
             raise ValueError("Record or upload a reference voice first.")
-        if checkpoint is None:
-            raise EngineUnavailable("Download OmniVoice in Models before generating speech.")
-        from .omnivoice_runtime import validate_checkpoint_assets
-        try:
-            validate_checkpoint_assets(self.store, checkpoint)
-        except (OSError, ValueError) as error:
-            raise EngineUnavailable(str(error)) from error
+        fish = checkpoint_id == CHECKPOINT_ID
+        if fish:
+            available = fish_status(self.store)
+            if checkpoint is None or not available["available"]:
+                raise EngineUnavailable(available["message"])
+        else:
+            if checkpoint is None:
+                raise EngineUnavailable("Download OmniVoice in Models before generating speech.")
+            from .omnivoice_runtime import validate_checkpoint_assets
+            try:
+                validate_checkpoint_assets(self.store, checkpoint)
+            except (OSError, ValueError) as error:
+                raise EngineUnavailable(str(error)) from error
         from .live_voice_readiness import recording_problem
         problem = recording_problem(reference)
         if problem == 'missing_recording':
@@ -1090,6 +1147,8 @@ class SpeechEngine:
             raise ValueError('This recording needs a replacement. Choose a spoken take with one speaker in My Voices.')
         if problem == 'missing_transcript':
             raise ValueError("Add an exact transcript to this voice recording before generating speech.")
+        if fish:
+            return checkpoint, reference
         from .openvino_backend import requested as requested_backend
         selected = requested_backend(self.store)
         cpu_route = selected in ('vulkan', 'openvino') or bool(generation and generation.get('experimental_preset') == 'cpu10')
@@ -1181,6 +1240,12 @@ class SpeechEngine:
         return self._load(checkpoint, device_override='cpu')
 
     def _cue_cache_backend_identity(self, checkpoint, generation=None):
+        from .fish_assets import CHECKPOINT_ID, status as fish_status
+        if checkpoint.get('id') == CHECKPOINT_ID:
+            info = fish_status(self.store)
+            device = str(info.get('backend') or 'cpu').split(':', 1)[0]
+            return {'requested': 'fish_drama3', 'backend': 'fish_drama3_' + device,
+                    'version': 1, 'revision': checkpoint.get('revision')}
         from .openvino_backend import requested
         selected = requested(self.store)
         if selected == 'openvino':
@@ -1247,11 +1312,48 @@ class SpeechEngine:
         self._record_backend({'requested': backend, 'backend': 'pytorch_cpu'}, str(error)[:250])
         return self._load(checkpoint, device_override='cpu')
 
+    def _request_fish_model(self, checkpoint, *, cancelled=None):
+        from .fish_assets import ready_assets
+        from .fish_backend import FishCancelled, FishModel, FishUnavailable, fingerprint
+        from .speech_cpu import requested_threads
+
+        try:
+            source = ('fish_drama3', fingerprint(ready_assets(self.store)), requested_threads(self.store))
+        except (FishUnavailable, OSError, ValueError) as error:
+            raise EngineUnavailable(str(error)) from error
+        if (not isinstance(self.model, FishModel) or self.loaded_id != checkpoint['id'] or
+                self._loaded_source != source or not self.model.worker_status()['running']):
+            self._release_native_locked()
+            model = None
+            try:
+                started = time.perf_counter()
+                model = FishModel(self.store, checkpoint)
+                model.start(cancelled)
+                if (timings := _render_measurements.get()) is not None:
+                    timings['load_seconds'] += time.perf_counter() - started
+            except FishCancelled as error:
+                if model is not None:
+                    model.close()
+                raise SpeechCancelled(str(error)) from error
+            except (FishUnavailable, OSError) as error:
+                if model is not None:
+                    model.close()
+                raise EngineUnavailable(str(error)) from error
+            with self._memory_guard:
+                self.model, self.loaded_id, self.device, self._loaded_source = model, checkpoint['id'], model.device, source
+        self._record_backend({'requested': 'fish_drama3', 'backend': 'fish_drama3_' + self.device.split(':', 1)[0]})
+        return self.model
+
     @_measure_phase("preparation_seconds")
     def _request_model(self, checkpoint, generation=None, *, cancelled=None):
         # Validate options before allocating either backend. Routing metadata is
         # consumed here and never reaches a model's native generate method.
-        native_generation_options(generation)
+        controls = native_generation_options(generation)
+        from .fish_assets import CHECKPOINT_ID
+        if checkpoint.get('id') == CHECKPOINT_ID:
+            if controls.get('duration') is not None:
+                raise ValueError('Fish Audio Drama 3 cannot target a fixed duration. Turn off fixed duration in this voice’s generation settings.')
+            return self._request_fish_model(checkpoint, cancelled=cancelled)
         identity = self._cue_cache_backend_identity(checkpoint, generation)
         self._record_backend(identity)
         if identity['backend'] not in ('vulkan', 'openvino'):
@@ -1309,8 +1411,9 @@ class SpeechEngine:
 
     @_measure_phase("inference_seconds")
     def _infer_audio(self, model, reference: dict, text: str, speed: float, *, generation: dict | None = None,
-                     multiple: bool = False, segment_index: int = 0, cancelled=None) -> tuple[bytes, int]:
+                     multiple: bool = False, segment_index: int = 0, cancelled=None, delivery=None) -> tuple[bytes, int]:
         from .omnivoice_runtime import GenerationCancelled, generate_audio
+        from .fish_backend import FishCancelled, FishModel, FishUnavailable
         self._memory_native_attempted = True
         self._memory_native_device = str(getattr(model, "device", self.device)).split(":", 1)[0]
         from .vulkan_backend import VulkanModel, VulkanUnavailable, VulkanCancelled
@@ -1323,7 +1426,22 @@ class SpeechEngine:
                 # A prior span already fell back; retain the same CPU model.
                 model = self.model
             controls = native_generation_options(generation, segment_index=segment_index, multiple=multiple)
-            if isinstance(model, worker_types):
+            if isinstance(model, FishModel):
+                fish_options = {key: controls[key] for key in ('seed', 'language_id') if key in controls}
+                if controls.get('normalize_text'):
+                    fish_options['normalize_text'] = True
+                if delivery:
+                    fish_options.update(delivery)
+                try:
+                    wav, rate = model.generate(reference, text, speed, fish_options, cancelled=cancelled)
+                    if (fish_timing := getattr(model, 'last_result', None)):
+                        passage['fish_timing'] = fish_timing.copy()
+                    self.device = model.device
+                except FishCancelled as error:
+                    raise SpeechCancelled(str(error)) from error
+                except (FishUnavailable, OSError) as error:
+                    raise EngineUnavailable(str(error)) from error
+            elif isinstance(model, worker_types):
                 backend = 'openvino' if isinstance(model, OpenVINOModel) else 'vulkan'
                 try:
                     wav, rate = model.generate(reference, text, speed, controls, cancelled=cancelled)
@@ -1385,6 +1503,13 @@ class SpeechEngine:
         return [use_available_take(plan, default, unavailable) for plan, default in zip(plans, identifiers)], references
 
     def _plan_passage(self, model, reference, text, speed, generation, *, cancelled):
+        from .fish_backend import FishModel
+        if isinstance(model, FishModel):
+            # Keep compatible sentences in the same native request so audio.cpp
+            # can carry generated acoustic history between its own chunks.
+            spans = fluent_streaming_chunks(text, limit=1100, first_limit=1100, fish=True)
+            receipt = {'mode': 'bounded-fish-spans', 'reason': 'native-continuation', 'count': len(spans)}
+            return {'spans': spans if len(spans) > 1 else None, 'generation': generation, 'receipt': receipt}
         try:
             return bounded_plain_passage(model, reference, text, speed, generation, self.store, cancelled=cancelled)
         except SpeechCancelled:
@@ -1394,8 +1519,31 @@ class SpeechEngine:
             model = self._retry_torch_accelerator(device, error, cancelled=cancelled)
             return bounded_plain_passage(model, reference, text, speed, generation, self.store, cancelled=cancelled)
 
-    def _render_trait_passage(self, model, plan, references, speed, generation, controls, *, index,
-                              left, right, cancelled):
+    def _resume_passage(self, model, checkpoint, generation, cancelled, render_lock):
+        from .speech_scheduler import fish_passage_boundary
+
+        boundary = fish_passage_boundary.get()
+        if boundary is None:
+            return model
+        waiting_since = None
+
+        def report_wait():
+            nonlocal waiting_since
+            waiting_since = time.perf_counter()
+            _report_stage(self.store, 'Waiting for Live speech')
+
+        resumed = render_lock.wait_for_turn(boundary, report_wait)
+        if waiting_since is not None and (timings := _render_measurements.get()) is not None:
+            timings['live_wait_seconds'] = timings.get('live_wait_seconds', 0.) + time.perf_counter() - waiting_since
+        if not resumed or cancelled.is_set():
+            raise SpeechCancelled('Speech rendering was stopped while waiting for the next passage.')
+        if model is self.model:
+            return model
+        return self._request_model(checkpoint, generation, cancelled=cancelled)
+
+    def _render_trait_passage(self, model, plan, references, speed, generation, controls, *, checkpoint, render_lock,
+                              index, left, right, cancelled, delivery=None):
+        from .fish_assets import CHECKPOINT_ID
         from .omnivoice_runtime import _passage_progress
         from .speech_flow import pause_needed
         chunks, flows = [], []
@@ -1412,14 +1560,18 @@ class SpeechEngine:
             for part_index, text in enumerate(parts):
                 if cancelled.is_set():
                     raise SpeechCancelled("Speech rendering was stopped before its audio was published.")
+                if flows:
+                    model = self._resume_passage(model, checkpoint, generation, cancelled, render_lock)
+                infer_options = {'delivery': delivery} if delivery else {}
                 with _passage_progress(position + 1, len(plan.passages)):
                     pcm, rate = self._infer_audio(model, reference, text, pace, generation=bounded['generation'],
-                        multiple=True, segment_index=index + len(flows), cancelled=cancelled)
+                        multiple=True, segment_index=index + len(flows), cancelled=cancelled, **infer_options)
                 if sample_rate is not None and rate != sample_rate:
                     raise RuntimeError("The model changed sample rate between speech passages.")
                 sample_rate = rate
                 pcm, flow = prepare_generated_span(pcm, rate, text, controls, left=left or bool(chunks),
-                    right=right or position < len(plan.passages) - 1 or part_index < len(parts) - 1)
+                    right=right or position < len(plan.passages) - 1 or part_index < len(parts) - 1,
+                    fish=checkpoint.get('id') == CHECKPOINT_ID)
                 flows.append(flow)
                 pause = pause_needed(chunks[-1], pcm, rate, passage.delay_ms) if passage.delay_ms and not part_index and chunks else 0
                 frames += pause + len(pcm) // 2
@@ -1434,8 +1586,14 @@ class SpeechEngine:
     @_measure_render
     def synthesize(self, text: str, reference_id: str, checkpoint_id: str, speed: float = 1, generation: dict | None = None,
                    *, cancelled: threading.Event | None = None, align_words: bool = True,
-                   profile_id: str | None = None, speech_traits: dict | None = None) -> dict:
+                   profile_id: str | None = None, speech_traits: dict | None = None,
+                   mood: FishMood | None = None, mood_intensity: int | None = None) -> dict:
+        from .fish_assets import CHECKPOINT_ID
+
         cancelled = cancelled or threading.Event()
+        fish_mood = fish_mood_settings(self.store, mood, mood_intensity) if checkpoint_id == CHECKPOINT_ID else {}
+        cue = active_fish_mood(fish_mood)
+        delivery = {'delivery': cue} if cue else {}
 
         def check_cancelled():
             if cancelled.is_set():
@@ -1458,7 +1616,7 @@ class SpeechEngine:
         rendered = trait_plan.passages[0]
         flow_spans = []
         try:
-            with self.lock:
+            with _SpeechRenderLock(self.lock) as render_lock:
                 check_cancelled()
                 routing = _planned_generation(generation, [trait_plan], references)
                 model = self._request_model(checkpoint, routing, cancelled=cancelled)
@@ -1469,11 +1627,13 @@ class SpeechEngine:
                 check_cancelled()
                 if len(trait_plan.passages) > 1:
                     pcm, sample_rate, flow_spans = self._render_trait_passage(model, trait_plan, references, speed,
-                        generation, controls, index=0, left=False, right=False, cancelled=cancelled)
+                        generation, controls, checkpoint=checkpoint, render_lock=render_lock, index=0, left=False, right=False,
+                        cancelled=cancelled, **delivery)
                 elif plan["spans"] is None:
                     pcm, sample_rate = self._infer_audio(model, reference, rendered.text, rendered_speed,
-                                                         generation=plan["generation"], cancelled=cancelled)
-                    pcm, flow = prepare_generated_span(pcm, sample_rate, rendered.text, controls, left=False, right=False)
+                                                         generation=plan["generation"], cancelled=cancelled, **delivery)
+                    pcm, flow = prepare_generated_span(pcm, sample_rate, rendered.text, controls, left=False, right=False,
+                                                       fish=checkpoint_id == CHECKPOINT_ID)
                     flow_spans.append(flow)
                 else:
                     from .omnivoice_runtime import _passage_progress
@@ -1481,13 +1641,16 @@ class SpeechEngine:
                     spans = plan["spans"]
                     for index, span in enumerate(spans):
                         check_cancelled()
+                        if index:
+                            model = self._resume_passage(model, checkpoint, routing, cancelled, render_lock)
                         _report_stage(self.store, "Preparing speech passage", details={"completed_items": index, "total_items": len(spans)})
                         with _passage_progress(index + 1, len(spans)):
                             part, rate = self._infer_audio(model, reference, span, rendered_speed, generation=plan["generation"],
-                                                          multiple=True, segment_index=index, cancelled=cancelled)
+                                                          multiple=True, segment_index=index, cancelled=cancelled, **delivery)
                         check_cancelled()
                         part, flow = prepare_generated_span(part, rate, span, plan["generation"],
-                                                            left=index > 0, right=index < len(spans) - 1)
+                                                             left=index > 0, right=index < len(spans) - 1,
+                                                             fish=checkpoint_id == CHECKPOINT_ID)
                         flow_spans.append(flow)
                         if sample_rate is not None and sample_rate != rate:
                             raise RuntimeError("The model changed sample rate between speech passages.")
@@ -1511,6 +1674,7 @@ class SpeechEngine:
             completed = True
             return {"id": audio_id, "audio_url": f"/api/audio/{audio_id}.wav", "sample_rate": int(sample_rate), "duration": duration, "checkpoint_id": checkpoint_id, **timing,
                     **backend, 'speech_flow': speech_flow_receipt(self.store, flow_spans),
+                    **({'fish_mood': fish_mood} if fish_mood else {}),
                     **({'speech_traits': trait_plan.receipt} if context else {}),
                     **({"chunking": plan["receipt"]} if plan["spans"] is not None else {})}
         finally:
@@ -1523,7 +1687,8 @@ class SpeechEngine:
     def synthesize_segments(self, segments: list[dict], checkpoint_id: str, speed: float = 1,
                             cancelled: threading.Event | None = None, generation: dict | None = None,
                             *, align_words: bool = True, profile_id: str | None = None,
-                            speech_traits: dict | None = None) -> dict:
+                            speech_traits: dict | None = None, mood: FishMood | None = None,
+                            mood_intensity: int | None = None) -> dict:
         """Render bounded speech types using their own recorded references.
 
         This preserves the reference-conditioned workflow: condition each span on
@@ -1532,9 +1697,12 @@ class SpeechEngine:
         All native calls share one owned model lock and one atomic WAV result.
         """
         from typing import get_args
-        from .schemas import Emotion, SpeechType
+        from .fish_backend import CHECKPOINT_ID, FishModel
+        from .schemas import Emotion, FishActingCue, SpeechType
 
         cancelled = cancelled or threading.Event()
+        fish_mood = fish_mood_settings(self.store, mood, mood_intensity) if checkpoint_id == CHECKPOINT_ID else {}
+        cue = active_fish_mood(fish_mood)
 
         def check_cancelled():
             if cancelled.is_set():
@@ -1576,16 +1744,23 @@ class SpeechEngine:
             if text_length > 5000:
                 raise ValueError("Segmented speech can contain at most 5,000 characters.")
             segment_speed = segment.get("speed")
+            intonation = segment.get("intonation", "statement")
+            if intonation not in ("statement", "question", "exclamation"):
+                raise ValueError("Choose a supported intonation for every speech segment.")
+            acting_cue = segment.get('acting_cue')
+            if acting_cue is not None and acting_cue not in get_args(FishActingCue):
+                raise ValueError('Choose a supported acting cue for the speech segment.')
             pause = segment.get("pause_after_ms", 0)
             if isinstance(pause, bool) or not isinstance(pause, int) or not 0 <= pause <= 1200:
                 raise ValueError("Speech group pauses must be whole milliseconds between 0 and 1,200.")
             planned.append({"text": text, "reference_id": reference_id,
-                            "emotion": emotion, "speech_type": speech_type,
+                            "emotion": emotion, "speech_type": speech_type, "intonation": intonation,
                             "speed": checked_speed(speed if segment_speed is None else segment_speed),
-                            "pause_after_ms": pause})
+                            "pause_after_ms": pause,
+                            **({'acting_cue': acting_cue} if acting_cue is not None and checkpoint_id == CHECKPOINT_ID else {})})
         text = "".join(segment["text"] for segment in planned)
         from .native_controls import check_boundaries
-        check_boundaries(text, boundaries)
+        check_boundaries(text, boundaries, fish=checkpoint_id == CHECKPOINT_ID)
         identifiers = [segment['reference_id'] for segment in planned]
         references = {}
         options = {'generation': generation} if generation and generation.get('experimental_preset') == 'cpu10' else {}
@@ -1611,7 +1786,7 @@ class SpeechEngine:
         flow_spans = []
         try:
             check_cancelled()
-            with self.lock:
+            with _SpeechRenderLock(self.lock) as render_lock:
                 check_cancelled()
                 routing = _planned_generation(generation, trait_plans, references)
                 model = self._request_model(checkpoint, routing, cancelled=cancelled)
@@ -1621,11 +1796,22 @@ class SpeechEngine:
                     from .omnivoice_runtime import _passage_progress
                     for index, (segment, trait_plan) in enumerate(zip(planned, trait_plans)):
                         check_cancelled()
+                        if index:
+                            model = self._resume_passage(model, checkpoint, routing, cancelled, render_lock)
                         _report_stage(self.store, "Preparing speaking-style passage", details={"completed_items": index, "total_items": len(planned)})
                         backend_start = len(_span_backends.get() or [])
+                        delivery = None
+                        if isinstance(model, FishModel):
+                            delivery = {**cue, 'emotion': segment['emotion'], 'speech_type': segment['speech_type']}
+                            if segment['intonation'] != 'statement':
+                                delivery['intonation'] = segment['intonation']
+                            if 'acting_cue' in segment:
+                                delivery['acting_cue'] = segment['acting_cue']
                         with _passage_progress(index + 1, len(planned)):
                             pcm, rate, flows = self._render_trait_passage(model, trait_plan, references, segment['speed'],
-                                generation, controls, index=len(flow_spans), left=index > 0, right=index < len(planned) - 1, cancelled=cancelled)
+                                 generation, controls, checkpoint=checkpoint, render_lock=render_lock, index=len(flow_spans),
+                                 left=index > 0, right=index < len(planned) - 1,
+                                cancelled=cancelled, **({'delivery': delivery} if delivery else {}))
                         check_cancelled()
                         flow_spans.extend(flows)
                         if sample_rate is not None and sample_rate != rate:
@@ -1689,7 +1875,8 @@ class SpeechEngine:
             return {"id": identifier, "audio_url": f"/api/audio/{identifier}.wav", "sample_rate": sample_rate,
                     "duration": duration, "checkpoint_id": checkpoint_id, "segments": timed,
                     "speech_generation": "reference-conditioned-segments", 'speech_flow': speech_flow_receipt(self.store, flow_spans),
-                    **backend, **timing, **({'speech_traits': traits_result} if context else {})}
+                    **backend, **timing, **({'fish_mood': fish_mood} if fish_mood else {}),
+                    **({'speech_traits': traits_result} if context else {})}
         finally:
             if not complete:
                 path.unlink(missing_ok=True)
@@ -1698,19 +1885,26 @@ class SpeechEngine:
     @_speech_stream_operation
     def stream_synthesize(self, text: str, reference_id: str, checkpoint_id: str, speed: float = 1, cancelled: threading.Event | None = None,
                           generation: dict | None = None, align_words: bool = True, profile_id: str | None = None,
-                          speech_traits: dict | None = None):
-        generation = _profile_generation_language(self.store, profile_id, generation)
-        """Send completed OmniVoice spans through the existing PCM stream.
+                          speech_traits: dict | None = None, mood: FishMood | None = None,
+                          mood_intensity: int | None = None):
+        """Send the selected engine's completed spans through the PCM stream.
 
-        OmniVoice.generate returns whole waveforms. Sentence spans bound first
-        audio latency without claiming native frame-by-frame streaming. Each
-        completed span is sent in transport packets with normal backpressure.
+        Sentence spans bound first audio latency. Each completed waveform is
+        sent in transport packets with normal backpressure.
         """
+        from .fish_assets import CHECKPOINT_ID
+
+        generation = _profile_generation_language(self.store, profile_id, generation)
         cancelled = cancelled or threading.Event()
         if cancelled.is_set():
             return
         controls = native_generation_options(generation)
-        spans = fluent_streaming_chunks(text) if speech_flow_enabled(controls) else streaming_chunks(text, limit=300)
+        fish = checkpoint_id == CHECKPOINT_ID
+        fish_mood = fish_mood_settings(self.store, mood, mood_intensity) if fish else {}
+        cue = active_fish_mood(fish_mood)
+        delivery = {'delivery': cue} if cue else {}
+        spans = (fluent_streaming_chunks(text, fish=fish) if speech_flow_enabled(controls)
+                 else streaming_chunks(text, limit=300, fish=fish))
         if len(spans) > 1 and controls.get("duration") is not None:
             raise ValueError("Fixed duration applies to one passage. Turn it off before streaming several text spans.")
         checkpoint, reference = (self.validate(checkpoint_id, reference_id, generation=generation)
@@ -1728,7 +1922,7 @@ class SpeechEngine:
         completed, frames = False, 0
         flow_spans = []
         try:
-            with self.lock:
+            with _SpeechRenderLock(self.lock) as render_lock:
                 if cancelled.is_set():
                     return
                 routing = _planned_generation(generation, trait_plans, references)
@@ -1750,10 +1944,13 @@ class SpeechEngine:
                             return
                         _report_stage(self.store, "Preparing streamed passage", details={"completed_items": index, "total_items": len(spans)})
                         try:
+                            if index:
+                                model = self._resume_passage(model, checkpoint, routing, cancelled, render_lock)
                             with _passage_progress(index + 1, len(spans)):
                                 pcm, rate, flows = self._render_trait_passage(model, trait_plan, references, speed,
-                                    generation, controls, index=len(flow_spans), left=index > 0, right=index < len(spans) - 1,
-                                    cancelled=cancelled)
+                                    generation, controls, checkpoint=checkpoint, render_lock=render_lock, index=len(flow_spans),
+                                    left=index > 0, right=index < len(spans) - 1,
+                                    cancelled=cancelled, **delivery)
                         except SpeechCancelled:
                             if cancelled.is_set():
                                 return
@@ -1791,6 +1988,7 @@ class SpeechEngine:
             yield {"type": "audio_end", "id": identifier, "audio_url": f"/api/audio/{identifier}.wav",
                    "duration": duration, "sample_rate": sample_rate, "checkpoint_id": checkpoint_id,
                    'speech_flow': speech_flow_receipt(self.store, flow_spans), **backend, **timing,
+                   **({'fish_mood': fish_mood} if fish_mood else {}),
                    **({'speech_traits': traits_result} if context else {})}
         finally:
             if not completed:
@@ -1801,7 +1999,9 @@ class SpeechEngine:
     def compile_timeline(self, blocks: list[dict], reference_id: str, checkpoint_id: str, speed: float,
                          generation: dict | None = None, *, reuse_cues: bool = True,
                          force_regenerate: bool = False, cancelled: threading.Event | None = None, between_cues=None,
-                         profile_id: str | None = None, speech_traits: dict | None = None) -> dict:
+                         profile_id: str | None = None, speech_traits: dict | None = None,
+                         mood: FishMood | None = None, mood_intensity: int | None = None) -> dict:
+        from .fish_assets import CHECKPOINT_ID
         from .studio_cue_cache import StudioCueCache, cue_fingerprint
         generation = _profile_generation_language(self.store, profile_id, generation)
         from .observability import observe
@@ -1814,6 +2014,10 @@ class SpeechEngine:
         context = resolve_traits(self.store, profile_id, speech_traits, generation, identifiers)
         voice_options = ({'profile_id': profile_id, 'speech_traits': {'version': 1, 'rules': list(context.rules) if context else []}}
                          if profile_id else {})
+        fish_mood = fish_mood_settings(self.store, mood, mood_intensity) if checkpoint_id == CHECKPOINT_ID else {}
+        voice_options.update(fish_mood)
+        cue = active_fish_mood(fish_mood)
+        cue_options = {'fish_mood': cue} if cue else {}
         cache = StudioCueCache(self.store)
         uncached_outputs = []
         def check_cancelled():
@@ -1841,8 +2045,9 @@ class SpeechEngine:
                     if not reuse_cues:
                         return None
                     if effective:
-                        return cue_fingerprint(self, block, reference_id, checkpoint_id, speed, generation, trait_passages=effective)
-                    return cue_fingerprint(self, block, reference_id, checkpoint_id, speed, generation)
+                        return cue_fingerprint(self, block, reference_id, checkpoint_id, speed, generation, trait_passages=effective,
+                                               **cue_options)
+                    return cue_fingerprint(self, block, reference_id, checkpoint_id, speed, generation, **cue_options)
                 cache_key = fingerprint()
                 def render():
                     _report_stage(self.store, "Rendering timeline block", details={"completed_items": index, "total_items": len(blocks)})
@@ -1870,4 +2075,6 @@ class SpeechEngine:
             raise
         result["cue_cache"] = {"enabled": bool(reuse_cues), "hits": reused, "misses": len(blocks) - reused,
                                "total": len(blocks), "forced": bool(force_regenerate)}
+        if fish_mood:
+            result['fish_mood'] = fish_mood
         return result

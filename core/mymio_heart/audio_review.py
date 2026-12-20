@@ -92,13 +92,18 @@ class ReviewContext(Strict):
     language: str | None = Field(default=None, pattern=r'^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$')
     profile_id: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,80}$')
     source_preview_id: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,80}$')
+    checkpoint_id: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,80}$')
     generation: GenerationOptions | None = None
     speed: float | None = Field(default=None, ge=.5, le=2, allow_inf_nan=False)
     settings_known: bool = Field(default=False, strict=True)
 
     @model_validator(mode='after')
     def original_settings(self):
-        if self.settings_known and self.generation is None:
+        from .fish_assets import CHECKPOINT_ID
+
+        if self.settings_known and self.checkpoint_id == CHECKPOINT_ID and self.speed is None:
+            raise ValueError('Enter the original speed before confirming the Fish Audio Drama 3 settings.')
+        if self.settings_known and self.generation is None and self.checkpoint_id != CHECKPOINT_ID:
             raise ValueError('Enter the original generation settings before confirming that they are known.')
         if '\0' in self.expected_text:
             raise ValueError('Use ordinary spoken text without null characters.')
@@ -644,7 +649,8 @@ def measure_signal(store, folder, session, progress, cancelled):
 def run_audio_analysis(store, folder, session, payload, progress, cancelled, *, quick_report=None, speech_busy=None):
     """Detailed ML uses the already-installed isolated media-import CPU worker."""
     from .audio_hardware import threads_for
-    options = {'detailed': payload.detailed, 'cpu_threads': threads_for(store)}
+    options = {'detailed': payload.detailed, 'cpu_threads': threads_for(store),
+               'checkpoint_id': session['context'].get('checkpoint_id')}
     if payload.start is not None:
         options['analysis_start'] = payload.start
     if payload.end is not None:
@@ -704,16 +710,21 @@ async def create_session(request: Request, generated: Annotated[UploadFile | Non
     try:
         if len(context.encode('utf-8')) > 32000:
             raise HTTPException(413, 'Shorten the generation context before uploading the WAV.')
+        manager = request.app.state.audio_review
+        store = request.app.state.store
         try:
-            parsed = ReviewContext.model_validate_json(context)
+            original = json.loads(context)
+            if isinstance(original, dict) and original.get('checkpoint_id') is None and isinstance(original.get('profile_id'), str):
+                profile = store.find('profiles', original['profile_id'])
+                if profile and profile.get('checkpoint_id'):
+                    original['checkpoint_id'] = profile['checkpoint_id']
+            parsed = ReviewContext.model_validate(original)
         except ValueError as error:
             raise HTTPException(422, 'Check the original settings, speed, language and spoken text in this review.') from error
-        manager = request.app.state.audio_review
         if generated is not None:
             return await manager.create(generated, reference, parsed)
         if not parsed.source_preview_id:
             raise HTTPException(422, 'Choose a generated WAV or a ready sandbox preview to start the review.')
-        store = request.app.state.store
         path = store.file('audio', parsed.source_preview_id, 'wav')
         if path.is_symlink() or path.resolve().parent != store.root / 'audio' or not path.is_file():
             raise HTTPException(404, 'This sandbox recording is no longer available. Generate another preview or upload the saved WAV.')

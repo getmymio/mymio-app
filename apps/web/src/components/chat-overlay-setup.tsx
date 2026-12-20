@@ -6,6 +6,7 @@ import {API} from '@/lib/api';
 import {appUrl} from '@/lib/application';
 import Link from './app-link';
 import {ChatDialog} from './chat-dialog';
+import {FeaturedQuestionControls} from './featured-question-controls';
 import './chat-overlay-setup.css';
 
 const platforms=['twitch','kick','youtube'] as const;
@@ -41,15 +42,20 @@ function sourceUrl(origin:string,options:Options,key?:string){
 
 export function ChatOverlaySetup(){
   const [open,setOpen]=useState(false);
+  const [featured,setFeatured]=useState(false);
   return <>
     <section className="panel chat-overlay-entry" aria-labelledby="chat-overlay-entry-title">
       <div><h3 id="chat-overlay-entry-title"><MessageSquare size={18}/> Chat overlay</h3>
         <p>Show Twitch, Kick and YouTube messages together in a separate OBS source.</p></div>
-      <button type="button" className="button small" onClick={()=>setOpen(true)}>Set up chat overlay</button>
+      <div className="chat-source-actions">
+        <button type="button" className="button small" onClick={()=>setFeatured(true)}>Featured question</button>
+        <button type="button" className="button small" onClick={()=>setOpen(true)}>Set up chat overlay</button>
+      </div>
     </section>
     {open&&<ChatDialog id="chat-overlay-setup" title="Set up chat overlay" closeLabel="Close chat overlay setup" onClose={()=>setOpen(false)}>
       <ChatOverlayForm/>
     </ChatDialog>}
+    {featured&&<FeaturedQuestionControls onClose={()=>setFeatured(false)}/>}
   </>;
 }
 

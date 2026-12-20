@@ -1,11 +1,11 @@
-﻿import {test,expect} from '@playwright/test';
+import {test,expect} from '@playwright/test';
 import {mockSpeechSandbox} from './speech-sandbox-fixture';
 import {HEART} from './heart-fixture';
 import {NATIVE_GENERATION_DEFAULTS} from '../src/components/voice-generation-controls';
 
 test('one test selector adapts the form and keeps the donation overlay open while editing',async({page})=>{
   const fixture=await mockSpeechSandbox(page);
-  await page.goto('/sandbox/');
+  await page.goto('/sandbox/?tab=tts');
   const selector=page.getByRole('combobox',{name:'What would you like to test?'});
   await expect(selector).toHaveValue('tts');
   await page.getByRole('textbox',{name:'Sandbox message'}).fill('Cześć! Dziękuję za stream.');
@@ -30,7 +30,7 @@ test('one test selector adapts the form and keeps the donation overlay open whil
 test('voice settings open for the selected voice and generated WAV review is in My Voices',async({page})=>{
   await mockSpeechSandbox(page);
   await page.route(`${HEART}/api/profiles/sandbox-voice/generation`,async route=>route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{profile_id:'sandbox-voice',name:'My sandbox voice',speed:1,generation:NATIVE_GENERATION_DEFAULTS}}));
-  await page.goto('/sandbox/');
+  await page.goto('/sandbox/?tab=tts');
   await expect(page.getByRole('button',{name:'Adjust voice settings'})).toBeEnabled();
   await page.getByRole('button',{name:'Adjust voice settings'}).click();
   await expect(page.getByRole('dialog',{name:'Voice settings · My sandbox voice'})).toBeVisible();
@@ -43,7 +43,7 @@ test('voice settings open for the selected voice and generated WAV review is in 
 
 test('hands a generated sandbox preview to voice audio review',async({page})=>{
   await mockSpeechSandbox(page);
-  await page.goto('/sandbox/');
+  await page.goto('/sandbox/?tab=tts');
   await expect(page.getByRole('button',{name:'Generate preview'})).toBeEnabled();
   await page.getByRole('button',{name:'Generate preview'}).click();
   await expect(page.getByRole('button',{name:'Review this audio'})).toBeVisible();
@@ -55,7 +55,7 @@ test('hands a generated sandbox preview to voice audio review',async({page})=>{
 });
 
 test('keeps the floating overlay above mobile navigation',async({page})=>{
-  await page.setViewportSize({width:320,height:640});await mockSpeechSandbox(page);await page.goto('/sandbox/');
+  await page.setViewportSize({width:320,height:640});await mockSpeechSandbox(page);await page.goto('/sandbox/?tab=tts');
   const selector=page.getByRole('combobox',{name:'What would you like to test?'});
   await expect(selector).toBeEnabled();await selector.selectOption('donation');
   await page.getByRole('button',{name:'Open overlay preview'}).click();
@@ -66,7 +66,7 @@ test('keeps the floating overlay above mobile navigation',async({page})=>{
 });
 
 test('supports keyboard tabs and preserves the selected voice test across persona visits',async({page})=>{
-  const fixture=await mockSpeechSandbox(page);await page.goto('/sandbox/');
+  const fixture=await mockSpeechSandbox(page);await page.goto('/sandbox/?tab=tts');
   const voices=page.getByRole('tab',{name:'Voices',exact:true}),personas=page.getByRole('tab',{name:'Personas',exact:true});
   await expect(voices).toHaveAttribute('aria-selected','true');
   await page.getByRole('combobox',{name:'What would you like to test?'}).selectOption('donation');

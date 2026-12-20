@@ -4,6 +4,7 @@ import errno
 import hashlib
 import json
 import os
+import sqlite3
 import stat
 from collections import deque
 from pathlib import Path
@@ -15,6 +16,9 @@ from .launchpad_network import desktop_request
 from .obs import OBSRequestRejected
 from .observability import observe, operation
 from .request_receipts import owned_thread
+from .show_highlights import bind_show_recording
+from .guest_iso import bind_program_recording
+from .storage import new_id
 from .stream_intelligence import Strict, commit
 from .studio_video import get_source, import_source
 from .studio_video_media import CONTAINERS
@@ -137,6 +141,7 @@ class StudioOBSRecordings:
         self.task = None
         self.latest = None
         self.recording_socket = None
+        self.capture_key = None
         self.segments = deque(maxlen=MAX_PENDING_RECORDINGS)
         self.split_seen = False
         self.status = "idle"
@@ -171,6 +176,7 @@ class StudioOBSRecordings:
     def observe_event(self, socket, event, data):
         if self.recording_socket is not socket:
             self.recording_socket = socket
+            self.capture_key = None
             self.segments.clear()
             self.split_seen = False
         if event == "RecordFileChanged":
@@ -178,17 +184,29 @@ class StudioOBSRecordings:
                 self.split_seen = True
             return
         phase = data.get("outputState")
+        recap = getattr(self.state, "show_recap", None)
         if phase == "OBS_WEBSOCKET_OUTPUT_STARTED":
+            self.capture_key = new_id()
+            if recap:
+                recap.recording_event(self.capture_key, phase)
+            if source_records := getattr(self.state, "source_records", None):
+                source_records.observe(socket, data, self.capture_key)
             self.segments.clear()
             self.split_seen = False
             self.remember_segment(data.get("outputPath"))
             return
+        if recap:
+            recap.recording_event(self.capture_key, phase)
         if phase != "OBS_WEBSOCKET_OUTPUT_STOPPED" or data.get("outputActive") is not False:
             return
+        if source_records := getattr(self.state, "source_records", None):
+            source_records.observe(socket, data, self.capture_key)
         # OBS v5.5+ reports each file's path when it splits. The STOPPED event can
         # still name the original output, so prefer the final split we observed.
         if not self.split_seen:
             self.remember_segment(data.get("outputPath"))
+        key = None if self.split_seen else self.capture_key
+        self.capture_key = None
         automatic = self.enabled
         paths = list(self.segments)
         self.segments.clear()
@@ -203,9 +221,15 @@ class StudioOBSRecordings:
                     message="Some recordings could not be queued. Their originals are still in OBS’s recording folder.")
         if room <= 0:
             return
-        self.pending.extend((socket, path, automatic) for path in paths[-room:])
+        self.pending.extend((socket, path, automatic, key) for path in paths[-room:])
         if self.task is None or self.task.done():
             self.start(self.process_events())
+
+    def marker_key(self, socket):
+        # Split outputs report a continuous time which cannot be mapped to their last file.
+        if self.recording_socket is socket and not self.split_seen:
+            return self.capture_key
+        return None
 
     def remember_segment(self, path):
         if isinstance(path, str) and path and len(path) <= 32767 and path not in self.segments:
@@ -215,7 +239,7 @@ class StudioOBSRecordings:
 
     async def process_events(self):
         while self.pending:
-            socket, path, automatic = self.pending.popleft()
+            socket, path, automatic, key = self.pending.popleft()
             self.latest = None
             await self.change("checking", "Checking the recording OBS just saved…")
             try:
@@ -223,7 +247,7 @@ class StudioOBSRecordings:
                 reply = await obs._request(socket, "GetRecordDirectory", {}, PICK_RECORDING)
                 directory = reply.get("recordDirectory")
                 identity = await asyncio.to_thread(identify_recording, directory, path)
-                self.latest = (directory, path, identity)
+                self.latest = (directory, path, identity, key)
                 if automatic and self.enabled:
                     await self.import_latest()
                 else:
@@ -236,12 +260,34 @@ class StudioOBSRecordings:
                 await self.change("failed", "Studio could not prepare this recording. " + PICK_RECORDING)
 
     async def import_latest(self):
-        directory, path, identity = self.latest
+        directory, path, identity, key = self.latest
         await self.change("importing", "Copying the finished recording into Studio…")
         try:
             with operation(self.state.store, "studio_obs_recording", "Bring finished OBS recording into Studio"):
                 source = await owned_thread(import_obs_media, self.state.store, directory, path,
                                             recording_identity=identity)
+            try:
+                bind_show_recording(self.state.store, key, source)
+            except OSError:
+                observe(self.state.store, category="studio", level="warning", event="studio_highlight_link_failed",
+                        message="The recording is ready. Its saved highlights need to be aligned manually.")
+            if recap := getattr(self.state, "show_recap", None):
+                try:
+                    await asyncio.to_thread(recap.bind, source["id"], key)
+                except (OSError, sqlite3.Error):
+                    observe(self.state.store, category="studio", level="warning", event="studio_recap_link_failed",
+                            message="The recording is ready. Match its clock in the show recap.")
+            try:
+                bind_program_recording(self.state.store, key, source)
+            except OSError:
+                observe(self.state.store, category="studio", level="warning", event="studio_guest_recording_link_failed",
+                        message="The recording is ready. Separate guest tracks need to be aligned manually.")
+            if source_records := getattr(self.state, "source_records", None):
+                try:
+                    source_records.bind_program(key, source)
+                except OSError:
+                    observe(self.state.store, category="studio", level="warning", event="studio_source_record_link_failed",
+                            message="The program recording is ready. Separate OBS angles need to be aligned manually.")
             await self.change("ready", "Recording ready in Studio’s Recent recordings.")
             return source
         except HTTPException as error:

@@ -173,7 +173,7 @@ def cooperative_media_pause(folder, speech_busy):
         acknowledgement.unlink(missing_ok=True)
 
 
-def run_process(command, *, timeout=90, cancel=None, progress=None, cwd=None, max_output=MAX_OUTPUT, capture_stderr=False, accept_codes=(0,), pause_status=None, ffmpeg_elapsed=None):
+def run_process(command, *, timeout=90, cancel=None, progress=None, cwd=None, max_output=MAX_OUTPUT, capture_stderr=False, accept_codes=(0,), pause_status=None, ffmpeg_elapsed=None, env=None, check_running=None):
     """Join the owned process tree before acknowledging cancellation or timeout."""
     cancel = cancel or threading.Event()
     if cancel.is_set():
@@ -181,6 +181,7 @@ def run_process(command, *, timeout=90, cancel=None, progress=None, cwd=None, ma
     environment = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8',
                        OMP_NUM_THREADS='2', OPENBLAS_NUM_THREADS='2', MKL_NUM_THREADS='2')
     environment['PYTHONPATH'] = str(Path(__file__).resolve().parents[1])
+    environment.update(env or {})
     options = {'creationflags': subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == 'win32' else {'start_new_session': True}
     with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
         process = subprocess.Popen([str(arg) for arg in command], stdin=subprocess.DEVNULL,
@@ -190,6 +191,8 @@ def run_process(command, *, timeout=90, cancel=None, progress=None, cwd=None, ma
             while True:
                 if cancel.is_set():
                     raise ImportCancelled()
+                if check_running is not None:
+                    check_running()
                 finished = process.poll() is not None
                 instant = time.monotonic()
                 if finished or pause_status is None or not pause_status():

@@ -53,7 +53,7 @@ test('opens Add-ons from My Voices and adds only the installed shortcut', async 
   await expect(addons).toHaveAttribute('href', `${live}/addons/`);
   await expect(page.getByLabel('Switch Mymio app', {exact: true})).toHaveCount(0);
   await expect(navigation.getByRole('link', {name: 'Studio', exact: true})).toHaveAttribute('href', '/studio/editor/');
-  await expect(navigation.getByRole('link', {name: 'Launchpad', exact: true})).toHaveAttribute('href', '/live/launchpad/board/');
+  await expect(navigation.getByRole('link', {name: 'Launchpad', exact: true})).toHaveCount(0);
   await expect(navigation.getByRole('link', {name: 'Facecast V1', exact: true})).toHaveAttribute('href', '/live/facecast/index.html');
   await expect(navigation.getByRole('link', {name: /^(Facecast V2|Trivioza|Akustia)$/})).toHaveCount(0);
   await addons.click();
@@ -61,14 +61,14 @@ test('opens Add-ons from My Voices and adds only the installed shortcut', async 
   const pane = page.getByRole('region', {name: 'Manage add-ons'});
   await expect(pane.getByRole('heading', {name: 'Your add-ons'})).toBeVisible();
   await expect(pane.getByRole('heading', {name: 'Available to install'})).toBeVisible();
-  await expect(pane.getByRole('listitem')).toHaveCount(list.length);
+  await expect(pane.getByRole('listitem')).toHaveCount(list.length - 2);
   await expect(pane.getByRole('listitem', {name: 'Facecast V1', exact: true}).getByRole('status')).toHaveText('Update failed');
   await expect(pane.getByRole('link', {name: 'Open Trivioza', exact: true})).toHaveCount(0);
   const selected = pane.getByRole('listitem', {name: 'Facecast V2', exact: true});
   await selected.getByLabel('Details for Facecast V2', {exact: true}).click();
   await expect(selected.getByRole('link', {name: 'About Facecast V2'})).toHaveAttribute('href', list[1].website);
   await expect(selected.getByRole('link', {name: 'Facecast V2 on GitHub'})).toHaveAttribute('href', list[1].repository);
-  await expect(pane.getByRole('link', {name: 'Open Launchpad'})).toHaveAttribute('href', '/live/launchpad/board/');
+  await expect(pane.getByRole('link', {name: 'Open Launchpad'})).toHaveCount(0);
   expect(downloads).toBe(0);
 
   const install = selected.getByRole('button', {name: 'Install Facecast V2', exact: true});
@@ -106,7 +106,7 @@ test('preserves the legacy Settings bookmark and keeps restart-required installs
   await expect(studio.getByRole('alert')).toHaveText('The package download could not finish.');
   await studio.getByRole('button', {name: 'Try again Studio', exact: true}).click();
   await expect(studio.getByRole('status')).toHaveText('Restart required · v1.0.0');
-  await expect(studio.getByText('Restart Mymio to open this add-on.')).toBeVisible();
+  await expect(studio.getByText('Restart Yap! to use the downloaded build.')).toBeVisible();
   await expect(studio.getByRole('link', {name: 'Open Studio'})).toHaveCount(0);
   await expect(page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Studio', exact: true})).toHaveCount(0);
 });
@@ -138,7 +138,7 @@ test('offers the catalog before any add-ons are installed without adding unusabl
   await navigation.getByRole('link', {name: 'Add-ons', exact: true}).click();
   const pane = page.getByRole('region', {name: 'Manage add-ons'});
   await expect(pane.getByRole('heading', {name: 'Available to install'})).toBeVisible();
-  await expect(pane.getByRole('listitem')).toHaveCount(list.length);
+  await expect(pane.getByRole('listitem')).toHaveCount(list.length - 2);
   await expect(pane.getByRole('button', {name: 'Install Studio', exact: true})).toBeEnabled();
   await expect(navigation.getByRole('link', {name: /^(Studio|Launchpad|Facecast V1|Facecast V2|Trivioza|Akustia)$/})).toHaveCount(0);
   await expect(pane.getByRole('link', {name: /^Open /})).toHaveCount(0);
@@ -146,4 +146,28 @@ test('offers the catalog before any add-ons are installed without adding unusabl
   const walkthrough = page.locator('.screen-tour');
   await expect(walkthrough).toHaveAttribute('data-tour', 'menu-addons');
   await expect(walkthrough.locator('[data-tool-art="addon-directory"]')).toBeVisible();
+});
+
+test('shows download progress and can stop an add-on update while the current version stays open', async ({page}) => {
+  await mockHeart(page, {interfaceMode:'simple'});
+  let cancelled = false;
+  await page.route(`${HEART}/api/extensions`, route => fulfill(route, {extensions:list.map(item => item.id === 'studio'
+    ? {...item, status:cancelled ? 'installed' : 'installing', version:'1.2.3', open_available:true,
+      message:cancelled ? 'Installation stopped. You can try again when ready.' : 'Downloading the extension…',
+      installation:cancelled ? null : {phase:'downloading', downloaded_bytes:32, total_bytes:128, can_cancel:true}}
+    : item)}));
+  await page.route(`${HEART}/api/extensions/studio/cancel`, route => {
+    if (route.request().method() === 'OPTIONS') return fulfill(route, undefined, 204);
+    expect(route.request().headers()['x-mymio-launchpad']).toBe('1');
+    cancelled = true;
+    return fulfill(route, {status:'cancelling'}, 202);
+  });
+  await page.goto(`${live}/addons/`);
+  const studio = page.getByRole('listitem', {name:'Studio',exact:true});
+  await expect(studio.getByRole('progressbar', {name:'Downloading Studio'})).toHaveAttribute('value','32');
+  await expect(studio.getByRole('link', {name:'Open Studio'})).toBeVisible();
+  await studio.getByRole('button', {name:'Cancel installation of Studio'}).click();
+  await expect(studio.getByText('Installation stopped. You can try again when ready.')).toBeVisible();
+  await expect(studio.getByRole('link', {name:'Open Studio'})).toBeVisible();
+  await expect(studio.getByRole('progressbar')).toHaveCount(0);
 });

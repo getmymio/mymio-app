@@ -256,7 +256,7 @@ class _Header:
         raise InvalidGGUF('The GGUF metadata contains an unsupported value type.')
 
 
-def inspect_gguf(path: Path) -> dict:
+def inspect_gguf(path: Path, *, extra_fields=()) -> dict:
     header = _Header(path)
     try:
         if header.read(4) != b'GGUF' or header.unpack('I') not in (2, 3):
@@ -266,7 +266,7 @@ def inspect_gguf(path: Path) -> dict:
             raise InvalidGGUF('This GGUF has invalid tensor or metadata counts.')
         result = {}
         fields = {'general.architecture', 'general.name', 'general.size_label', 'general.file_type', 'general.alignment',
-                  'tokenizer.chat_template', 'tokenizer.chat_template.default', 'split.count'}
+                  'tokenizer.chat_template', 'tokenizer.chat_template.default', 'split.count', *extra_fields}
         for _ in range(count):
             key = header.string(True, 1024)
             kind = header.unpack('I')

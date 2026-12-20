@@ -2,6 +2,7 @@ import hashlib
 from io import BytesIO
 import json
 import stat
+import threading
 import time
 from urllib.error import HTTPError
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -29,7 +30,7 @@ def package(id, version='0.1.0', *, files=None):
     return output.getvalue()
 
 
-def github(monkeypatch, id, archive, *, version='0.1.0', digest=None):
+def github(monkeypatch, id, archive, *, version='0.1.0', digest=None, open_archive=BytesIO):
     extension = extensions.CATALOG[id]
     url = f'{extension.repository}/releases/download/v{version}/{id}.zip'
     metadata = json.dumps({'tag_name': f'v{version}', 'assets': [{
@@ -40,7 +41,7 @@ def github(monkeypatch, id, archive, *, version='0.1.0', digest=None):
     class GitHub:
         def open(self, request, timeout):
             if request.full_url == url:
-                return BytesIO(archive)
+                return open_archive(archive)
             assert request.full_url == f'https://api.github.com/repos/getmymio/mymio-{id}/releases/latest'
             return BytesIO(metadata)
 
@@ -100,6 +101,77 @@ def test_failed_update_preserves_installed_studio(monkeypatch, host):
         assert client.get('/studio/editor/').text == 'studio 0.1.0 editor/index.html'
 
 
+def test_cancel_download_reports_progress_and_preserves_the_active_version(monkeypatch, host):
+    github(monkeypatch, 'studio', package('studio'))
+    url = '/api/extensions/studio'
+    with host() as client:
+        assert client.post(f'{url}/install', headers=HEADERS).status_code == 202
+        assert wait_for_install(client, 'studio')['version'] == '0.1.0'
+        downloading, unblock = threading.Event(), threading.Event()
+
+        class SlowArchive(BytesIO):
+            def read(self, size=-1):
+                if not self.tell():
+                    return super().read(32)
+                downloading.set()
+                assert unblock.wait(5)
+                return super().read(size)
+
+        archive = package('studio', '0.1.1')
+        github(monkeypatch, 'studio', archive, version='0.1.1', open_archive=SlowArchive)
+        try:
+            assert client.post(f'{url}/install', headers=HEADERS).status_code == 202
+            assert downloading.wait(5)
+            installed = next(row for row in client.get('/api/extensions').json()['extensions'] if row['id'] == 'studio')
+            assert installed['installation'] == {'phase':'downloading','downloaded_bytes':32,
+                                                  'total_bytes':len(archive),'can_cancel':True}
+            assert client.post(f'{url}/cancel').status_code == 403
+            assert client.post(f'{url}/cancel', headers=HEADERS).status_code == 202
+        finally:
+            unblock.set()
+        installed = wait_for_install(client, 'studio')
+        assert installed['status'] == 'installed' and installed['version'] == '0.1.0'
+        assert 'Installation stopped' in installed['message']
+        assert client.get('/studio/editor/').text == 'studio 0.1.0 editor/index.html'
+        github(monkeypatch, 'studio', archive, version='0.1.1')
+        assert client.post(f'{url}/install', headers=HEADERS).status_code == 202
+        assert wait_for_install(client, 'studio')['version'] == '0.1.1'
+
+
+def test_verified_reinstall_repairs_a_missing_extension_file(monkeypatch, host):
+    github(monkeypatch, 'studio', package('studio'))
+    with host() as client:
+        url = '/api/extensions/studio/install'
+        client.post(url, headers=HEADERS)
+        assert wait_for_install(client, 'studio')['status'] == 'installed'
+        _, site = client.app.state.extensions.active['studio']
+        (site / 'editor/index.html').write_text('', encoding='utf-8')
+        client.post(url, headers=HEADERS)
+        assert wait_for_install(client, 'studio')['status'] == 'installed'
+        assert client.get('/studio/editor/').text == 'studio 0.1.0 editor/index.html'
+        [old_folder] = site.parent.parent.glob('damaged-*')
+        assert (old_folder / 'site/editor/index.html').stat().st_size == 0
+
+
+def test_akustia_update_keeps_the_live_site_until_restart(monkeypatch, host):
+    files = {name: '# fixture backend' for name in extensions.CATALOG['akustia'].private_files}
+    github(monkeypatch, 'akustia', package('akustia', files=files))
+    with host() as client:
+        url = '/api/extensions/akustia/install'
+        assert client.post(url, headers=HEADERS).status_code == 202
+        assert wait_for_install(client, 'akustia')['version'] == '0.1.0'
+        github(monkeypatch, 'akustia', package('akustia', '0.1.1', files=files), version='0.1.1')
+        assert client.post(url, headers=HEADERS).status_code == 202
+        entry = wait_for_install(client, 'akustia')
+        assert entry['version'] == '0.1.0' and entry['installed_version'] == '0.1.1'
+        assert entry['restart_required'] and entry['active_build'] != entry['installed_build']
+        assert '0.1.0' in client.get('/live/akustia/').text
+    with host() as client:
+        entry = wait_for_install(client, 'akustia')
+        assert entry['version'] == '0.1.1' and not entry['restart_required']
+        assert '0.1.1' in client.get('/live/akustia/').text
+
+
 @pytest.mark.parametrize('entry', ['site/../../outside.js', 'site/backslash.html', 'site/CON.txt',
                                  'site/INDEX.HTML', 'site/index.html.'])
 def test_unsafe_paths_are_rejected(monkeypatch, host, entry):
@@ -131,8 +203,9 @@ def test_missing_release_and_untrusted_redirect_are_reported(monkeypatch, host):
 
     monkeypatch.setattr(extensions, 'build_opener', lambda *_: NoRelease())
     with host() as client:
-        client.post('/api/extensions/launchpad/install', headers=HEADERS)
-        assert 'not available yet' in wait_for_install(client, 'launchpad')['message']
+        assert client.post('/api/extensions/launchpad/install', headers=HEADERS).status_code == 410
+        client.post('/api/extensions/revoice/install', headers=HEADERS)
+        assert 'not available yet' in wait_for_install(client, 'revoice')['message']
     with pytest.raises(extensions.ExtensionError):
         extensions.GitHubRedirects().redirect_request(None, None, 302, '', {}, 'http://github.com/path')
 

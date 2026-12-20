@@ -1,4 +1,5 @@
 'use client';
+import {useWorkField,oneOf} from '@/lib/studio-progress';
 
 import {useEffect, useRef, useState} from 'react';
 import {ListPlus, LoaderCircle} from 'lucide-react';
@@ -10,8 +11,8 @@ type Cue={start:number;end:number;text:string};
 type Passage={start:number;end:number;title:string};
 type Suggestion={ranges:Passage[];model:string|null;considered:number;available:number;wording_match?:boolean;match?:'exact_quote'};
 
-export function StudioEditAssistant({cues,language,onApply}:{cues:Cue[];language?:string;onApply:(ranges:Passage[])=>boolean}){
-  const [brief,setBrief]=useState(''),[target,setTarget]=useState(30);
+export function StudioEditAssistant({cues,language,onApply,workKey}:{workKey:string;cues:Cue[];language?:string;onApply:(ranges:Passage[])=>boolean}){
+  const [brief,setBrief]=useWorkField(workKey+'brief',''),[target,setTarget]=useWorkField(workKey+'length',30);
   const [busy,setBusy]=useState(false),[problem,setProblem]=useState(''),[needsModel,setNeedsModel]=useState(false);
   const [result,setResult]=useState<Suggestion|null>(null),[applied,setApplied]=useState(false);
   const controller=useRef<AbortController|null>(null);

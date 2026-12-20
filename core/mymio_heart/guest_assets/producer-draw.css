@@ -1,0 +1,23 @@
+.draw-app { margin:0; padding:12px; background:#171c25; color:#eef2f7; font:15px/1.4 system-ui,sans-serif; }
+.draw-app h1,.draw-app h2 { margin:0 0 .4rem; font-size:1.12rem; }
+.draw-app p { margin:.35rem 0; }
+.draw-app button,.draw-app select,.draw-controls select,.draw-app input { font:inherit; border:1px solid #647389; border-radius:6px; background:#263142; color:#f4f7fa; padding:6px 8px; }
+.draw-app button:focus-visible,.draw-app select:focus-visible { outline:2px solid #92c0ff; outline-offset:2px; }
+.draw-app button:disabled { opacity:.62; cursor:default; }
+.draw-app button[aria-pressed="true"] { background:#185746; }
+.draw-controls { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:.45rem 0; }
+.draw-controls label { display:grid; gap:3px; }
+.draw-controls input { width:min(490px,100%); }
+.draw-board { position:relative; overflow:hidden; aspect-ratio:16/9; max-height:62vh; background-color:#202a39; border:1px solid #53647c; border-radius:6px;
+  background-image:linear-gradient(#ffffff12 1px,transparent 1px),linear-gradient(90deg,#ffffff12 1px,transparent 1px); background-size:20px 20px; }
+.draw-board.portrait { aspect-ratio:9/16; max-width:min(100%,36vh); margin-inline:auto; }
+.draw-board img,.draw-surface { position:absolute; inset:0; display:block; width:100%; height:100%; }
+.draw-board img { object-fit:fill; pointer-events:none; }
+.draw-board img[hidden] { display:none; }
+.draw-surface { cursor:crosshair; touch-action:none; }
+.draw-output { margin:0; overflow:hidden; background:transparent; }
+.draw-output .draw-surface { cursor:default; pointer-events:none; }
+.draw-warning { color:#ffc9a3; }
+.draw-guests { padding:0; list-style:none; }
+.draw-guests li { margin-block:5px; }
+.draw-guests strong { margin-right:.5em; }

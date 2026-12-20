@@ -1,5 +1,5 @@
 import type {Profile,SpeechType,Synthesis,VoiceEmotion,VoiceSample} from './api';
-import type {DeliveryIntonation,DeliveryPlan} from './speech-expression';
+import {isFishActingCue,type DeliveryIntonation,type DeliveryPlan,type FishActingCue} from './speech-expression';
 import {SPEECH_TYPES,VOICE_EMOTIONS} from './voice-samples';
 import {maskSpeechBoundaries} from './speech-controls';
 import {canonicalLanguageId} from './language-codes';
@@ -8,7 +8,7 @@ export type DeliveryMode='natural'|'automatic'|'manual';
 export type DeliveryLanguage='auto'|'en'|'pl'|'de'|'fr'|'it'|'sv'|'es';
 export type DeliveryPace='slow'|'normal'|'brisk';
 export const MAX_DELIVERY_GROUPS=24;
-export type DeliveryChoice={text:string;emotion:VoiceEmotion;speech_type:SpeechType;pace:DeliveryPace;intonation?:DeliveryIntonation;pause_after_ms?:number};
+export type DeliveryChoice={text:string;emotion:VoiceEmotion;speech_type:SpeechType;pace:DeliveryPace;intonation?:DeliveryIntonation;pause_after_ms?:number;acting_cue?:FishActingCue};
 export type DeliveryDraft={mode:DeliveryMode;language:DeliveryLanguage;text:string;segments:DeliveryChoice[];prepared:boolean;analysis?:{source:DeliveryPlan['source'];reason:string|null;model_id:string|null;planner_version?:number}};
 export type ExpressiveAudio=Synthesis&{delivery_plan?:DeliveryPlan};
 export const DELIVERY_LANGUAGES:Array<{id:DeliveryLanguage;name:string}>=[{id:'auto',name:'Automatic / mixed languages'},{id:'en',name:'English'},{id:'pl',name:'Polish'},{id:'de',name:'German'},{id:'fr',name:'French'},{id:'it',name:'Italian'},{id:'sv',name:'Swedish'},{id:'es',name:'Spanish'}];
@@ -57,7 +57,7 @@ export function readDeliveryDraft(raw:unknown):DeliveryDraft|null{
     if(!item||typeof item!=='object'||typeof item.text!=='string'||!item.text.trim()||!VOICE_EMOTIONS.some(option=>option.id===item.emotion)||!SPEECH_TYPES.some(option=>option.id===item.speech_type)||!['slow','normal','brisk'].includes(item.pace))return null;
     if(item.intonation!==undefined&&!['statement','question','exclamation'].includes(item.intonation))return null;
     if(item.pause_after_ms!==undefined&&(!Number.isInteger(item.pause_after_ms)||item.pause_after_ms<0||item.pause_after_ms>1200))return null;
-    segments.push({text:item.text,emotion:item.emotion,speech_type:item.speech_type,pace:item.pace,...(item.intonation!==undefined?{intonation:item.intonation}:{}),...(item.pause_after_ms!==undefined?{pause_after_ms:item.pause_after_ms}:{})});
+    segments.push({text:item.text,emotion:item.emotion,speech_type:item.speech_type,pace:item.pace,...(item.intonation!==undefined?{intonation:item.intonation}:{}),...(item.pause_after_ms!==undefined?{pause_after_ms:item.pause_after_ms}:{}),...(isFishActingCue(item.acting_cue)?{acting_cue:item.acting_cue}:{})});
   }
   const prepared=value.prepared===true&&segments.length>0&&segments.map(item=>item.text).join('')===value.text;
   const result:DeliveryDraft={mode:value.mode as DeliveryMode,language:value.language as DeliveryLanguage,text:value.text,segments,prepared};
@@ -75,10 +75,12 @@ export function deliveryRequest(text:string,profileId:string,value:DeliveryDraft
   // must not run the language model again or silently change a chosen style.
   const ready=deliveryReady(text,value);
   return {text,profile_id:profileId,language:value.language,mode:value.mode==='natural'?'natural':ready?'manual':value.mode,
-    ...(value.mode!=='natural'&&ready?{segments:value.segments.map(({text,emotion,speech_type,pace,intonation,pause_after_ms})=>({text,emotion,speech_type,pace,...(intonation!==undefined?{intonation}:{}),...(pause_after_ms!==undefined?{pause_after_ms}:{})}))}:{})};
+    ...(value.mode!=='natural'&&ready?{segments:value.segments.map(({text,emotion,speech_type,pace,intonation,pause_after_ms,acting_cue})=>({
+      text,emotion,speech_type,pace,intonation,pause_after_ms,acting_cue,
+    }))}:{})};
 }
 export function choicesFromPlan(plan:DeliveryPlan,text:string):DeliveryChoice[]{
-  const choices=plan.segments.map(item=>({text:item.text,emotion:item.emotion,speech_type:item.speech_type,pace:item.pace??'normal',...(item.intonation!==undefined?{intonation:item.intonation}:{}),...(item.pause_after_ms!==undefined?{pause_after_ms:item.pause_after_ms}:{})}));
+  const choices=plan.segments.map(item=>({text:item.text,emotion:item.emotion,speech_type:item.speech_type,pace:item.pace??'normal',...(item.intonation!==undefined?{intonation:item.intonation}:{}),...(item.pause_after_ms!==undefined?{pause_after_ms:item.pause_after_ms}:{}),...(isFishActingCue(item.acting_cue)?{acting_cue:item.acting_cue}:{})}));
   if(!choices.length||choices.length>MAX_DELIVERY_GROUPS||choices.map(item=>item.text).join('')!==text)throw new Error('Heart returned sections that do not preserve the complete script. Your existing choices are kept.');
   return choices;
 }

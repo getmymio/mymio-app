@@ -22,7 +22,7 @@ async function mediaCounters(page:Page,blockFirst=false){
   });
 }
 async function prepare(page:Page){
-  await page.goto(process.env.MYMIO_SANDBOX_ROUTE??'/sandbox/');
+  await page.goto(process.env.MYMIO_SANDBOX_ROUTE??'/sandbox/?tab=tts');
   await page.getByRole('combobox',{name:'What would you like to test?'}).selectOption('donation');
   const message=page.getByRole('textbox',{name:'Sandbox message',exact:true});
   await message.fill('Hello sandbox friend! How are you?');

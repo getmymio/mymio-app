@@ -1,5 +1,7 @@
 """Live-first speech turns inside the exclusive training/device reservation."""
 import asyncio
+import threading
+from concurrent.futures import CancelledError as FutureCancelledError
 from contextlib import asynccontextmanager, contextmanager, nullcontext
 from contextvars import ContextVar
 
@@ -7,7 +9,10 @@ from fastapi import HTTPException
 
 
 _live_request = ContextVar('mymio_live_speech_request', default=None)
+fish_passage_boundary = ContextVar('mymio_fish_passage_boundary', default=None)
 _MAX_OVERTAKES = 3
+FISH_PRIVATE_RENDER_SECONDS = 600
+FISH_PRIVATE_TIMEOUT = 'This Fish Audio preview reached the 10-minute time limit. Try a shorter passage or test the script in sections.'
 
 
 class SpeechTrainingBusy(HTTPException):
@@ -40,6 +45,43 @@ async def speech_admission(state):
     async with slots, state.speech_scheduler.rendering() as turn:
         require_training_idle(state.store)
         yield turn
+
+
+@asynccontextmanager
+async def private_fish_turn(turn, cancelled, *, enabled):
+    """Bound an interactive render and hand approved alerts the next safe passage."""
+    if not enabled or turn.delivering is not None:
+        yield None
+        return
+    loop = asyncio.get_running_loop()
+    expired = threading.Event()
+
+    def stop_at_deadline():
+        expired.set()
+        cancelled.set()
+        turn.stop()
+
+    def between_passages(report_wait):
+        if cancelled.is_set():
+            return False
+        future = asyncio.run_coroutine_threadsafe(turn.yield_to_delivery(report_wait), loop)
+        while not cancelled.is_set():
+            try:
+                return future.result(timeout=.1)
+            except TimeoutError:
+                continue
+            except FutureCancelledError:
+                return False
+        future.cancel()
+        return False
+
+    timer = loop.call_later(FISH_PRIVATE_RENDER_SECONDS, stop_at_deadline)
+    token = fish_passage_boundary.set(between_passages)
+    try:
+        yield expired
+    finally:
+        timer.cancel()
+        fish_passage_boundary.reset(token)
 
 
 async def while_connected(request, work, stopped_message):
@@ -184,3 +226,11 @@ class SpeechTurn:
             return False
         finally:
             self.waiter = None
+
+    async def yield_to_delivery(self, report_wait):
+        if self.stopped:
+            return False
+        if any(other.priority() == 0 and not ready.done() for other, ready in self.queue.waiting.items()):
+            report_wait()
+            return await self.between_cues()
+        return True

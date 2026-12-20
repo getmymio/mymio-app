@@ -228,13 +228,10 @@ def _read_signal(path, *, limit, target, progress, cancelled):
 
 
 def _tokens(text):
-    from .native_controls import NONVERBAL_TAGS
-    for tag in NONVERBAL_TAGS:
-        text = text.replace(tag, '')
     return re.findall(r"\w+(?:['’]\w+)*", unicodedata.normalize('NFKC', text).casefold())
 
 
-def _recognition_flags(receipt, expected_text, start, end, language):
+def _recognition_flags(receipt, expected_text, start, end, language, *, fish=False):
     flags, comparison = [], {'status': 'skipped', 'message': 'Provide the exact spoken text to compare words.'}
     if language and receipt.get('detected_language') not in (None, language) and receipt.get('language_confidence', 0) >= .75:
         flags.append(_flag('wrong_language', start, end,
@@ -243,22 +240,24 @@ def _recognition_flags(receipt, expected_text, start, end, language):
              'model_score': receipt.get('language_confidence'), 'calibrated_probability': False}, source='model', confidence='possible'))
     if not expected_text:
         return flags, comparison
-    from .voice_import_quality import transcript_errors
-    from .native_controls import NONVERBAL_TAGS, control_strings
-    if any(control not in NONVERBAL_TAGS for control in control_strings(expected_text)):
+    from .voice_import_quality import transcript_errors, without_reaction_tags
+    from .native_controls import control_strings
+    expected_text = without_reaction_tags(expected_text, fish=fish)
+    if control_strings(expected_text):
         return flags, {'status': 'skipped', 'message': 'Pronunciation controls need a plain-text transcript before comparing spoken words.'}
     expected = _tokens(expected_text)
     recognized, timings = [], []
     for word in receipt.get('words', []):
-        parts = _tokens(str(word.get('word', '')))
+        parts = _tokens(without_reaction_tags(str(word.get('word', '')), fish=fish))
         recognized.extend(parts)
         timings.extend([(float(word['start']), float(word['end']))] * len(parts))
     if not expected or len(expected) > 1000 or len(recognized) > 2000:
         return flags, {'status': 'skipped', 'message': 'Compare a shorter exact spoken-text excerpt.'}
-    if not recognized and not _tokens(receipt.get('text', '')):
+    transcript = without_reaction_tags(receipt.get('text', ''), fish=fish)
+    if not recognized and not _tokens(transcript):
         return flags, {'status': 'skipped',
                        'message': 'The recognizer returned no words for this interval. Listen to confirm what was spoken.'}
-    comparison = {'status': 'complete', **transcript_errors(' '.join(expected), receipt.get('text', ''))}
+    comparison = {'status': 'complete', **transcript_errors(' '.join(expected), transcript)}
     if not recognized:
         return flags, {**comparison, 'status': 'partial',
             'message': 'Recognized text has no word timestamps. The overall transcript can be compared, but differences cannot be placed on the waveform.'}
@@ -393,7 +392,9 @@ def _detailed(root, path, reference_path, expected_text, language, duration, opt
         recognition = {**recognition, 'words': [{**word, 'start': round(start + word['start'], 4), 'end': round(start + word['end'], 4)} for word in recognition.get('words', [])]}
         covers_file = start <= .001 and end >= duration - .001
         scoped_text = expected_text if covers_file or options.get('text_scope') == 'excerpt' else None
-        additions, comparison = _recognition_flags(recognition, scoped_text, start, end, speech_language)
+        from .fish_assets import CHECKPOINT_ID
+        additions, comparison = _recognition_flags(recognition, scoped_text, start, end, speech_language,
+                                                   fish=options.get('checkpoint_id') == CHECKPOINT_ID)
         if expected_text and not covers_file and options.get('text_scope') != 'excerpt':
             comparison = {'status': 'skipped', 'message': 'This range does not cover the full file. Supply its exact excerpt text before comparing missing or repeated words.'}
         detail['recognition'], detail['transcript_comparison'] = recognition, comparison

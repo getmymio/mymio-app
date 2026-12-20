@@ -192,6 +192,7 @@ class Publish(Strict):
     selected_ids: list[str] = Field(min_length=1, max_length=MAX_CANDIDATES)
     profile_names: dict[str, str] = Field(default_factory=dict, max_length=32)
     default_languages: dict[str, str] = Field(default_factory=dict, max_length=32)
+    checkpoint_id: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,80}$')
     accept_automated: bool = False
 
 
@@ -225,6 +226,7 @@ class Preview(Strict):
     candidate_id: str = Field(pattern=r'^[A-Za-z0-9_-]{1,80}$')
     text: str = Field(min_length=1, max_length=500)
     quality: Literal['quick', 'voice'] = 'quick'
+    checkpoint_id: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{1,80}$')
     default_language: str | None = Field(default=None, max_length=30)
     seed: int | None = Field(default=None, ge=0, le=4294967295, strict=True)
     measure: bool = Field(default=False, strict=True)
@@ -1930,7 +1932,7 @@ async def publish(identifier: str, payload: Publish, request: Request):
     try:
         result = await owned_thread(publish_import, request.app.state.store, {**record, 'revision': payload.revision}, payload.selected_ids,
                                     payload.profile_names, payload.default_languages, payload.request_id,
-                                    automated_acceptance=payload.accept_automated)
+                                    automated_acceptance=payload.accept_automated, checkpoint_id=payload.checkpoint_id)
         record['publication'] = publication_history(value.store, record, {'request_id': payload.request_id,
             'profile_ids': [row['id'] for row in result['profiles']], 'candidate_ids': payload.selected_ids,
             'created_at': now(), 'verification_source': 'automated_checks' if payload.accept_automated else 'human_review'})
@@ -1974,6 +1976,8 @@ async def preview(identifier: str, payload: Preview, request: Request):
         value.previewing[identifier] = value.previewing.get(identifier, 0) + 1
     try:
         options = {'quality': 'voice', 'default_language': payload.default_language} if payload.quality == 'voice' else {}
+        if payload.checkpoint_id is not None:
+            options['checkpoint_id'] = payload.checkpoint_id
         if payload.seed is not None:
             options['seed'] = payload.seed
         if payload.measure:

@@ -2,7 +2,7 @@ import {expect,test,type Page,type WebSocketRoute} from '@playwright/test';
 import {HEART,mockHeart,silentWav} from './heart-fixture';
 
 test.use({permissions:['microphone'],launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}});
-const prefix=process.env.MYMIO_LIVE_TEST_PREFIX??'';
+const entry=process.env.MYMIO_STUDIO_TEST_ENTRY??(process.env.MYMIO_LIVE_TEST_PREFIX??'')+'/studio/';
 const endpoint=HEART+'/api/studio/obs/voice-command';
 const wav={headers:{'Access-Control-Allow-Origin':'*'},contentType:'audio/wav',body:silentWav()};
 type CuePlay={duration:number|null;microphone:string|null};
@@ -37,7 +37,7 @@ async function open(page:Page,buffer:boolean|null=true,ready=true){
       const stream=await read(constraints);test.testVoiceStream=stream;return stream;
     };
   });
-  await page.goto(prefix+'/studio/?tool=sources');
+  await page.goto(entry+'?tool=sources');
   await page.locator('summary').filter({hasText:'Hands-free capture'}).click();
   return microphone;
 }

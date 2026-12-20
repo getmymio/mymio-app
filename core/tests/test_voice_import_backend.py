@@ -1440,7 +1440,8 @@ def test_opt_in_preview_checks_the_exact_owned_wav_after_speech_releases_engine(
     record = ready(manager)
     observed = {}
 
-    def render(text, reference_id, *args, **kwargs):
+    def render(text, reference_id, checkpoint_id, speed, generation, **kwargs):
+        observed['engine'] = checkpoint_id, generation
         observed['reference'] = Path(_private_references.get()[reference_id]['path'])
         observed['reference_bytes'] = observed['reference'].read_bytes()
         identifier = 'f' * 32
@@ -1452,7 +1453,7 @@ def test_opt_in_preview_checks_the_exact_owned_wav_after_speech_releases_engine(
         assert reference == observed['reference'] and reference.read_bytes() == observed['reference_bytes']
         assert text == 'Cześć, to mój test.' and language == 'pl'
         assert store.file('audio', result['id'], 'wav').is_file() and not cancel.is_set()
-        observed['checked'] = True
+        observed['checked'] = result['checkpoint_id']
         return {'status': 'complete', 'recognition': {'exact_normalized_match': True}}
 
     monkeypatch.setattr(voice_import_preview_measurement, 'measure_import_preview', measure)
@@ -1468,10 +1469,19 @@ def test_opt_in_preview_checks_the_exact_owned_wav_after_speech_releases_engine(
         payload = {'candidate_id': 'sample-one', 'text': 'Cześć, to mój test.'}
         plain = client.post(url, json=payload)
         assert plain.status_code == 200 and 'measurement' not in plain.json() and 'checked' not in observed
+        assert plain.json()['checkpoint_id'] == 'omnivoice' and plain.json()['generation_steps'] == 16
         response = client.post(url, json={**payload, 'measure': True})
         assert response.status_code == 200, response.text
         assert response.json()['measurement'] == {'status': 'complete', 'recognition': {'exact_normalized_match': True}}
-    assert observed['checked'] and not observed['reference'].exists()
+        assert observed['checked'] == 'omnivoice'
+        fish = client.post(url, json={**payload, 'checkpoint_id': 'fish-drama3', 'seed': 101, 'measure': True})
+        assert fish.status_code == 200, fish.text
+        result = fish.json()
+        assert result['checkpoint_id'] == 'fish-drama3' and result['generation_steps'] is None
+        assert observed['engine'] == ('fish-drama3', {'language_id': 'pl', 'seed': 101})
+        unknown = client.post(url, json={**payload, 'checkpoint_id': 'unknown-engine'})
+        assert unknown.status_code == 422
+    assert observed['checked'] == 'fish-drama3' and not observed['reference'].exists()
 
 
 def test_partial_publication_persists_both_batches_and_replays_old_revision(workspace):
@@ -1493,10 +1503,12 @@ def test_partial_publication_persists_both_batches_and_replays_old_revision(work
         current = manager.record(record['id'])
         current['revision'] += 1
         manager.save(current)
-        second = {**first, 'request_id': '2'*32, 'revision': current['revision'], 'selected_ids': [right['id']]}
+        second = {**first, 'request_id': '2'*32, 'revision': current['revision'], 'selected_ids': [right['id']],
+                  'checkpoint_id': 'fish-drama3'}
         response = client.post(url+'/publish', json=second)
         assert response.status_code == 200, response.text
         second_id = response.json()['profiles'][0]['id']
+        assert response.json()['profiles'][0]['checkpoint_id'] == 'fish-drama3'
         assert first_id != second_id
         replay = client.post(url+'/publish', json=first)
         assert replay.status_code == 200 and replay.json()['reused']

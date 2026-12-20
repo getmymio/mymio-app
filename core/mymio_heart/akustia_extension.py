@@ -6,17 +6,22 @@ import json
 import logging
 from math import isfinite
 from pathlib import Path
+import shutil
 import sys
 import tempfile
+from threading import Event
 from typing import Annotated, Literal, get_args
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from starlette.background import BackgroundTask
 from starlette.datastructures import UploadFile
 
-from .akustia_song_prompt import SongLanguage, SongPromptRefinement, refine_song_prompt, refinement_status
+from .akustia_song_prompt import (
+    FORMAT_MODES, MusicalControls, SongLanguage, SongPromptRefinement, refine_song_prompt, refinement_status, rewrite_input,
+)
 from .launchpad_network import desktop
 from .reference_comparison import speech_absent
 from .request_receipts import owned_thread
@@ -35,11 +40,18 @@ MAX_UPLOAD_DURATION = 600
 MIN_GENERATION_DURATION = 10
 MAX_GENERATION_DURATION = 180
 Identifier = Annotated[str, Field(pattern=r'^[a-zA-Z0-9_-]{1,80}$')]
-Engine = Literal['ace-step', 'bs-roformer', 'frcrn', 'mossformer-cleanup', 'mel-band-dereverb', 'mossformer-se',
-                 'apollo', 'mossformer-sr', 'storm', 'seed-vc', 'seed-vc-accent', 'singer-split', 'vocal-pitch']
+Engine = Literal['ace-step', 'ace-step-base', 'ace-step-xl-base', 'ace-step-xl-sft', 'bs-roformer', 'frcrn', 'mossformer-cleanup', 'mel-band-dereverb', 'mossformer-se',
+                 'apollo', 'mossformer-sr', 'storm', 'seed-vc', 'seed-vc-accent', 'singer-split', 'vocal-pitch',
+                 'sonicmaster']
 VocalLanguage = Literal['auto', SongLanguage]
 LegacyVideoPalette = Literal['ice', 'sunset', 'mint', 'white']
 VideoPalette = Literal[LegacyVideoPalette, 'spectrum', 'aurora', 'ember']
+
+
+class AudioArtifactRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    job_id: Identifier
+    name: Annotated[str, Field(pattern=r'^[a-z0-9][a-z0-9.-]{0,70}\.(?:wav|flac)$')]
 
 
 class VocalProcessing(BaseModel):
@@ -62,6 +74,7 @@ class VocalProcessing(BaseModel):
 
 class VocalStages(BaseModel):
     model_config = ConfigDict(extra='forbid')
+    echo: Annotated[bool, Field(strict=True)] | None = None
     high_pass: Annotated[bool, Field(strict=True)] = True
     dereverb: Annotated[bool, Field(strict=True)] = True
     denoise: Annotated[bool, Field(strict=True)] = True
@@ -84,6 +97,7 @@ class YouTubeSource(BaseModel):
     url: Annotated[str, Field(min_length=1, max_length=2048)]
     start: Annotated[float, Field(ge=0)] | None = None
     end: Annotated[float, Field(gt=0)] | None = None
+    max_seconds: Annotated[float, Field(ge=.3, le=360)] | None = None
 
 
 class PitchAdjustment(BaseModel):
@@ -100,6 +114,7 @@ class PitchRender(BaseModel):
     profile_id: Identifier | None = None
     reference_id: Identifier | None = None
     reference_upload_id: Identifier | None = None
+    reference_result: AudioArtifactRequest | None = None
     rights_confirmed: bool = False
     version_name: Annotated[str, Field(max_length=80)] = ''
 
@@ -107,10 +122,43 @@ class PitchRender(BaseModel):
 class SingerAssignment(BaseModel):
     model_config = ConfigDict(extra='forbid')
     singer: Annotated[str, Field(pattern=r'^(singer-(0[1-9]|1[0-2])|singers-shared)\.wav$')]
-    profile_id: Identifier
-    reference_id: Identifier
+    profile_id: Identifier | None = None
+    reference_id: Identifier | None = None
     pitch: PitchAdjustment | None = None
     pitch_job_id: Identifier | None = None
+
+    @model_validator(mode='after')
+    def validate_voice_or_pitch(self):
+        if bool(self.profile_id) != bool(self.reference_id):
+            raise ValueError('Choose both a voice profile and a recording.')
+        if self.profile_id is None and not (
+            self.pitch_job_id or self.pitch and self.pitch.mode == 'manual' and self.pitch.semitones
+        ):
+            raise ValueError('Choose a voice, a saved pitch adjustment, or a nonzero pitch shift.')
+        return self
+
+
+class VocalMask(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    source: Annotated[str, Field(pattern=r'^(singer-(0[1-9]|1[0-2])|singers-shared)\.wav$')]
+    action: Literal['keep', 'mute', 'move']
+    start: Annotated[float, Field(strict=True, ge=0)]
+    end: Annotated[float, Field(strict=True, gt=0)]
+    target: Annotated[str, Field(max_length=84)] | None = None
+
+    @model_validator(mode='after')
+    def validate_range(self):
+        if self.end <= self.start:
+            raise ValueError('Choose an end time after the start.')
+        if (self.action == 'move') != bool(self.target):
+            raise ValueError('Choose a destination only for a move.')
+        return self
+
+
+class VocalMasks(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    masks: Annotated[list[VocalMask], Field(min_length=1, max_length=100)]
+    version_name: Annotated[str, Field(max_length=80)] = ''
 
 
 class MixSettings(BaseModel):
@@ -120,15 +168,26 @@ class MixSettings(BaseModel):
     vocal_eq_compression: Literal['subtle', 'light', 'aggressive'] = 'subtle'
     vocal_reverb: Literal['subtle', 'light', 'spacy'] = 'subtle'
     mix_pitch: Annotated[float, Field(ge=-12, le=12)] = 0
+    mastering: Literal['off', 'balanced', 'clarity', 'warmth'] = 'off'
 
     def mix_options(self) -> dict:
         return self.model_dump(include=set(MixSettings.model_fields), exclude_unset=True)
+
+
+def _supported_mastering(runtime, settings):
+    if 'mastering' not in settings or getattr(runtime, 'mastering_available', False):
+        return settings
+    if settings['mastering'] != 'off':
+        raise HTTPException(422, 'Update Akustia to use AI mix polish.')
+    return {key: value for key, value in settings.items() if key != 'mastering'}
 
 
 class SingerReplacement(MixSettings):
     split_id: Identifier
     base_version_id: Identifier | None = None
     vocal_processing: VocalProcessing | None = None
+    conversion_steps: Annotated[int, Field(strict=True, ge=1, le=100)] | None = None
+    conversion_guidance: Annotated[float, Field(ge=0, le=1)] | None = None
     assignments: Annotated[list[SingerAssignment], Field(min_length=1, max_length=13)]
     rights_confirmed: bool = False
     version_name: Annotated[str, Field(max_length=80)] = ''
@@ -147,6 +206,15 @@ class VersionName(BaseModel):
     name: Annotated[str, Field(max_length=80)]
 
 
+class StorageCleanup(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    confirm: Literal[True]
+
+
+class RetryStorageCleanup(StorageCleanup):
+    category: Literal['sources', 'checkpoints'] = 'sources'
+
+
 class RecoverJob(BaseModel):
     model_config = ConfigDict(extra='forbid')
     mode: Literal['resume', 'retry', 'stage']
@@ -155,6 +223,80 @@ class RecoverJob(BaseModel):
 class RemixRequest(MixSettings):
     stem: Annotated[str, Field(max_length=60)] | None = None
     version_name: Annotated[str, Field(max_length=80)] = ''
+
+
+class MusicTransformSource(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    upload_id: Identifier | None = None
+    job_id: Identifier | None = None
+    name: Annotated[str, Field(pattern=r'^[a-zA-Z0-9_-]{1,70}\.(wav|flac)$')] | None = None
+    weight: Annotated[float, Field(strict=True, ge=0, le=100)] | None = None
+    bpm: Annotated[int, Field(strict=True, ge=30, le=300)] | None = None
+    offset: Annotated[float, Field(strict=True, ge=-180, le=180)] | None = None
+    keyscale: Annotated[str, Field(max_length=24)] | None = None
+    role: Literal['style_reference', 'structure_source', 'inpaint_base', 'vocal_stem'] | None = None
+    start_time: Annotated[float, Field(strict=True, ge=0, le=600)] | None = None
+    end_time: Annotated[float, Field(strict=True, gt=0, le=600)] | None = None
+
+    @model_validator(mode='after')
+    def one_owned_asset(self):
+        if bool(self.upload_id) == bool(self.job_id) or bool(self.name) != bool(self.job_id):
+            raise ValueError('Choose an uploaded track or an audio result for each source.')
+        if self.role and self.weight is not None and self.weight > 1:
+            raise ValueError('Reference weight must be between zero and one.')
+        return self
+
+
+class InferenceControls(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    seed: Annotated[int, Field(strict=True, ge=0, le=2147483647)] | None = None
+    steps: Annotated[int, Field(strict=True, ge=1, le=100)] | None = None
+    guidance_scale: Annotated[float, Field(strict=True, ge=1, le=10)] | None = None
+    music_profile: Literal['compact', 'base', 'xl-base', 'xl-sft'] | None = None
+    solver: Literal['euler', 'heun', 'dpm3m'] | None = None
+    shift: Annotated[float, Field(strict=True, ge=1, le=5)] | None = None
+    infer_method: Literal['ode', 'sde'] | None = None
+    use_adg: Annotated[bool, Field(strict=True)] | None = None
+    dcw_enabled: Annotated[bool, Field(strict=True)] | None = None
+    cfg_interval_start: Annotated[float, Field(strict=True, ge=0, le=1)] | None = None
+    cfg_interval_end: Annotated[float, Field(strict=True, ge=0, le=1)] | None = None
+    retake_variance: Annotated[float, Field(strict=True, ge=0, le=1)] | None = None
+    strengths: Annotated[dict[str, Annotated[float, Field(strict=True, ge=0, le=1)]], Field(max_length=4)] | None = None
+
+
+class MusicConditioning(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    references: Annotated[list[MusicTransformSource], Field(max_length=6)] | None = None
+    musical: MusicalControls | None = None
+    inference: InferenceControls | None = None
+    rewrite_mode: Literal['off', 'normalize_only', 'creative_expand', 'ace_format', 'ace_expand'] | None = None
+    approved_preview: Identifier | None = None
+
+
+class ConditioningPreview(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    workflow: Literal['music', 'vocals', 'mashup', 'cover', 'repaint', 'vocal2bgm']
+    prompt: Annotated[str, Field(max_length=1200)] = ''
+    lyrics: Annotated[str, Field(max_length=6000)] = ''
+    conditioning: MusicConditioning
+    instrumental: bool | None = None
+    fallback_duration: Annotated[float, Field(ge=MIN_GENERATION_DURATION, le=240)] | None = None
+    device: Literal['auto', 'cpu', 'cuda', 'vulkan'] | None = None
+    settings: Annotated[dict, Field(max_length=48)] | None = None
+
+
+LyricGranularity = Literal['line_level', 'word_level']
+
+
+class MusicTransformRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    kind: Literal['mashup', 'cover', 'repaint', 'vocal2bgm']
+    sources: Annotated[list[MusicTransformSource], Field(min_length=1, max_length=6)]
+    settings: Annotated[dict, Field(max_length=48)]
+    version_name: Annotated[str, Field(max_length=80)] = ''
+    rights_confirmed: bool | None = None
+    conditioning: MusicConditioning | None = None
+    lrc_granularity: LyricGranularity | None = None
 
 
 class PreSwapPitchRequest(MixSettings):
@@ -169,7 +311,6 @@ class QuickVideoMotion(BaseModel):
     bounce_size: Annotated[int, Field(ge=10, le=40)] = 20
     background: Annotated[str, Field(pattern=r'^#[0-9a-fA-F]{6}$')] = '#161616'
     aspect: Literal['landscape', 'portrait', 'square'] = 'landscape'
-    version_name: Annotated[str, Field(max_length=80)] = ''
 
 
 class QuickVideoReactive(BaseModel):
@@ -181,19 +322,117 @@ class QuickVideoReactive(BaseModel):
     background_only: bool = False
 
 
+class QuickVideoCropArea(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True, allow_inf_nan=False)
+    x: Annotated[float, Field(ge=0, le=1)]
+    y: Annotated[float, Field(ge=0, le=1)]
+    width: Annotated[float, Field(ge=.05, le=1)]
+    height: Annotated[float, Field(ge=.05, le=1)]
+
+    @model_validator(mode='after')
+    def stays_inside_frame(self):
+        if self.x + self.width > 1 + 1e-9 or self.y + self.height > 1 + 1e-9:
+            raise ValueError('Keep the crop selection inside the video frame.')
+        return self
+
+
+class QuickVideoCropRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    crop: QuickVideoCropArea
+    version_name: Annotated[str, Field(max_length=80)] = ''
+
+
+class QuickVideoTrimRange(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True, allow_inf_nan=False)
+    start: Annotated[float, Field(ge=0, le=601)]
+    end: Annotated[float, Field(gt=0, le=601)]
+
+    @model_validator(mode='after')
+    def ends_after_start(self):
+        if self.end <= self.start:
+            raise ValueError('Choose an end time after the start time.')
+        return self
+
+
+class QuickVideoTrimRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    trim: QuickVideoTrimRange
+    version_name: Annotated[str, Field(max_length=80)] = ''
+
+
+class QuickVideoEditRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    crop: QuickVideoCropArea | None = None
+    trim: QuickVideoTrimRange | None = None
+    version_name: Annotated[str, Field(max_length=80)] = ''
+
+    @model_validator(mode='after')
+    def specifies_an_edit(self):
+        if self.crop is None and self.trim is None:
+            raise ValueError('Change the frame or time range before saving an edited copy.')
+        return self
+
+
+class LyricRegion(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    start_time: Annotated[float, Field(ge=0, le=600)]
+    end_time: Annotated[float, Field(gt=0, le=600)]
+
+
 class LyricTimingRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    job_id: Identifier
+    job_id: Identifier | None = None
+    upload_id: Identifier | None = None
     name: Annotated[str, Field(max_length=80)] = 'mix.wav'
     lyrics: Annotated[str, Field(max_length=12000)] = ''
     language: VocalLanguage = 'auto'
+    granularity: LyricGranularity | None = None
+    previous_job: Identifier | None = None
+    region: LyricRegion | None = None
+    isolate: bool | None = None
+
+    @model_validator(mode='after')
+    def source_selected(self):
+        if bool(self.job_id) == bool(self.upload_id):
+            raise ValueError('Choose one audio result or uploaded soundtrack.')
+        if self.region and not self.previous_job:
+            raise ValueError('Choose a previous timing draft to update a time range.')
+        return self
+
+
+class ImportLrc(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    text: Annotated[str, Field(min_length=1, max_length=240000)]
+    duration: Annotated[float, Field(gt=0, le=600)] | None = None
+
+
+class ExportLrc(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    lines: Annotated[list[dict], Field(min_length=1, max_length=240)]
+    duration: Annotated[float, Field(gt=0, le=600)]
+    granularity: LyricGranularity = 'line_level'
+    accept_estimates: bool = False
+    unplaced_lines: Annotated[int, Field(ge=0, le=240)] = 0
+
+
+class SavedLyricTiming(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    job_id: Identifier | None = None
+    upload_id: Identifier | None = None
+    name: Annotated[str, Field(max_length=80)] = 'mix.wav'
+    lines: Annotated[list[dict], Field(max_length=240)]
+    unplaced: Annotated[list[dict], Field(max_length=240)] = Field(default_factory=list)
+    style: Annotated[dict, Field(max_length=6)] = Field(default_factory=dict)
+    language: VocalLanguage = 'auto'
+    granularity: LyricGranularity = 'line_level'
+    accept_estimates: bool = False
 
 
 class JobRequest(MixSettings):
     kind: Literal['music', 'vocals', 'replace', 'split']
     prompt: Annotated[str, Field(max_length=1200)] = ''
     lyrics: Annotated[str, Field(max_length=6000)] = ''
-    duration: Annotated[int, Field(ge=MIN_GENERATION_DURATION, le=MAX_GENERATION_DURATION)] = 30
+    duration: Annotated[int, Field(ge=MIN_GENERATION_DURATION, le=240)] = 30
     instrumental: bool = False
     language: VocalLanguage = 'auto'
     voice: Literal['designed', 'profile'] = 'designed'
@@ -201,16 +440,24 @@ class JobRequest(MixSettings):
     profile_id: Identifier | None = None
     reference_id: Identifier | None = None
     source_id: Identifier | None = None
+    source_result: AudioArtifactRequest | None = None
     youtube: YouTubeSource | None = None
     replacement_id: Identifier | None = None
+    replacement_result: AudioArtifactRequest | None = None
     rights_confirmed: bool = False
     accent_conversion: Annotated[bool, Field(strict=True)] = False
+    accent_excerpt: QuickVideoTrimRange | None = None
+    conversion_steps: Annotated[int, Field(strict=True, ge=1, le=100)] | None = None
+    conversion_guidance: Annotated[float, Field(strict=True, ge=0, le=1)] | None = None
     vocal_restoration: Literal['apollo', 'mossformer-sr', 'storm'] | None = None
     vocal_stages: VocalStages | None = None
     singer_split: SingerSplit | None = None
+    prepare_only: Annotated[bool, Field(strict=True)] | None = None
     vocal_processing: VocalProcessing | None = None
     seed: Annotated[int, Field(ge=0, le=2147483647)] | None = None
     device: Annotated[str, Field(max_length=32)] | None = None
+    conditioning: MusicConditioning | None = None
+    lrc_granularity: LyricGranularity | None = None
 
 
 class SetupRequest(BaseModel):
@@ -226,6 +473,8 @@ class AkustiaExtension:
         self.ffmpeg = None
         self.module = None
         self.lock = asyncio.Lock()
+        self.youtube_upload_lock = asyncio.Lock()
+        self.caption_lock = asyncio.Lock()
 
     @property
     def home(self):
@@ -256,7 +505,23 @@ class AkustiaExtension:
         try:
             spec.loader.exec_module(module)
             ffmpeg = ffmpeg_tool('ffmpeg', required=False)
-            return module_name, module.Runtime(self.home, ffmpeg), ffmpeg
+            runtime = module.Runtime(self.home, ffmpeg)
+            if hasattr(runtime, 'available_host_memory'):
+                from .vulkan_backend import available_host_bytes
+
+                runtime.available_host_memory = available_host_bytes
+            if hasattr(runtime, 'foreground_busy'):
+                def live_generating():
+                    queue = getattr(self.app.state, 'live_queue', None)
+                    ahead = getattr(queue, 'ahead_task', None)
+                    return bool(getattr(queue, 'rendering_id', None) or (ahead is not None and not ahead.done()))
+
+                runtime.foreground_busy = live_generating
+            if getattr(runtime, 'lrc_available', False):
+                runtime.lyric_recognizer = lambda language: _lyric_recognizer(self.app.state.store, language)
+            if hasattr(runtime, 'youtube_loader'):
+                runtime.youtube_loader = lambda data: _youtube_loader(self.app.state.store, YouTubeSource(**data), keep_metadata=True)
+            return module_name, runtime, ffmpeg
         except BaseException:
             self._unload(module_name)
             raise
@@ -276,9 +541,18 @@ class AkustiaExtension:
                         raise HTTPException(404, 'Install Akustia from Mymio Live → Settings → Extensions.')
                     try:
                         self.module, self.runtime, self.ffmpeg = await asyncio.to_thread(self._load, site)
-                    except Exception:
+                    except Exception as error:
+                        if getattr(error, 'reason', None) == 'workspace_busy':
+                            raise HTTPException(409, str(error), headers={'X-Akustia-Error': 'workspace_busy'}) from None
                         logger.exception('Akustia could not start.')
-                        raise HTTPException(503, 'Akustia could not open. Check its installation in Extensions.') from None
+                        try:
+                            restored = await asyncio.to_thread(self.app.state.extensions.restore_akustia, site)
+                            if restored is None:
+                                raise FileNotFoundError
+                            self.module, self.runtime, self.ffmpeg = await asyncio.to_thread(self._load, restored)
+                            site = restored
+                        except Exception:
+                            raise HTTPException(503, 'Akustia could not open. Check its installation in Extensions.') from None
                     self.site = site
                     if hasattr(self.runtime, 'recover_interrupted'):
                         await self.runtime.recover_interrupted(
@@ -401,12 +675,14 @@ def _authorized(request, *, changing=False):
 
 
 def _problem(error):
+    code = getattr(error, 'code', getattr(error, 'reason', None))
+    headers = {'X-Akustia-Error': code} if isinstance(code, str) and code.isascii() and code.isidentifier() else None
     if isinstance(error, FileNotFoundError):
         return HTTPException(404, 'That Akustia recording or result is no longer available.')
     if isinstance(error, ValueError):
-        return HTTPException(422, str(error))
+        return HTTPException(422, str(error), headers=headers)
     if isinstance(error, RuntimeError):
-        return HTTPException(409, str(error))
+        return HTTPException(409, str(error), headers=headers)
     logger.warning('Akustia storage operation failed.', exc_info=True)
     return HTTPException(503, 'Akustia could not read or save the audio. Check available disk space and try again.')
 
@@ -422,16 +698,36 @@ def _video_palettes(runtime):
 async def catalog(request: Request):
     extension = _authorized(request)
     runtime = await extension.ensure_runtime()
-    values = await asyncio.to_thread(runtime.catalog)
-    profiles = await asyncio.to_thread(_profiles, request.app.state.store)
+    store = request.app.state.store
+    values, profiles, song_prompt = await asyncio.gather(
+        asyncio.to_thread(runtime.catalog), asyncio.to_thread(_profiles, store),
+        asyncio.to_thread(refinement_status, runtime),
+    )
     return JSONResponse({
         'ffmpeg_available': bool(extension.ffmpeg),
         'restart_required': extension.restart_required,
         'min_duration': MIN_GENERATION_DURATION, 'max_duration': MAX_GENERATION_DURATION,
         'max_upload_duration': MAX_UPLOAD_DURATION, 'upload_limit': UPLOAD_LIMIT,
+        'stream_audio_upload': True,
+        'storage_maintenance': hasattr(runtime, 'workspace_storage'),
+        'retry_storage_breakdown': hasattr(runtime, 'retry_storage'),
+        'render_history_search': bool(getattr(runtime, 'render_history_search', False)),
         'vocal_languages': [language for language in get_args(VocalLanguage) if language != 'auto'],
         **values, 'profiles': profiles, 'quick_video_palette_options': _video_palettes(runtime),
-        'song_prompt_refinement': refinement_status(request.app.state.store),
+        'remix_available': bool(getattr(runtime, 'remix_available', False)),
+        'conditioning_available': bool(getattr(runtime, 'conditioning_available', False)),
+        'lrc_available': bool(getattr(runtime, 'lrc_available', False)),
+        'youtube_upload_available': bool(getattr(runtime, 'youtube_upload_available', False)),
+        'quick_video_timeline': bool(getattr(runtime, 'quick_video_timeline_available', False)),
+        'quick_video_crop': bool(extension.ffmpeg and getattr(runtime, 'quick_video_crop', False)),
+        'quick_video_trim': bool(extension.ffmpeg and getattr(runtime, 'quick_video_trim', False)),
+        'quick_video_edit': bool(extension.ffmpeg and getattr(runtime, 'quick_video_edit', False)),
+        'vocal_masks': bool(extension.ffmpeg and getattr(runtime, 'vocal_masks', False)),
+        'voice_audition_available': True,
+        'accent_excerpt_available': bool(extension.ffmpeg and getattr(runtime, 'accent_excerpt_available', False)),
+        'accent_youtube_excerpt': bool(extension.ffmpeg),
+        'accent_youtube_preflight': bool(extension.ffmpeg),
+        'song_prompt_refinement': song_prompt,
     }, headers={'Cache-Control': 'no-store'})
 
 
@@ -441,38 +737,276 @@ async def song_prompt_refine(payload: SongPromptRefinement, request: Request):
     return await refine_song_prompt(request, payload)
 
 
+@router.post('/conditioning/preview')
+async def conditioning_preview(payload: ConditioningPreview, request: Request):
+    runtime = await _authorized(request, changing=True).ensure_runtime()
+    if not getattr(runtime, 'conditioning_available', False):
+        raise HTTPException(409, 'Update Akustia to preview music settings.')
+    options = payload.conditioning.model_dump(exclude_none=True)
+    options.pop('approved_preview', None)
+    supports_receipts = getattr(runtime, 'conditioning_preview_receipts', False)
+    preview_defaults = {}
+    if payload.instrumental is not None:
+        preview_defaults['instrumental'] = payload.instrumental
+    if payload.fallback_duration is not None:
+        preview_defaults['duration_seconds'] = payload.fallback_duration
+    if supports_receipts and payload.device is not None:
+        preview_defaults['device'] = payload.device
+    kwargs = {'defaults': preview_defaults} if preview_defaults else {}
+    if supports_receipts and payload.settings is not None:
+        kwargs['settings'] = payload.settings
+    try:
+        # Validate the tracks and locks before loading the music formatter.
+        rewrite = None
+        if options.get('rewrite_mode') in FORMAT_MODES:
+            context = await asyncio.to_thread(runtime.preview_conditioning, payload.workflow, payload.prompt,
+                                              payload.lyrics, options, **kwargs)
+            rewrite = await rewrite_input(request, payload.workflow, payload.prompt, payload.lyrics, options,
+                                          runtime, prepared=context, settings=payload.settings, interactive=True,
+                                          instrumental=payload.instrumental or (payload.settings or {}).get('instrumental') is True)
+        if supports_receipts:
+            kwargs['remember'] = True
+        if rewrite:
+            kwargs['rewrite_result'] = rewrite
+        prepared = await asyncio.to_thread(runtime.preview_conditioning, payload.workflow, payload.prompt, payload.lyrics,
+                                           options, **kwargs)
+        return {**prepared, 'rewritten': {key: prepared[key] for key in ('caption', 'lyrics', 'tags')},
+                'musical': prepared['metadata'], 'rewrite_status': prepared['rewrite_state']}
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
 @router.post('/uploads', status_code=201)
-async def upload(request: Request):
+async def upload(request: Request, filename: Annotated[str | None, Query(max_length=160)] = None):
     extension = _authorized(request, changing=True)
-    runtime = await extension.ensure_runtime()
-    size = request.headers.get('content-length')
-    if size and size.isdigit() and int(size) > UPLOAD_LIMIT + 1024 * 1024:
+    runtime = await extension.new_job_runtime()
+    raw = request.headers.get('content-type', '').split(';', 1)[0].strip() == 'application/octet-stream'
+    size = request.headers.get('content-length', '')
+    maximum = UPLOAD_LIMIT if raw else UPLOAD_LIMIT + 1024 * 1024
+    if size.isdigit() and int(size) > maximum:
         raise HTTPException(413, 'Choose an audio file smaller than 200 MB.')
-    async with request.form(max_files=1, max_fields=1) as form:
-        audio = form.get('audio')
-        if not isinstance(audio, UploadFile):
-            raise HTTPException(422, 'Choose an audio file to upload.')
-        name = (audio.filename or 'Recording.wav').replace('\x5c', '/').rsplit('/', 1)[-1][:160]
+    packet_size = 0
+
+    async def bounded_receive():
+        nonlocal packet_size
+        message = await request.receive()
+        packet_size += len(message.get('body', b''))
+        if packet_size > maximum:
+            raise HTTPException(413, 'Choose an audio file smaller than 200 MB.')
+        return message
+
+    bounded = Request(request.scope, bounded_receive)
+    try:
+        size_on_disk = min(maximum, int(size)) if size.isdigit() else maximum
+        free = await asyncio.to_thread(shutil.disk_usage, extension.home)
+        if free.free < size_on_disk * (1 if raw else 2) + 192 * 1024**2:
+            raise HTTPException(409, 'Free space on the Akustia workspace drive before importing this audio.',
+                                headers={'X-Akustia-Error': 'disk_space'})
+        with tempfile.TemporaryDirectory(prefix='input-', dir=extension.home) as temporary:
+            staged = Path(temporary) / 'audio'
+            name = filename or 'Recording.wav'
+            with staged.open('wb') as target:
+                if raw:
+                    async for chunk in bounded.stream():
+                        if chunk:
+                            await owned_thread(target.write, chunk)
+                else:
+                    async with bounded.form(max_files=1, max_fields=1) as form:
+                        audio = form.get('audio')
+                        if not isinstance(audio, UploadFile):
+                            raise HTTPException(422, 'Choose an audio file to upload.')
+                        name = audio.filename or name
+                        total = 0
+                        while chunk := await audio.read(256 * 1024):
+                            total += len(chunk)
+                            if total > UPLOAD_LIMIT:
+                                raise HTTPException(413, 'Choose an audio file smaller than 200 MB.')
+                            await owned_thread(target.write, chunk)
+            if not staged.stat().st_size:
+                raise HTTPException(422, 'Choose an audio file to upload.')
+            return await owned_thread(runtime.import_upload, staged, name.replace('\x5c', '/').rsplit('/', 1)[-1][:160])
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.post('/uploads/youtube', status_code=201)
+async def upload_youtube(payload: YouTubeSource, request: Request, queued: bool = False):
+    extension = _authorized(request, changing=True)
+    runtime = await extension.new_job_runtime()
+    if not getattr(runtime, 'youtube_upload_available', False):
+        raise HTTPException(409, 'Update Akustia to import YouTube audio here.')
+    try:
+        selection = _canonical_youtube_selection(payload)
+    except ValueError as error:
+        raise _problem(error) from None
+
+    if queued and hasattr(runtime, 'submit_youtube_upload'):
         try:
-            with tempfile.TemporaryDirectory(prefix='input-', dir=extension.home) as temporary:
-                staged = Path(temporary) / 'audio'
-                total = 0
-                with staged.open('wb') as target:
-                    while chunk := await audio.read(256 * 1024):
-                        total += len(chunk)
-                        if total > UPLOAD_LIMIT:
-                            raise HTTPException(413, 'Choose an audio file smaller than 200 MB.')
-                        await asyncio.to_thread(target.write, chunk)
-                return await owned_thread(runtime.import_upload, staged, name)
+            selection_data = selection.model_dump(exclude_none=True)
+            loader = _youtube_loader(request.app.state.store, selection, keep_metadata=True)
+            return JSONResponse(runtime.submit_youtube_upload(selection_data, loader), status_code=202)
         except (OSError, ValueError, RuntimeError) as error:
             raise _problem(error) from None
 
+    stop = Event()
+
+    def load(folder, cancel):
+        loader = _youtube_loader(request.app.state.store, selection, keep_metadata=True)
+        return loader(folder, lambda *_: None, cancel)
+
+    async def watch_disconnect():
+        while not stop.is_set():
+            if await request.is_disconnected():
+                stop.set()
+                return
+            await asyncio.sleep(.25)
+
+    watcher = asyncio.create_task(watch_disconnect())
+    try:
+        async with extension.youtube_upload_lock:
+            if stop.is_set():
+                raise InterruptedError
+            result = await owned_thread(runtime.import_youtube_upload, selection.model_dump(exclude_none=True), load, stop)
+    except InterruptedError:
+        raise HTTPException(409, 'YouTube import cancelled.') from None
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+    finally:
+        stop.set()
+        watcher.cancel()
+        await asyncio.gather(watcher, return_exceptions=True)
+    return {**result, 'url': f'/api/akustia/uploads/{result["id"]}/audio'}
+
+
+@router.get('/uploads/youtube/status/{job_id}')
+async def youtube_upload_status(job_id: Identifier, request: Request):
+    runtime = await _authorized(request).ensure_runtime()
+    if not hasattr(runtime, 'youtube_upload_status'):
+        raise HTTPException(404, 'Update Akustia to see the YouTube import status.')
+    try:
+        return await asyncio.to_thread(runtime.youtube_upload_status, safe_id(job_id))
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.post('/uploads/youtube/accent-excerpt')
+async def inspect_accent_excerpt(payload: YouTubeSource, request: Request):
+    extension = _authorized(request, changing=True)
+    runtime = await extension.new_job_runtime()
+    if not extension.ffmpeg:
+        raise HTTPException(409, 'FFmpeg is unavailable. Install the Mymio audio tools and reopen Akustia.')
+    from .voice_import_runtime import downloader_python
+    from .voice_import_source import ImportCancelled, MediaToolError, inspect_youtube
+
+    stop = Event()
+
+    async def watch_disconnect():
+        while not stop.is_set():
+            if await request.is_disconnected():
+                stop.set()
+                return
+            await asyncio.sleep(.25)
+
+    watcher = asyncio.create_task(watch_disconnect())
+    try:
+        selection = _accent_youtube_selection(payload, runtime)
+        python = downloader_python(request.app.state.store)
+        if not Path(python).is_file():
+            raise ValueError('Install the YouTube import tools in My Voices, then try again.')
+        async with extension.youtube_upload_lock:
+            if stop.is_set():
+                raise ImportCancelled()
+            source = await owned_thread(inspect_youtube, python, selection.url, cancel=stop)
+        start, end = _youtube_excerpt_bounds(source, selection)
+        return JSONResponse({'start': start, 'end': end, 'title': source['title'],
+                             'video_duration': source['duration'], 'duration': end - start},
+                            headers={'Cache-Control': 'no-store'})
+    except ImportCancelled:
+        raise HTTPException(409, 'YouTube check cancelled.') from None
+    except TimeoutError:
+        raise HTTPException(408, 'YouTube took too long. Try a shorter range or upload a local file.') from None
+    except MediaToolError as error:
+        failure = ValueError(str(error))
+        failure.code = error.reason_code
+        raise _problem(failure) from None
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+    finally:
+        stop.set()
+        watcher.cancel()
+        await asyncio.gather(watcher, return_exceptions=True)
+
+
+@router.get('/uploads/{identifier}/audio')
+async def preview_upload(identifier: Identifier, request: Request):
+    runtime = await _authorized(request).ensure_runtime()
+    if not getattr(runtime, 'youtube_upload_available', False):
+        raise HTTPException(404, 'This audio preview requires the current Akustia package.')
+    try:
+        path = await asyncio.to_thread(runtime.uploaded_audio, safe_id(identifier))
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+    return FileResponse(path, media_type='audio/wav',
+                        headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
+
+
+@router.get('/storage')
+async def workspace_storage(request: Request):
+    runtime = await _authorized(request).ensure_runtime()
+    if not hasattr(runtime, 'workspace_storage'):
+        raise HTTPException(404, 'Update Akustia to review its local storage.')
+    try:
+        return await asyncio.to_thread(runtime.workspace_storage)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.post('/storage/cleanup')
+async def cleanup_workspace(payload: StorageCleanup, request: Request):
+    runtime = await _authorized(request, changing=True).ensure_runtime()
+    if not hasattr(runtime, 'workspace_storage'):
+        raise HTTPException(404, 'Update Akustia to clean unused audio imports.')
+    try:
+        return await owned_thread(runtime.workspace_storage, cleanup=payload.confirm)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.get('/jobs/{job_id}/retry-storage')
+async def retry_storage(job_id: Identifier, request: Request):
+    runtime = await _authorized(request).ensure_runtime()
+    if not hasattr(runtime, 'retry_storage'):
+        raise HTTPException(404, 'Update Akustia to review private retry files.')
+    try:
+        return await asyncio.to_thread(runtime.retry_storage, safe_id(job_id))
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.post('/jobs/{job_id}/forget-inputs')
+async def forget_retry_inputs(job_id: Identifier, payload: RetryStorageCleanup, request: Request):
+    runtime = await _authorized(request, changing=True).ensure_runtime()
+    if not hasattr(runtime, 'forget_retry_inputs'):
+        raise HTTPException(404, 'Update Akustia to remove private retry copies.')
+    try:
+        if hasattr(runtime, 'retry_storage'):
+            return runtime.forget_retry_inputs(safe_id(job_id), category=payload.category)
+        if payload.category == 'checkpoints':
+            raise HTTPException(404, 'Update Akustia to clear saved checkpoints.')
+        return runtime.forget_retry_inputs(safe_id(job_id))
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
 
 @router.get('/jobs')
-async def jobs(request: Request, before: Identifier | None = None):
+async def jobs(request: Request, before: Identifier | None = None, q: Annotated[str, Query(max_length=160)] = ''):
     runtime = await _authorized(request).ensure_runtime()
     try:
-        if hasattr(runtime, 'job_page'):
+        if q.strip():
+            if not getattr(runtime, 'render_history_search', False):
+                raise HTTPException(409, 'Update Akustia to search the full render history.')
+            payload = await asyncio.to_thread(runtime.job_page, safe_id(before) if before else None, query=q.strip())
+        elif hasattr(runtime, 'job_page'):
             payload = await asyncio.to_thread(runtime.job_page, safe_id(before) if before else None)
         elif before:
             raise ValueError('Update Akustia to load older renders.')
@@ -485,12 +1019,13 @@ async def jobs(request: Request, before: Identifier | None = None):
 
 @router.get('/video-sources')
 async def video_sources(request: Request, q: Annotated[str, Query(max_length=160)] = '',
-                        before: Identifier | None = None):
+                        before: Identifier | None = None, purpose: Literal['video', 'audio', 'mix', 'vocal'] = 'video'):
     runtime = await _authorized(request).ensure_runtime()
     if not hasattr(runtime, 'video_sources'):
         raise HTTPException(404, 'Update Akustia to browse finished mixes.')
     try:
-        payload = await asyncio.to_thread(runtime.video_sources, q, safe_id(before) if before else None)
+        options = {'purpose': purpose} if getattr(runtime, 'linked_audio_results', False) else {}
+        payload = await asyncio.to_thread(runtime.video_sources, q, safe_id(before) if before else None, **options)
     except (OSError, ValueError, RuntimeError) as error:
         raise _problem(error) from None
     return JSONResponse(payload, headers={'Cache-Control': 'no-store'})
@@ -534,10 +1069,70 @@ async def queue_lyric_timing(payload: LyricTimingRequest, request: Request):
     runtime = await extension.new_job_runtime()
     if not getattr(runtime, 'lyric_video_available', False):
         raise HTTPException(409, 'Update Akustia to time lyrics for videos.')
+    options = payload.model_dump(include={'granularity', 'previous_job', 'region', 'upload_id', 'isolate'}, exclude_none=True)
+    if options and not getattr(runtime, 'lrc_available', False):
+        raise HTTPException(409, 'Update Akustia for LRC and partial lyric timing.')
     try:
         transcribe, model = await asyncio.to_thread(_lyric_recognizer, request.app.state.store, payload.language)
-        return await runtime.submit_lyric_timing(safe_id(payload.job_id), payload.name, payload.lyrics,
-                                                 payload.language, transcribe, model)
+        return await runtime.submit_lyric_timing(payload.job_id, payload.name, payload.lyrics,
+                                                 payload.language, transcribe, model, **options)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.post('/lyric-timing/import')
+async def import_lyric_timing(payload: ImportLrc, request: Request):
+    runtime = await _authorized(request, changing=True).ensure_runtime()
+    if not getattr(runtime, 'lrc_available', False):
+        raise HTTPException(409, 'Update Akustia to import LRC files.')
+    try:
+        return await asyncio.to_thread(runtime.import_lrc, payload.text, payload.duration)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.post('/lyric-timing/export')
+async def export_lyric_timing(payload: ExportLrc, request: Request):
+    runtime = await _authorized(request, changing=True).ensure_runtime()
+    if not getattr(runtime, 'lrc_available', False):
+        raise HTTPException(409, 'Update Akustia to export LRC files.')
+    try:
+        options = payload.model_dump(include={'accept_estimates', 'unplaced_lines'}, exclude_defaults=True)
+        if options and not getattr(runtime, 'lyric_review_available', False):
+            if payload.unplaced_lines:
+                raise ValueError('Set a time for each unplaced lyric or remove it from the timeline.')
+            options = {}
+        return await asyncio.to_thread(runtime.export_lrc, payload.lines, payload.duration, payload.granularity,
+                                       **options)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.get('/lyric-timing/saved')
+async def saved_lyric_timing(request: Request, job_id: Identifier | None = None, upload_id: Identifier | None = None,
+                             name: Annotated[str, Query(max_length=80)] = 'mix.wav'):
+    runtime = await _authorized(request).ensure_runtime()
+    if not hasattr(runtime, 'saved_lyric_timing'):
+        raise HTTPException(409, 'Update Akustia to reuse saved lyric drafts.')
+    try:
+        draft = await asyncio.to_thread(runtime.saved_lyric_timing, job_id, name, upload_id)
+        return JSONResponse(draft, headers={'Cache-Control': 'no-store'})
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.post('/lyric-timing/saved', status_code=201)
+async def save_lyric_timing(payload: SavedLyricTiming, request: Request):
+    runtime = await _authorized(request, changing=True).new_job_runtime()
+    if not hasattr(runtime, 'save_lyric_timing'):
+        raise HTTPException(409, 'Update Akustia to save edited lyric drafts.')
+    try:
+        if payload.unplaced and not getattr(runtime, 'lyric_review_available', False):
+            raise ValueError('Update Akustia to save untimed lyric lines.')
+        options = {'unplaced': payload.unplaced} if payload.unplaced else {}
+        return await asyncio.to_thread(runtime.save_lyric_timing, payload.job_id, payload.name, payload.upload_id,
+                                       payload.lines, payload.style, payload.granularity, payload.language,
+                                       payload.accept_estimates, **options)
     except (OSError, ValueError, RuntimeError) as error:
         raise _problem(error) from None
 
@@ -554,6 +1149,20 @@ async def lyric_timing_status(job_id: Identifier, request: Request):
     return JSONResponse(result, headers={'Cache-Control': 'no-store'})
 
 
+@router.get('/videos/timeline')
+async def video_timeline(request: Request, duration: Annotated[float, Query(gt=0, le=600)],
+                         image_count: Annotated[int, Query(ge=0, le=12)],
+                         mode: Literal['cards', 'artwork'] = 'cards',
+                         transition: Annotated[str, Query(max_length=24)] = 'cut'):
+    runtime = await _authorized(request).ensure_runtime()
+    if not getattr(runtime, 'quick_video_timeline_available', False):
+        raise HTTPException(404, 'Update Akustia to preview the full video timeline.')
+    try:
+        return runtime.video_timeline(duration, image_count, mode, transition)
+    except ValueError as error:
+        raise _problem(error) from None
+
+
 @router.post('/videos', status_code=202)
 async def create_video(request: Request):
     extension = _authorized(request, changing=True)
@@ -563,7 +1172,7 @@ async def create_video(request: Request):
     size = request.headers.get('content-length', '')
     if not size.isdecimal() or int(size) > VIDEO_IMAGE_LIMIT * (VIDEO_IMAGE_COUNT + 1) + VIDEO_LYRICS_LIMIT + 65536:
         raise HTTPException(413, 'Choose up to 12 images under 2 MB each after preparation.')
-    async with request.form(max_files=VIDEO_IMAGE_COUNT + 1, max_fields=18, max_part_size=VIDEO_LYRICS_LIMIT) as form:
+    async with request.form(max_files=VIDEO_IMAGE_COUNT + 1, max_fields=20, max_part_size=VIDEO_LYRICS_LIMIT) as form:
         reactive = {key: form[key] for key in QuickVideoReactive.model_fields if key in form}
         if (reactive or form.get('motion') == 'audio-reactive') and not getattr(runtime, 'quick_video_reactive', False):
             raise HTTPException(409, 'Update Akustia to use audio-reactive video effects.')
@@ -599,6 +1208,26 @@ async def create_video(request: Request):
             options.update(QuickVideoMotion.model_validate(motion).model_dump(exclude_unset=True))
         except ValidationError:
             raise HTTPException(422, 'Choose an available animation, speed and frame shape. Use an image size from 10% to 40% and a valid background color.') from None
+        crop = form.get('crop')
+        if crop is not None:
+            if not getattr(runtime, 'quick_video_crop', False):
+                raise HTTPException(409, 'Update Akustia to crop a video.')
+            if not isinstance(crop, str) or len(crop) > 512:
+                raise HTTPException(422, 'Choose a valid crop inside the video frame.')
+            try:
+                options['crop'] = QuickVideoCropArea.model_validate_json(crop).model_dump()
+            except ValidationError:
+                raise HTTPException(422, 'Keep the crop inside the video frame and at least 5% wide and tall.') from None
+        trim = form.get('trim')
+        if trim is not None:
+            if not getattr(runtime, 'quick_video_trim', False):
+                raise HTTPException(409, 'Update Akustia to trim a video.')
+            if len(form.getlist('trim')) != 1 or not isinstance(trim, str) or len(trim) > 128:
+                raise HTTPException(422, 'Choose valid start and end times for your video.')
+            try:
+                options['trim'] = QuickVideoTrimRange.model_validate_json(trim).model_dump()
+            except ValidationError:
+                raise HTTPException(422, 'Choose an end time after the start time.') from None
         lyrics = form.get('lyrics')
         marker = form.get('lyric_marker')
         if lyrics is not None or marker is not None:
@@ -620,6 +1249,13 @@ async def create_video(request: Request):
                     raise HTTPException(413, 'Choose a karaoke marker under 2 MB.')
         try:
             metadata = {'image_names': image_names} if getattr(runtime, 'records_assignments', False) else {}
+            version_name = form.get('version_name')
+            if version_name is not None:
+                if not isinstance(version_name, str) or len(version_name) > 80:
+                    raise HTTPException(422, 'Use a version name of up to 80 characters.')
+                if version_name.strip() and (getattr(runtime, 'quick_video_motion', False)
+                                             or getattr(runtime, 'quick_video_trim', False)):
+                    metadata['version_name'] = version_name.strip()
             return await runtime.submit_video(images, form.get('mode', 'cards'),
                                               form.get('position', 'bottom-left'), form.get('transition', 'cut'),
                                               *fields, **metadata, **options)
@@ -627,24 +1263,114 @@ async def create_video(request: Request):
             raise _problem(error) from None
 
 
+@router.post('/jobs/{job_id}/crop-video', status_code=202)
+async def crop_video(job_id: Identifier, payload: QuickVideoCropRequest, request: Request):
+    runtime = await _authorized(request, changing=True).new_job_runtime()
+    if not getattr(runtime, 'quick_video_crop', False):
+        raise HTTPException(409, 'Update Akustia to crop a finished video.')
+    try:
+        return await runtime.submit_video_crop(safe_id(job_id), payload.crop.model_dump(),
+                                               version_name=payload.version_name)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.post('/jobs/{job_id}/trim-video', status_code=202)
+async def trim_video(job_id: Identifier, payload: QuickVideoTrimRequest, request: Request):
+    runtime = await _authorized(request, changing=True).new_job_runtime()
+    if not getattr(runtime, 'quick_video_trim', False):
+        raise HTTPException(409, 'Update Akustia to trim a finished video.')
+    try:
+        return await runtime.submit_video_trim(safe_id(job_id), payload.trim.model_dump(),
+                                               version_name=payload.version_name)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.post('/jobs/{job_id}/edit-video', status_code=202)
+async def edit_video(job_id: Identifier, payload: QuickVideoEditRequest, request: Request):
+    runtime = await _authorized(request, changing=True).new_job_runtime()
+    if not getattr(runtime, 'quick_video_edit', False):
+        raise HTTPException(409, 'Update Akustia to edit a finished video.')
+    try:
+        return await runtime.submit_video_edit(safe_id(job_id), **payload.model_dump())
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.get('/profiles/{profile_id}/samples/{reference_id}')
+async def audition_reference(profile_id: Identifier, reference_id: Identifier, request: Request):
+    _authorized(request)
+    path, _ = await asyncio.to_thread(_select_reference, request.app.state.store, profile_id, reference_id)
+    return FileResponse(path, media_type='audio/wav')
+
+
 def _runtime_youtube_loader(runtime, store, selection):
+    if hasattr(runtime, 'submit_youtube_upload'):
+        selection = _canonical_youtube_selection(selection)
+        loader = _youtube_loader(store, selection, keep_metadata=True)
+
+        def load(_work, report, stop):
+            imported = runtime.import_youtube_upload(selection.model_dump(exclude_none=True),
+                lambda folder, cancel: loader(folder, report, cancel), stop)
+            return runtime.uploaded_audio(imported['id']), imported['origin']
+
+        return load
     if getattr(runtime, 'records_source_metadata', False):
         return _youtube_loader(store, selection, keep_metadata=True)
     return _youtube_loader(store, selection)
 
 
+def _canonical_youtube_selection(selection):
+    from .voice_import_source import youtube_start
+
+    canonical, _ = youtube_url(selection.url)
+    start = selection.start if selection.start is not None else youtube_start(selection.url)
+    return selection.model_copy(update={'url': canonical, 'start': start})
+
+
+def _accent_youtube_selection(payload, runtime):
+    selection = _canonical_youtube_selection(payload)
+    limit = getattr(runtime, 'accent_source_limit', 30)
+    return selection.model_copy(update={'max_seconds': min(selection.max_seconds or limit, limit)})
+
+
+def _youtube_excerpt_bounds(source, selection):
+    from .voice_import_source import MAX_RANGE_SECONDS, check_range
+
+    start = (selection.start if selection.start is not None else source['suggested_start']) or 0
+    limit = selection.max_seconds or MAX_RANGE_SECONDS
+    end = selection.end if selection.end is not None else min(start + limit, source['duration'])
+    range_error = (f'Choose a YouTube excerpt between 0.3 and {limit:g} seconds.'
+                   if selection.max_seconds else 'Choose a YouTube range between 0.3 seconds and 6 minutes.')
+    if end - start > limit + 1e-8:
+        raise ValueError(range_error)
+    try:
+        if selection.max_seconds is not None and selection.end is not None and end > source['duration'] + 1e-8:
+            raise ValueError('The specified end exceeds the source duration.')
+        check_range(source, start, end)
+    except ValueError as error:
+        if selection.max_seconds:
+            raise ValueError(f'Choose an excerpt within the {source["duration"]:g}-second YouTube video.') from error
+        raise ValueError('Choose a YouTube excerpt within the video, up to 6 minutes long.') from error
+    return start, end
+
+
 def _youtube_loader(store, selection, *, keep_metadata=False):
     from .voice_import_runtime import downloader_python
     from .voice_import_source import (
-        ImportCancelled, MediaToolError, MAX_RANGE_SECONDS, acquire_master, check_range, inspect_youtube,
+        ImportCancelled, MediaToolError, MAX_RANGE_SECONDS, acquire_master, inspect_youtube,
     )
 
     try:
         youtube_url(selection.url)
     except ValueError as error:
         raise ValueError('Paste a valid YouTube video link.') from error
+    limit = selection.max_seconds or MAX_RANGE_SECONDS
     if selection.start is not None and selection.end is not None:
-        if not 0.3 <= selection.end - selection.start <= MAX_RANGE_SECONDS:
+        if not 0.3 - 1e-8 <= selection.end - selection.start <= limit + 1e-8:
+            if selection.max_seconds:
+                raise ValueError(f'Choose a YouTube excerpt between 0.3 and {limit:g} seconds.')
             raise ValueError('Choose a YouTube range between 0.3 seconds and 6 minutes.')
     python = downloader_python(store)
     if not Path(python).is_file():
@@ -667,13 +1393,7 @@ def _youtube_loader(store, selection, *, keep_metadata=False):
                     report('Downloading YouTube audio', None, 'Retrying the YouTube connection.')
                     if stop.wait(2):
                         raise ImportCancelled() from error
-            start = selection.start if selection.start is not None else source['suggested_start']
-            start = start or 0
-            end = selection.end if selection.end is not None else min(start + MAX_RANGE_SECONDS, source['duration'])
-            try:
-                check_range(source, start, end)
-            except ValueError as error:
-                raise ValueError('Choose a YouTube excerpt within the video, up to 6 minutes long.') from error
+            start, end = _youtube_excerpt_bounds(source, selection)
             master = acquire_master(python, source, folder, start, end, cancel=stop, progress=progress)
             path = Path(master['master_path'])
             if keep_metadata:
@@ -686,7 +1406,9 @@ def _youtube_loader(store, selection, *, keep_metadata=False):
             raise ValueError('YouTube took too long. Try a shorter range or upload a local file.') from error
         except MediaToolError as error:
             logger.warning('Akustia YouTube import failed (%s).', error.reason_code)
-            raise ValueError(str(error)) from error
+            failure = ValueError(str(error))
+            failure.code = error.reason_code
+            raise failure from error
         except (OSError, RuntimeError) as error:
             raise ValueError('YouTube audio could not be downloaded. Try another range or upload a local file.') from error
 
@@ -698,8 +1420,8 @@ async def shift_pitch(payload: PitchRender, request: Request):
     extension = _authorized(request, changing=True)
     if not payload.rights_confirmed:
         raise HTTPException(422, 'Confirm that you have permission to use the selected recording or voice.')
-    if bool(payload.profile_id) != bool(payload.reference_id) or (
-            payload.reference_upload_id and payload.profile_id):
+    if bool(payload.profile_id) != bool(payload.reference_id) or sum(map(bool, (
+            payload.reference_upload_id, payload.profile_id, payload.reference_result))) > 1:
         raise HTTPException(422, 'Choose one pitch reference recording.')
     runtime = await extension.new_job_runtime()
     if not hasattr(runtime, 'submit_pitch'):
@@ -707,6 +1429,10 @@ async def shift_pitch(payload: PitchRender, request: Request):
     try:
         reference = None
         details = {}
+        if payload.reference_result:
+            if not getattr(runtime, 'linked_audio_results', False):
+                raise HTTPException(422, 'Update Akustia to match against a finished vocal.')
+            details['reference_result'] = payload.reference_result.model_dump()
         if payload.profile_id:
             reference, _, voice = await asyncio.to_thread(
                 _assignment_reference, request.app.state.store, payload.profile_id, payload.reference_id)
@@ -730,13 +1456,21 @@ async def replace_singers(payload: SingerReplacement, request: Request):
     runtime = await extension.new_job_runtime()
     if not hasattr(runtime, 'submit_singer_replacement'):
         raise HTTPException(422, 'Update Akustia to replace individual singers.')
-    mix_options = payload.mix_options()
+    conversion = payload.model_dump(include={'conversion_steps', 'conversion_guidance'}, exclude_none=True)
+    if conversion and not getattr(runtime, 'singer_conversion_settings', False):
+        raise HTTPException(422, 'Update Akustia to adjust individual singer conversion settings.')
+    mix_options = _supported_mastering(runtime, payload.mix_options())
     if mix_options and not getattr(runtime, 'mix_remix_available', False):
         raise HTTPException(422, 'Update Akustia to use these mix settings.')
     try:
         takes = {}
         details = {}
         for assignment in payload.assignments:
+            if assignment.profile_id is None:
+                if not getattr(runtime, 'vocal_masks', False):
+                    raise HTTPException(422, 'Update Akustia to change pitch without replacing a voice.')
+                takes[assignment.singer] = None
+                continue
             take, _, voice = await asyncio.to_thread(
                 _assignment_reference, request.app.state.store, assignment.profile_id, assignment.reference_id)
             takes[assignment.singer] = take
@@ -745,6 +1479,8 @@ async def replace_singers(payload: SingerReplacement, request: Request):
         pitch_sources = {item.singer: item.pitch_job_id for item in payload.assignments if item.pitch_job_id}
         if getattr(runtime, 'records_assignments', False):
             base = {'base_version_id': payload.base_version_id} if payload.base_version_id else {}
+            if conversion:
+                base['conversion'] = conversion
             if payload.vocal_processing:
                 if not getattr(runtime, 'vocal_gain_modes', False):
                     raise HTTPException(422, 'Update Akustia to adjust vocal levels before replacing individual singers.')
@@ -763,6 +1499,19 @@ async def replace_singers(payload: SingerReplacement, request: Request):
         if pitches:
             return await runtime.submit_singer_replacement(payload.split_id, takes, pitches)
         return await runtime.submit_singer_replacement(payload.split_id, takes)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+@router.post('/jobs/{job_id}/vocal-masks', status_code=202)
+async def apply_vocal_masks(job_id: Identifier, payload: VocalMasks, request: Request):
+    runtime = await _authorized(request, changing=True).new_job_runtime()
+    if not getattr(runtime, 'vocal_masks', False):
+        raise HTTPException(422, 'Update Akustia to edit vocal masks.')
+    try:
+        return await runtime.submit_vocal_masks(safe_id(job_id), [
+            mask.model_dump(exclude_none=True) for mask in payload.masks
+        ], version_name=payload.version_name)
     except (OSError, ValueError, RuntimeError) as error:
         raise _problem(error) from None
 
@@ -803,22 +1552,79 @@ async def rename_version(job_id: Identifier, payload: VersionName, request: Requ
         raise _problem(error) from None
 
 
+@router.post('/jobs/remix', status_code=202)
+async def queue_music_transform(payload: MusicTransformRequest, request: Request):
+    runtime = await _authorized(request, changing=True).new_job_runtime()
+    if not getattr(runtime, 'remix_available', False):
+        raise HTTPException(409, 'Update Akustia to open the Remix tools.')
+    try:
+        sources = [item.model_dump(exclude_none=True) for item in payload.sources]
+        options = {}
+        if payload.conditioning:
+            if not getattr(runtime, 'conditioning_available', False):
+                raise ValueError('Update Akustia to use these conditioning controls.')
+            options['conditioning'] = payload.conditioning.model_dump(exclude_none=True)
+            if options['conditioning'].get('references'):
+                raise ValueError('Choose Remix references in the source list.')
+            controls = options['conditioning']
+            context = None
+            if getattr(runtime, 'conditioning_preview_receipts', False):
+                if not controls.get('approved_preview') and controls.get('rewrite_mode') in FORMAT_MODES:
+                    context = await asyncio.to_thread(
+                        runtime.preview_conditioning, payload.kind, payload.settings.get('prompt', ''),
+                        payload.settings.get('lyrics', ''), {**controls, 'references': sources},
+                        settings=payload.settings, check_setup=True,
+                    )
+            elif controls.get('approved_preview'):
+                raise ValueError('Update Akustia before using an approved preview.')
+            options['rewrite_result'] = await rewrite_input(
+                request, payload.kind, payload.settings.get('prompt', ''), payload.settings.get('lyrics', ''),
+                options['conditioning'], runtime, prepared=context, settings=payload.settings,
+                instrumental=payload.settings.get('instrumental') is True,
+            )
+        if payload.lrc_granularity:
+            if not getattr(runtime, 'lrc_available', False):
+                raise ValueError('Update Akustia to export synchronized lyrics.')
+            options['lrc_granularity'] = payload.lrc_granularity
+        return await runtime.submit_transform(payload.kind, sources,
+                                              _supported_mastering(runtime, payload.settings),
+                                              version_name=payload.version_name, **options)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
 @router.post('/jobs', status_code=202)
 async def submit(payload: JobRequest, request: Request):
     runtime = await _authorized(request, changing=True).new_job_runtime()
+    has_source = bool(payload.source_id or payload.source_result)
+    has_replacement = bool(payload.replacement_id or payload.replacement_result)
+    if (payload.source_result or payload.replacement_result) and not getattr(runtime, 'linked_audio_results', False):
+        raise HTTPException(409, 'Update Akustia to use audio from a previous render.')
+    if sum(bool(item) for item in (payload.source_id, payload.source_result, payload.youtube)) > 1:
+        raise HTTPException(422, 'Choose one original audio source.')
+    if payload.replacement_id and payload.replacement_result:
+        raise HTTPException(422, 'Choose one replacement vocal.')
+    if payload.source_result and payload.kind == 'music':
+        raise HTTPException(422, 'Add a finished track as a style reference when creating music.')
+    if payload.replacement_result and (payload.kind != 'replace' or payload.voice == 'profile'):
+        raise HTTPException(422, 'Choose an isolated replacement vocal or a voice from My Voices.')
     accent = payload.accent_conversion
+    if payload.accent_excerpt and (not accent or not has_source):
+        raise HTTPException(422, 'Choose Polish accent and a local track to use an excerpt.')
+    if payload.accent_excerpt and not getattr(runtime, 'accent_excerpt_available', False):
+        raise HTTPException(409, 'Update Akustia to choose a Polish accent excerpt.')
     if payload.pre_swap_pitch:
         if not getattr(runtime, 'pre_swap_pitch_available', False):
             raise HTTPException(422, 'Update Akustia to adjust pitch before voice replacement.')
-        if accent or payload.kind not in ('replace', 'vocals') or payload.voice != 'profile' or payload.replacement_id:
+        if accent or payload.kind not in ('replace', 'vocals') or payload.voice != 'profile' or has_replacement:
             raise HTTPException(422, 'Choose a saved voice for standard vocal replacement to adjust pitch before conversion.')
     if accent and (payload.kind != 'replace' or payload.voice != 'profile'
-                   or payload.language != 'pl' or payload.replacement_id):
+                   or payload.language != 'pl' or has_replacement):
         raise HTTPException(422, 'Choose Replace vocals, a Polish My Voices recording, and Polish accent conversion.')
     reference = None
     reference_language = None
     metadata = {}
-    if payload.voice == 'profile' and payload.kind in ('vocals', 'replace') and not payload.replacement_id:
+    if payload.voice == 'profile' and payload.kind in ('vocals', 'replace') and not has_replacement:
         reference, reference_language, voice = await asyncio.to_thread(
             _assignment_reference, request.app.state.store, payload.profile_id, payload.reference_id,
         )
@@ -826,6 +1632,34 @@ async def submit(payload: JobRequest, request: Request):
             metadata['voice_details'] = voice
     try:
         spec = payload.model_dump(exclude_none=True)
+        if payload.prepare_only and (payload.kind != 'split' or not getattr(runtime, 'vocal_masks', False)):
+            raise HTTPException(422, 'Choose Prepare track with an updated Akustia installation.')
+        if 'mastering' not in payload.model_fields_set:
+            spec.pop('mastering', None)
+        spec = _supported_mastering(runtime, spec)
+        if payload.conditioning:
+            if not getattr(runtime, 'conditioning_available', False) or payload.kind not in ('music', 'vocals'):
+                raise ValueError('The conditioning controls are available when creating music or vocals.')
+            if has_source and payload.conditioning.references:
+                raise ValueError('Choose the isolated vocal guide or the music references.')
+            controls = spec['conditioning']
+            context = None
+            if getattr(runtime, 'conditioning_preview_receipts', False):
+                if not controls.get('approved_preview') and controls.get('rewrite_mode') in FORMAT_MODES:
+                    context = await asyncio.to_thread(
+                        runtime.preview_conditioning, payload.kind, payload.prompt, payload.lyrics, controls,
+                        defaults={'duration_seconds': payload.duration, 'instrumental': payload.instrumental,
+                                  'language': payload.language, 'device': payload.device},
+                    )
+            elif controls.get('approved_preview'):
+                raise ValueError('Update Akustia before using an approved preview.')
+            metadata['rewrite_result'] = await rewrite_input(
+                request, payload.kind, payload.prompt, payload.lyrics, controls, runtime, prepared=context,
+                instrumental=payload.instrumental,
+            )
+        if payload.lrc_granularity and (not getattr(runtime, 'lrc_available', False)
+                                       or payload.kind not in ('music', 'vocals') or payload.instrumental):
+            raise ValueError('Choose a sung track to export synchronized lyrics.')
         if not getattr(runtime, 'pre_swap_pitch_available', False):
             spec.pop('pre_swap_pitch', None)
         for key in ('vocal_eq_compression', 'vocal_reverb', 'mix_pitch'):
@@ -839,18 +1673,13 @@ async def submit(payload: JobRequest, request: Request):
             processing.pop('auto_gain_mode', None)
             processing.pop('gain_rider_mode', None)
         if payload.youtube:
-            if payload.source_id or payload.kind not in ('replace', 'split'):
+            if has_source or payload.kind not in ('replace', 'split'):
                 raise ValueError('Choose one source for the vocal workflow.')
             if not payload.rights_confirmed:
                 raise ValueError('Confirm that you have permission to use the selected recording or voice.')
             if not hasattr(runtime, 'submit_singer_replacement'):
                 raise ValueError('Update Akustia to use YouTube audio.')
-            from .voice_import_source import youtube_start
-            canonical, _ = youtube_url(payload.youtube.url)
-            selection = payload.youtube.model_copy(update={
-                'url': canonical,
-                'start': payload.youtube.start if payload.youtube.start is not None else youtube_start(payload.youtube.url),
-            })
+            selection = _accent_youtube_selection(payload.youtube, runtime) if accent else _canonical_youtube_selection(payload.youtube)
             loader = _runtime_youtube_loader(runtime, request.app.state.store, selection)
             spec.pop('youtube', None)
             if getattr(runtime, 'records_assignments', False):
@@ -860,7 +1689,7 @@ async def submit(payload: JobRequest, request: Request):
         if accent:
             return await runtime.submit(spec, reference, reference_language=reference_language, **metadata)
         spec.pop('accent_conversion', None)
-        if (payload.language == 'auto' or payload.kind == 'replace' or payload.source_id
+        if (payload.language == 'auto' or payload.kind == 'replace' or has_source
                 or (payload.kind == 'music' and payload.instrumental)):
             spec.pop('language', None)
         return await runtime.submit(spec, reference, **metadata)
@@ -911,7 +1740,26 @@ async def remix(job_id: Identifier, payload: RemixRequest, request: Request):
     if not getattr(runtime, 'mix_remix_available', False):
         raise HTTPException(422, 'Update Akustia to remix an existing render.')
     try:
-        return await runtime.submit_remix(safe_id(job_id), payload.mix_options(), payload.stem, payload.version_name)
+        return await runtime.submit_remix(safe_id(job_id), _supported_mastering(runtime, payload.mix_options()),
+                                          payload.stem, payload.version_name)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise _problem(error) from None
+
+
+class MixPolishRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    preset: Literal['balanced', 'clarity', 'warmth']
+    stem: Literal['mix.wav', 'backing.wav', 'unmastered-mix.wav', 'unmastered-backing.wav'] | None = None
+
+
+@router.post('/jobs/{job_id}/polish', status_code=202)
+async def polish(job_id: Identifier, payload: MixPolishRequest, request: Request):
+    runtime = await _authorized(request, changing=True).new_job_runtime()
+    if not hasattr(runtime, 'submit_mastering'):
+        raise HTTPException(409, 'Update Akustia to retry mix polish on its own.')
+    try:
+        options = {'stem': payload.stem} if payload.stem else {}
+        return await runtime.submit_mastering(safe_id(job_id), payload.preset, **options)
     except (OSError, ValueError, RuntimeError) as error:
         raise _problem(error) from None
 
@@ -923,33 +1771,54 @@ async def pre_swap_pitch(job_id: Identifier, payload: PreSwapPitchRequest, reque
         raise HTTPException(422, 'Update Akustia to adjust pitch before voice replacement.')
     try:
         return await runtime.submit_pre_swap_pitch(
-            safe_id(job_id), payload.pre_swap_pitch, payload.mix_options(), payload.version_name)
+            safe_id(job_id), payload.pre_swap_pitch, _supported_mastering(runtime, payload.mix_options()),
+            payload.version_name)
     except (OSError, ValueError, RuntimeError) as error:
         raise _problem(error) from None
 
 
 @router.get('/jobs/{job_id}/waveform/{name}')
-async def waveform(job_id: Identifier, name: str, request: Request):
+async def waveform(job_id: Identifier, name: str, request: Request, preview: Literal['dry'] | None = None):
     runtime = await _authorized(request).ensure_runtime()
     if not hasattr(runtime, 'waveform'):
         raise HTTPException(404, 'Waveform previews require the current Akustia package.')
     try:
-        data = await asyncio.to_thread(runtime.waveform, safe_id(job_id), name)
+        options = {'dry': True} if preview == 'dry' and getattr(runtime, 'dry_waveform_available', False) else {}
+        data = await asyncio.to_thread(runtime.waveform, safe_id(job_id), name, **options)
     except (OSError, ValueError, RuntimeError) as error:
         raise _problem(error) from None
-    return JSONResponse(data, headers={'Cache-Control': 'private, max-age=3600'})
+    cache = 'private, no-store' if preview else 'private, max-age=3600'
+    return JSONResponse(data, headers={'Cache-Control': cache})
 
 
 @router.get('/jobs/{job_id}/assets/{name}')
-async def asset(job_id: Identifier, name: str, request: Request, download: bool = False):
+async def asset(job_id: Identifier, name: str, request: Request, download: bool = False,
+                preview: Literal['dry'] | None = None, pcm: Literal['16'] | None = None):
     runtime = await _authorized(request).ensure_runtime()
+    scratch = None
     try:
-        path = await asyncio.to_thread(runtime.asset, safe_id(job_id), name)
+        kwargs = {'dry': True} if preview == 'dry' and hasattr(runtime, 'submit_mastering') else {}
+        path = await asyncio.to_thread(runtime.asset, safe_id(job_id), name, **kwargs)
         if not path.is_file():
             raise FileNotFoundError
+        if pcm == '16':
+            if not hasattr(runtime, 'export_pcm16'):
+                raise ValueError('Update Akustia to export a compatible 16-bit WAV.')
+            scratch = tempfile.TemporaryDirectory(prefix='pcm16-download-', dir=runtime.work)
+            converted = Path(scratch.name) / (path.stem + '-16-bit.wav')
+            await owned_thread(runtime.export_pcm16, path, converted, Event())
+            path = converted
     except (OSError, ValueError, RuntimeError) as error:
+        if scratch is not None:
+            scratch.cleanup()
         raise _problem(error) from None
+    except BaseException:
+        if scratch is not None:
+            scratch.cleanup()
+        raise
     return FileResponse(
-        path, filename=path.name if download else None,
+        path, filename=path.name if download or pcm else None,
+        media_type='text/plain; charset=utf-8' if path.suffix == '.lrc' else None,
         headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'},
+        background=BackgroundTask(scratch.cleanup) if scratch is not None else None,
     )

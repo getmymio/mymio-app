@@ -77,6 +77,10 @@ class AuthenticationFailed(Exception):
 class OBSRequestRejected(HTTPException):
     """OBS explicitly rejected a request, as distinct from a lost acknowledgement."""
 
+    def __init__(self, status_code, detail, headers=None, *, obs_code=None):
+        super().__init__(status_code, detail, headers)
+        self.obs_code = obs_code
+
 
 def authentication(password, salt, challenge):
     secret = base64.b64encode(hashlib.sha256((password + salt).encode()).digest()).decode()

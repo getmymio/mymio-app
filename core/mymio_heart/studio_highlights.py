@@ -85,7 +85,7 @@ def audio_signals(path):
     return hits
 
 
-def select_moments(hits, start, end):
+def select_moments(hits, start, end, *, full=False):
     # Keep genuine support from different cues but don't count 20 frames of
     # the same flash as 20 independent reasons to recommend a clip.
     bins = {}
@@ -107,9 +107,9 @@ def select_moments(hits, start, end):
     chosen = []
     for _, peak, labels in sorted(ranked, key=lambda row: (-row[0], row[1])):
         timestamp = round(min(end, start+peak), 3)
-        if all(abs(timestamp-other['time']) >= 8 for other in chosen):
+        if full or all(abs(timestamp-other['time']) >= 8 for other in chosen):
             chosen.append({'time': timestamp, 'evidence': labels})
-        if len(chosen) == 8:
+        if not full and len(chosen) == 8:
             break
     return chosen
 
@@ -245,17 +245,18 @@ def plan_clips(moments, cues, start, end, target, count):
     return chosen
 
 
-def scan(store, folder, meta, start, end, reactions, stop, report, audio_track=0):
+def scan(store, folder, meta, start, end, reactions, stop, report, audio_track=0, *, full=False):
     if stop.is_set():
         raise ImportCancelled()
     sound_model = reactions and meta['has_audio'] and runtime_installed(store) and model_ready(store.root, 'yamnet', verify_hash=True)
-    cache = folder / 'highlight-scan.json'
-    key = [2, start, end, bool(sound_model), reactions, audio_track]
+    cache = folder / ('clip-signals.json' if full else 'highlight-scan.json')
+    keep = 36 if full else CACHED_SCANS
+    key = [3 if full else 2, start, end, bool(sound_model), reactions, audio_track]
     entries = []
     try:
         saved = json.loads(cache.read_text('utf-8'))
         if isinstance(saved, dict) and isinstance(saved.get('entries'), list):
-            entries = [entry for entry in saved['entries'][:CACHED_SCANS]
+            entries = [entry for entry in saved['entries'][:keep]
                        if isinstance(entry, dict) and isinstance(entry.get('result'), dict)]
     except (ValueError, OSError):
         pass
@@ -296,7 +297,7 @@ def scan(store, folder, meta, start, end, reactions, stop, report, audio_track=0
         elif reactions and meta['has_audio']:
             notice = 'For laughter, cheering and applause labels, install YAMNet in My Voices under Add voice → YouTube / media.'
         report(97, 'Grouping nearby cues into moments to preview.')
-        result = {'start': start, 'end': end, 'moments': select_moments(hits, start, end), 'methods': methods, 'notice': notice}
+        result = {'start': start, 'end': end, 'moments': select_moments(hits, start, end, full=full), 'methods': methods, 'notice': notice}
     if not sound_model or 'YAMNet' in methods:
-        atomic_json(cache, {'entries': [{'key': key, 'result': result}, *entries[:CACHED_SCANS-1]]})
+        atomic_json(cache, {'entries': [{'key': key, 'result': result}, *entries[:keep-1]]}, indent=None)
     return result

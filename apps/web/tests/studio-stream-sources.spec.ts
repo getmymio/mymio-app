@@ -1,6 +1,7 @@
 import {expect, test, type Page} from '@playwright/test';
 import {HEART, mockHeart,silentWav} from './heart-fixture';
 const prefix=process.env.MYMIO_LIVE_TEST_PREFIX??'';
+const entry=process.env.MYMIO_STUDIO_TEST_ENTRY??prefix+'/studio/';
 
 const clip = {id:'Opening', title:'Opening play', url:'https://clips.twitch.tv/Opening', duration:20,
   views:11, video_id:'123', start:0};
@@ -10,7 +11,7 @@ async function openSources(page: Page) {
   await mockHeart(page);
   await page.route(HEART+'/api/studio/platforms/twitch/clips', route => route.fulfill({json:library}));
   await page.route(HEART+'/api/studio/platforms/twitch/clips/Opening/download', route => route.fulfill({json:{url:mediaUrl}}));
-  await page.goto(prefix+'/studio/?tool=sources');
+  await page.goto(entry+'?tool=sources');
   await page.getByRole('button',{name:'Twitch clips',exact:true}).click();
   await expect(page.getByText('Opening play', {exact:true})).toBeVisible();
 }
@@ -25,6 +26,31 @@ test('Twitch file transfer reaches the editor, with a manual download when the C
   await page.getByRole('button',{name:'Edit clip',exact:true}).click();
   await expect(page.getByText('Opening play.mp4',{exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Open clip',exact:true})).toBeVisible();
+});
+
+test('a failed refresh keeps Twitch clips, the manual download and local import available',async({page})=>{
+  await openSources(page);
+  await page.route(mediaUrl,route=>route.abort('accessdenied'));
+  await page.getByRole('button',{name:'Edit clip',exact:true}).click();
+  const save=page.getByRole('link',{name:'Save MP4'});
+  await expect(save).toBeVisible();
+  await expect(page.getByRole('alert').filter({hasText:'browser could not open the clip directly'})).toBeVisible();
+
+  let release!:()=>void;
+  const gated=new Promise<void>(resolve=>{release=resolve;});
+  await page.route(HEART+'/api/studio/platforms/twitch/clips',async route=>{
+    await gated;
+    return route.fulfill({status:502,json:{detail:'Twitch did not respond. Try again.'}});
+  });
+  await page.getByRole('button',{name:'Refresh',exact:true}).click();
+  try {
+    await expect(page.getByText('Refreshing Twitch…',{exact:true})).toBeVisible();
+    await expect(page.getByRole('list',{name:'Twitch clips'})).toContainText(clip.title);
+    await expect(save).toHaveAttribute('href',mediaUrl);
+  }finally{release();}
+  await expect(page.getByRole('alert').filter({hasText:'Showing the last loaded results. Twitch did not respond.'})).toBeVisible();
+  await expect(save).toBeVisible();
+  await expect(page.getByRole('button',{name:'Choose a local recording'})).toBeVisible();
 });
 
 test('a Twitch browser block retries through Mymio and opens the clip without a manual file pick',async({page})=>{
@@ -70,7 +96,7 @@ test('captures an OBS moment only after a click and opens the saved range direct
     if(path==='/start')running=true;
     await route.fulfill({json:{connected:true,active:running,message:''}});
   });
-  await page.goto(prefix+'/studio/?tool=video');
+  await page.goto(entry+'?tool=video');
   await page.getByRole('button',{name:'Capture from OBS'}).click();
   await expect(page.getByText('Replay Buffer is stopped')).toBeVisible();
   expect(writes).toEqual([]);
@@ -78,6 +104,7 @@ test('captures an OBS moment only after a click and opens the saved range direct
   await expect(page.getByText('Replay Buffer is running')).toBeVisible();
   await page.getByRole('button',{name:'Save replay to Studio'}).click();
   await expect(page.getByRole('list',{name:'Captured replays'})).toContainText('League final.mkv');
+  await expect(page.getByRole('status').filter({hasText:'Replay saved.'})).toBeVisible();
   await page.getByRole('button',{name:'Edit replay'}).click();
   await expect(page.getByRole('heading',{name:'Source monitor'})).toBeVisible();
   const cuts=page.getByRole('list',{name:'Cuts in export order'});
@@ -87,7 +114,7 @@ test('captures an OBS moment only after a click and opens the saved range direct
   await page.getByRole('button',{name:'Import last OBS replay'}).click();
   await expect(page.getByRole('list',{name:'Captured replays'}).getByRole('listitem')).toHaveCount(1);
   await page.getByRole('button',{name:'Edit replay'}).click();
-  await expect(page.getByText('Keep your first moment')).toBeVisible();
+  await expect(page.getByRole('region',{name:'Edit timeline'}).getByText('No cuts yet')).toBeVisible();
   expect(writes).toEqual(['/start','/capture','/last']);
 });
 
@@ -108,7 +135,7 @@ test('a remote Launchpad replay appears in Recent recordings and preserves the c
     await page.route(HEART+base+'/'+replay.id,route=>route.fulfill({json:replay}));
     await page.route(HEART+replay.media_url,route=>route.fulfill({contentType:'audio/wav',body:silentWav(8)}));
   }
-  await page.goto(prefix+'/studio/?tool=video');
+  await page.goto(entry+'?tool=video');
   try{await expect(page.getByRole('button',{name:'Checking recordings…'})).toBeDisabled();}
   finally{finishLookup();}
   await expect(page.getByRole('button',{name:'Check for saved replays'})).toBeEnabled();
@@ -124,7 +151,7 @@ test('a remote Launchpad replay appears in Recent recordings and preserves the c
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await expect(recent.locator('option')).toHaveCount(2);
   await expect(recent).toHaveValue(first.id);
-  await expect(page.getByText('Keep your first moment')).toBeVisible();
+  await expect(page.getByRole('region',{name:'Edit timeline'}).getByText('No cuts yet')).toBeVisible();
   await recent.selectOption(second.id);
   await expect(page.getByRole('list',{name:'Cuts in export order'})).toContainText('Full replay');
 });
@@ -135,7 +162,7 @@ test('OBS disconnection, a disabled profile and a failed capture all have a reco
   let status:{connected:boolean;active:boolean|null;message:string}={connected:false,active:null,message:'Disconnected'};
   await page.route(HEART+base,route=>route.fulfill({json:status}));
   await page.route(HEART+base+'/capture',route=>route.fulfill({status:409,json:{detail:'OBS saved the replay but Studio could not open the file. Choose the saved recording.'}}));
-  await page.goto(prefix+'/studio/?tool=sources');
+  await page.goto(entry+'?tool=sources');
   await expect(page.getByRole('link',{name:'Open OBS connection'})).toHaveAttribute('href',/streamer\/\?tab=connections#obs-connection-settings/);
   await expect(page.getByRole('button',{name:'Save replay to Studio'})).toHaveCount(0);
   status={connected:true,active:null,message:'Enable the Replay Buffer in OBS Settings → Output.'};
@@ -176,7 +203,7 @@ test('an expired account shows the reconnect form and keeps local footage availa
   await page.route(HEART+'/api/studio/platforms/twitch/clips/Opening/download',route=>route.fulfill({
     status:401,json:{detail:'Twitch expired or rejected the connection. Reconnect on the desktop.'}}));
   await page.getByRole('button',{name:'Edit clip',exact:true}).click();
-  await expect(page.getByLabel('Twitch user access token')).toBeVisible();
+  await expect(page.getByLabel('Twitch user access token')).toBeFocused();
   await expect(page.getByRole('button',{name:'Choose a local recording'})).toBeVisible();
 });
 
@@ -188,7 +215,7 @@ test('source navigation restores a shared link, browser history and a rejected p
     expect(r.request().postDataJSON()).toEqual({token:'test-token',studio_task:'download'});
     return r.fulfill({status:409,json:{detail:'This token would remove channel permissions. Your current connection is still active.'}});
   });
-  await page.goto(prefix+'/studio/?tool=sources&source=clips');
+  await page.goto(entry+'?tool=sources&source=clips');
   const clips=page.getByRole('button',{name:'Twitch clips',exact:true});
   await expect(clips).toHaveAttribute('aria-pressed','true');
   await page.getByRole('button',{name:'Kick broadcast',exact:true}).click();
@@ -212,7 +239,7 @@ test('a saved replay can be reopened from capture after a reload with OBS offlin
   await page.route(HEART+base,r=>r.fulfill({json:{sources:[replay]}}));
   await page.route(HEART+base+'/'+id,r=>r.fulfill({json:replay}));
   await page.route(HEART+replay.media_url,r=>r.fulfill({contentType:'audio/wav',body:silentWav(8)}));
-  await page.goto(prefix+'/studio/?tool=sources');await page.reload();
+  await page.goto(entry+'?tool=sources');await page.reload();
   await expect(page.getByRole('list',{name:'Captured replays'})).toContainText(replay.name);
   await page.getByRole('button',{name:'Edit replay'}).click();
   await expect(page.getByRole('list',{name:'Cuts in export order'})).toContainText('Full replay');
@@ -225,7 +252,7 @@ test('removing a replay in another tab clears a stale result and offers a local 
   await page.route(HEART+'/api/studio/obs/replay',r=>r.fulfill({json:{connected:false,active:null,message:''}}));
   await page.route(HEART+base,r=>r.fulfill({json:{sources:[replay]}}));
   await page.route(HEART+base+'/'+id,r=>r.fulfill({status:404,json:{detail:'Recording removed'}}));
-  await page.goto(prefix+'/studio/?tool=sources');
+  await page.goto(entry+'?tool=sources');
   await page.getByRole('button',{name:'Edit replay Removed replay.mp4',exact:true}).click();
   await expect(page.getByLabel('OBS replay capture').getByRole('alert')).toContainText('Choose its original file');
   await expect(page.getByRole('list',{name:'Captured replays'})).toHaveCount(0);
@@ -254,7 +281,7 @@ test('a completed OBS recording appears live and opens a blank edit for a long r
   await page.route(HEART+base,r=>r.fulfill({json:{sources:ready?[recording]:[]}}));
   await page.route(HEART+base+'/'+id,r=>r.fulfill({json:recording}));
   await page.route(HEART+recording.media_url,r=>r.fulfill({contentType:'audio/wav',body:silentWav(1)}));
-  await page.goto(prefix+'/studio/?tool=sources');
+  await page.goto(entry+'?tool=sources');
   await page.getByText('Finished OBS recordings',{exact:true}).click();
   const automatic=page.getByRole('checkbox',{name:'Automatically import finished recordings'});
   await automatic.check();
@@ -265,5 +292,5 @@ test('a completed OBS recording appears live and opens a blank edit for a long r
   await expect(page.getByRole('list',{name:'Finished OBS recordings'})).toContainText(recording.name);
   await page.getByRole('button',{name:'Edit recording '+recording.name}).click();
   await expect(page.getByRole('heading',{name:'Source monitor'})).toBeVisible();
-  await expect(page.getByText('Keep your first moment')).toBeVisible();
+  await expect(page.getByRole('region',{name:'Edit timeline'}).getByText('No cuts yet')).toBeVisible();
 });

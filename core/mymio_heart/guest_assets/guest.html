@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mymio Guest Room</title>
+  <link rel="stylesheet" href="/guest/guest.css">
+  <script defer src="/guest/guest.js"></script>
+  <script defer src="/guest/guest-iso.js"></script>
+  <link rel="stylesheet" href="/guest/producer-draw.css">
+  <script defer src="/guest/producer-draw.js"></script>
+  <script defer src="/guest/guest-draw.js"></script>
+  <script defer src="/producer/episode-guest-prompt.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="product">Mymio Live</p>
+      <h1>Guest Room</h1>
+      <p id="status" role="status" aria-live="polite">Join backstage to check your camera and mic with the host.</p>
+      <p id="problem" role="alert" hidden></p>
+    </header>
+    <button id="join">Join backstage</button>
+    <section id="room" hidden aria-label="Backstage">
+      <div id="cue" class="cue" hidden>
+        <p role="status"><strong>Private cue from the host</strong><span id="cue-text"></span></p>
+        <button id="cue-dismiss" class="quiet" type="button">Dismiss cue</button>
+      </div>
+      <details id="episode-guest-script" class="guest-episode-script" hidden>
+        <summary>Your teleprompter</summary>
+        <p id="episode-guest-script-title" role="status">Waiting for the current cue.</p>
+        <div class="bar">
+          <button id="episode-guest-script-scroll" type="button">Start scroll</button>
+          <button id="episode-guest-script-top" type="button" class="quiet">Top</button>
+          <label>Speed <select id="episode-guest-script-speed"><option value="18">Slow</option><option value="34" selected>Steady</option><option value="60">Fast</option></select></label>
+        </div>
+        <div id="episode-guest-script-lines" tabindex="0" role="region" aria-label="Your private script"></div>
+      </details>
+      <iframe id="call" title="Private call with the host" allow="camera https://vdo.ninja; microphone https://vdo.ninja; autoplay https://vdo.ninja; fullscreen https://vdo.ninja" referrerpolicy="no-referrer"></iframe>
+      <div class="bar">
+        <button id="ready">My camera and mic are ready</button>
+        <button id="leave" class="quiet">Leave call</button>
+      </div>
+      <details id="guest-costream" hidden>
+        <summary>Broadcast this show to your channel</summary>
+        <p id="guest-costream-status" role="status"></p>
+        <p>Choose the channel you want to share in Restream. Your account stays with you.</p>
+        <div class="bar">
+          <a id="guest-costream-link" target="_blank" rel="noopener noreferrer">Open Restream invitation</a>
+          <button id="guest-costream-connected" type="button">I connected my channel</button>
+          <button id="guest-costream-decline" type="button" class="quiet">Skip co-streaming</button>
+        </div>
+      </details>
+      <details id="screen-share">
+        <summary>Share your screen</summary>
+        <p>Choose the window or tab you want to share. The host can put the screen on air separately from your camera.</p>
+        <div class="bar"><button type="button" id="screen-open">Open screen picker</button></div>
+        <div id="screen-preview" hidden>
+          <iframe id="screen-call" title="Screen share setup" allow="display-capture https://vdo.ninja" referrerpolicy="no-referrer"></iframe>
+          <div class="bar"><button type="button" id="screen-ready">Screen is ready</button><button type="button" class="quiet" id="screen-stop">Stop sharing</button></div>
+          <p id="screen-state" role="status"></p>
+        </div>
+      </details>
+      <details id="guest-draw" hidden>
+        <summary>Draw with the host</summary>
+        <p id="guest-draw-status" role="status">Waiting for permission to draw.</p>
+        <div class="bar"><button type="button" id="guest-draw-join">Join drawing</button><button type="button" id="guest-draw-leave" hidden>Leave drawing</button></div>
+        <div id="guest-draw-tools" hidden>
+          <div class="draw-controls">
+            <label>Tool<select id="guest-draw-tool"><option value="pen">Pen</option><option value="highlighter">Highlighter</option><option value="arrow">Arrow</option></select></label>
+            <label>Colour<select id="guest-draw-color"><option value="yellow">Yellow</option><option value="red">Red</option><option value="blue">Blue</option><option value="green">Green</option><option value="white">White</option><option value="black">Black</option></select></label>
+            <button type="button" id="guest-draw-undo">Undo my last mark</button>
+          </div>
+          <div class="draw-board"><svg id="guest-draw-canvas" class="draw-surface" aria-label="Shared drawing canvas"></svg></div>
+        </div>
+      </details>
+      <details>
+        <summary>Private messages</summary>
+        <ol id="messages" aria-label="Messages"></ol>
+        <form id="chat">
+          <label for="message">Message for the host</label>
+          <div class="bar"><input id="message" maxlength="300" required><button>Send</button></div>
+        </form>
+      </details>
+      <details>
+        <summary>Record a clean copy on this device</summary>
+        <p>With your permission, VDO.Ninja can record your selected camera and mic locally. After you stop, choose the saved file below to share it with the host. Keep the room open until the transfer finishes.</p>
+        <label><input id="consent" type="checkbox"> I agree to record my camera and mic for this show.</label>
+        <div class="bar"><button id="record" disabled>Start local recording</button></div>
+        <p id="record-state" role="status"></p>
+        <form id="upload">
+          <label for="track">Send the saved recording to the host</label>
+          <div class="bar"><input id="track" type="file" accept=".webm,.mp4,.mkv,.wav,.m4a,.ogg" required><button>Send recording</button></div>
+          <progress id="progress" max="100" value="0" aria-label="Recording upload progress" hidden></progress>
+        </form>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

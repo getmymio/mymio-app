@@ -13,7 +13,6 @@ import {PersonaDonationModeFields} from './persona-donation-mode';
 import {StreamIntelligence,ViewerMemoryTestPicker} from './stream-intelligence';
 import {ChatActions} from './chat-actions';
 import {LiveChatbot} from './live-chatbot';
-import {ChatBotTools} from './chatbot-tools';
 import {PersonaQuestionnaireTools} from './persona-questionnaire-tools';
 import {PersonaSpeakingGuide} from './persona-speaking-guide';
 import {PersonaCharacterControls,defaultPersonaCharacterControls,normalizePersonaCharacterControls,type PersonaCharacterSettings} from './persona-character-controls';
@@ -74,6 +73,7 @@ export function LiveChat(){
   const [setupFromTest,setSetupFromTest]=useState(false);
   const mounted=useRef(false),request=useRef<AbortController|null>(null),operation=useRef<AbortController|null>(null),version=useRef(0),draftDirty=useRef(false),busyRef=useRef(false);
   const [switchTarget,setSwitchTarget]=useState<string|null>(null);
+  const [confirmRemove,setConfirmRemove]=useState(false);
   const createAttempt=useRef<{fingerprint:string;requestId:string}|null>(null);
   const [editorVersion,setEditorVersion]=useState(''),[conflicted,setConflicted]=useState(false);
   const questionStart=useRef<HTMLDivElement>(null);
@@ -177,6 +177,7 @@ export function LiveChat(){
   async function savePersona(event:FormEvent){
     event.preventDefault();
     if(personaSaveIssues.length||busyRef.current)return;
+    const wasNew=!editorId;
     const attach=runtime?.persona_speaking_guide_available&&guideChoice?.fingerprint===guideFingerprint?guideChoice:null;
     const payload={...currentQuestionnaire,name:name.trim(),...(attach?{speaking_guide_job_id:attach.jobId}:{})};
     let path='/api/chat/personas';
@@ -212,16 +213,36 @@ export function LiveChat(){
     }catch{/* The saved persona is authoritative. */}
     setGuideChoice(null);
     setEditorId(value.id);setEditorVersion(value.updated_at);setCharacter(restoredCharacter(value.character_controls));setCharacterEdited(false);setConflicted(false);
-    const selected=await mutate<ChatSettings>('/api/chat/settings/persona','persona-select',{persona_id:value.id},'PUT');
-    if(selected){
-      acknowledgeSettings(selected,{persona_id:selected.persona_id,language:selected.language});
-      setNotice('AI persona saved and selected.');notify('AI persona saved and selected.');closeSetup('persona');
-    }else{
-      update({persona_id:value.id,language:value.language});setNotice('Your persona was saved. Retry selecting it in model settings.');
-    }
+    if(wasNew&&!saved?.persona_id){
+      const selected=await activatePersona(value.id,true);
+      if(!selected){setNotice('Your persona was saved. Use this persona for Live when you are ready.');return;}
+      finishPersonaEdit(selected.persona_id===value.id?'AI persona saved and selected.':'AI persona saved.');
+    }else finishPersonaEdit('AI persona saved.');
+  }
+  async function activatePersona(id:string,onlyIfUnset=false){
+    const endpoint='/api/chat/settings/persona'+(onlyIfUnset?'?only_if_unset=true':'');
+    const selected=await mutate<ChatSettings>(endpoint,'persona-select',{persona_id:id},'PUT');
+    if(selected)acknowledgeSettings(selected,{persona_id:selected.persona_id,language:selected.language});
+    return selected;
+  }
+  function finishPersonaEdit(message:string){setNotice(message);notify(message);closeSetup('persona');}
+  async function removePersona(){
+    if(!editedPersona||!confirmRemove||busyRef.current)return;
+    const wasLive=saved?.persona_id===editedPersona.id;
+    const query=new URLSearchParams({expected_updated_at:editorVersion});
+    const removed=await mutate<{id:string;deleted:boolean;settings?:ChatSettings}>(
+      `/api/chat/personas/${encodeURIComponent(editedPersona.id)}?${query}`,'persona-remove',undefined,'DELETE');
+    if(!removed?.deleted)return;
+    if(removed.settings)acknowledgeSettings(removed.settings,{
+      ...(wasLive?{enabled:removed.settings.enabled}:{}),
+      ...(wasLive||draft?.persona_id===removed.id?{persona_id:removed.settings.persona_id}:{})});
+    else void load(true);
+    setPersonas(current=>current.filter(item=>item.id!==removed.id));
+    editPersona('');
+    finishPersonaEdit(wasLive?'Persona removed. The Live companion is off.':'Persona removed.');
   }
   function moveStep(value:number){focusNextQuestions.current=true;setStep(Math.max(0,Math.min(4,value)));}
-  function editPersona(id:string){setGuideChoice(null);setSwitchTarget(null);const person=personas.find(item=>item.id===id),language=person?.language??saved?.language??'en';setEditorId(id);setEditorVersion(person?.updated_at??'');setConflicted(false);setStep(0);setName(person?.name??'');setPersonaLanguage(language);setDefaultAnswerLanguage(language);setAnswers(person?{...person.answers}:{});setAnswerLanguages(person?Object.fromEntries(Object.keys(person.answers).map(question=>[question,person.answer_languages?.[question]??language])):{});setCharacter(restoredCharacter(person?.character_controls));setCharacterEdited(false);}
+  function editPersona(id:string){setGuideChoice(null);setSwitchTarget(null);setConfirmRemove(false);const person=personas.find(item=>item.id===id),language=person?.language??saved?.language??'en';setEditorId(id);setEditorVersion(person?.updated_at??'');setConflicted(false);setStep(0);setName(person?.name??'');setPersonaLanguage(language);setDefaultAnswerLanguage(language);setAnswers(person?{...person.answers}:{});setAnswerLanguages(person?Object.fromEntries(Object.keys(person.answers).map(question=>[question,person.answer_languages?.[question]??language])):{});setCharacter(restoredCharacter(person?.character_controls));setCharacterEdited(false);}
   function applyQuestionnaire(value:PersonaDraft,source:'import'|'improve'){if(source==='import'){setGuideChoice(null);setEditorId('');setEditorVersion('');setConflicted(false);setCharacter(restoredCharacter(value.character_controls));setCharacterEdited(Boolean(value.character_controls));}setName(value.name);setPersonaLanguage(value.language);setAnswers({...value.answers});setAnswerLanguages({...value.answer_languages});setDefaultAnswerLanguage(Object.values(value.answer_languages)[0]??value.language);setStep(0);}
   async function send(event:FormEvent){
     event.preventDefault();
@@ -382,7 +403,7 @@ export function LiveChat(){
     setDialog(current=>current===kind?(setupFromTest?'test':null):current);
     setSetupFromTest(false);
   }
-  function openPersonaSetup(fromTest=false){setSetupFromTest(fromTest);setError('');setSwitchTarget(null);if(!personaDraftChanged){if(persona)editPersona(persona.id);else if(!name&&!Object.keys(answers).length){setPersonaLanguage(saved?.language??'en');setDefaultAnswerLanguage(saved?.language??'en');}}setDialog('persona');}
+  function openPersonaSetup(fromTest=false){setSetupFromTest(fromTest);setError('');setSwitchTarget(null);setConfirmRemove(false);if(!personaDraftChanged){if(persona)editPersona(persona.id);else if(!name&&!Object.keys(answers).length){setPersonaLanguage(saved?.language??'en');setDefaultAnswerLanguage(saved?.language??'en');}}setDialog('persona');}
   function openModelSetup(fromTest=false){setSetupFromTest(fromTest);setError('');setDialog('model');}
   function focusPrivateReply(){
     setSpeak(false);setTestCurrentFacts(undefined);setDialog('test');
@@ -422,7 +443,7 @@ export function LiveChat(){
       </div>}
       {settingsChanged&&<div className="live-chat-note" role="status"><strong>You have unapplied model settings.</strong><p>Save your reply changes before generating a reply. Your draft is kept when a dialog closes.</p><button data-advanced type="button" className="text-button" disabled={!!busy} onClick={()=>openModelSetup()}>Continue model setup</button></div>}
     </div></section>
-    <div className="live-chat-tool-actions"><button type="button" className="button primary" disabled={!online||!!busy} onClick={focusPrivateReply}><MessageSquare size={15}/>Test persona</button><button type="button" className="button" disabled={!online||!!busy} onClick={()=>{setActionsVisited(true);setDialog('actions');}}>Action tags & prompts</button><LiveChatbot online={online} personaReady={Boolean(persona&&selected&&runtime?.runtime_available&&saved?.enabled)} cloudbot={<ChatBotTools/>}/><StreamIntelligence replyLanguage={saved?.custom_reply_language??saved?.language}/><Link className="text-button" href="/sandbox/?tab=persona">Open full persona sandbox <ArrowRight size={14}/></Link></div>
+    <div className="live-chat-tool-actions"><button type="button" className="button primary" disabled={!online||!!busy} onClick={focusPrivateReply}><MessageSquare size={15}/>Test persona</button><button type="button" className="button" disabled={!online||!!busy} onClick={()=>{setActionsVisited(true);setDialog('actions');}}>Action tags & prompts</button><LiveChatbot online={online} personaReady={Boolean(persona&&selected&&runtime?.runtime_available&&saved?.enabled)}/><StreamIntelligence replyLanguage={saved?.custom_reply_language??saved?.language}/><Link className="text-button" href="/sandbox/?tab=persona">Open full persona sandbox <ArrowRight size={14}/></Link></div>
     <ChatDialog id="chat-private-test" title="Test your persona" description="Try a private reply. Sending a reply to your stream remains an explicit choice." open={dialog==='test'} closeLabel="Close persona test" onClose={()=>setDialog(null)}>
     <section className="panel" id="chat-reply-test" aria-label="Try your AI persona"><div className="panel-header"><h2><MessageSquare size={18}/>Try a reply</h2><span className="tag">AI GENERATED</span></div><div className="panel-content">{error&&<p className="notice error-text" role="alert">{error}</p>}
         {saved&&<p className="muted">Saved reply setup: {savedLanguage} · {routePending?'Checking model…':selected?.name??'No ready model'} · {saved.reply_mode==='fast'?'Fast concise':'Fuller answers'} / {saved.content_mode==='open'?'Open topics':'Standard topics'}.</p>}
@@ -484,6 +505,19 @@ export function LiveChat(){
     {dialog==='persona'&&<ChatDialog id="chat-persona" title="Shape your AI persona" description="Your answers shape the next reply. Closing keeps your unfinished answers in this browser tab." closeLabel={setupFromTest?"Back to persona test":"Close persona setup"} onClose={()=>closeSetup("persona")}>
       {setupFromTest&&<button type="button" className="button small" onClick={()=>closeSetup("persona")}><ArrowLeft size={14}/>Back to private test</button>}
       <section className="panel" aria-label="Twenty-question persona setup"><div className="panel-header"><h2><Sparkles size={18}/>Shape your AI persona</h2><span className="tag">20 QUESTIONS</span></div><div className="panel-content">{error&&<p className="notice error-text" role="alert">{error}</p>}<p>Give your persona a name and at least one answer. Save it whenever you are ready, or keep going to describe more of its personality.</p><label className="spaced">Edit a saved persona<select disabled={!!busy} value={editorId} onChange={event=>requestPersonaSwitch(event.target.value)}><option value="">Create a new persona</option>{personas.map(person=><option key={person.id} value={person.id}>{person.name}</option>)}</select></label>{switchTarget!==null&&<div className="notice" role="group" aria-label="Unsaved persona changes"><p>Switching will discard the edits in this questionnaire.</p><div className="persona-questionnaire-actions"><button type="button" className="button" onClick={()=>setSwitchTarget(null)}>Keep editing</button><button type="button" className="text-button" onClick={()=>{if(!editorId)moveDraftAssistance();editPersona(switchTarget);}}>Discard edits and switch</button></div></div>}<PersonaQuestionnaireTools key={editorId} editorId={editorId} draft={currentQuestionnaire} questions={questions} languages={languages} online={online} disabled={Boolean(busy)} runtimeInstallable={runtime?.installation_available??false} onApply={applyQuestionnaire} onRefresh={()=>load(true)}/><form onSubmit={event=>void savePersona(event)}><fieldset className="live-form-fields" disabled={!online||!!busy}>
+        {editedPersona&&<div className="persona-questionnaire-actions">
+          {saved?.persona_id===editedPersona.id?<small>Selected for Live</small>:<button type="button" className="button small" disabled={personaDraftChanged} onClick={async()=>{
+            const selected=await activatePersona(editedPersona.id);
+            if(selected?.persona_id===editedPersona.id)finishPersonaEdit(`${editedPersona.name} is selected for Live.`);
+          }}>Use this persona for Live</button>}
+          {personaDraftChanged&&saved?.persona_id!==editedPersona.id&&<small>Save your edits before using this persona for Live.</small>}
+          {!confirmRemove&&<button type="button" className="text-button" onClick={()=>setConfirmRemove(true)}>Remove persona</button>}
+        </div>}
+        {confirmRemove&&editedPersona&&<div className="notice" role="group" aria-label="Confirm persona removal">
+          <p>Remove {editedPersona.name} and its saved answers?{saved?.persona_id===editedPersona.id?' This will turn off the Live companion.':''}</p>
+          {personaDraftChanged&&<p>This also discards your unsaved edits. Export your questionnaire first if you want to keep it.</p>}
+          <div className="persona-questionnaire-actions"><button type="button" className="button" onClick={()=>setConfirmRemove(false)}>Keep persona</button><button type="button" className="button danger" onClick={()=>void removePersona()}>Confirm removal</button></div>
+        </div>}
         <label>Persona name<input ref={personaNameInput} required maxLength={80} value={name} onChange={event=>setName(event.target.value)} placeholder="e.g. Warm co-host" aria-describedby={step===4&&!name.trim()?'persona-save-help':undefined}/></label>
         <label>Persona language<select aria-label="Persona language" value={personaLanguage} onChange={event=>setPersonaLanguage(event.target.value)}>{languages.map(language=><option value={language.id} key={language.id}>{language.name}</option>)}</select></label><label>Default answer language<select aria-label="Default answer language" value={defaultAnswerLanguage} onChange={event=>{const language=event.target.value;setDefaultAnswerLanguage(language);setAnswerLanguages(current=>({...current,...Object.fromEntries(questions.filter(question=>!answers[question.id]?.trim()).map(question=>[question.id,language]))}));}}>{languages.map(language=><option value={language.id} key={language.id}>{language.name}</option>)}</select><small>Sets the language of unanswered questions. Completed answers keep their language; changing the persona language does not translate them.</small></label>
         {characterSupported?<details className="live-persona-character">

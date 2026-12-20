@@ -8,8 +8,17 @@ process.env.MYMIO_TEST_PACKAGED_LIVE='1';
 export default defineConfig({
   ...base,
   testMatch: [
-    '**/{setup-wizard,add-voice-sources,voice-live-journey,voice-import-live-target,sandbox-test-journey}.spec.ts',
+    '**/{setup-wizard,add-voice-sources,voice-live-journey,voice-import-live-target,sandbox-test-journey,greenroom-rehearsal,cue-cards,chat-lens,fish-drama3,review-voice-audition,revoice}.spec.ts',
     '**/{donation-webhook-connections,streamer-dashboard-journey,streamer-recovery,streamer-overlay-workflow}.spec.ts',
+    '**/guest-and-broadcast-outputs.spec.ts',
+    '**/broadcast-schedule.spec.ts',
+    '**/broadcast-operator-journey.spec.ts',
+    '**/guest-iso.spec.ts',
+    '**/production-show-tools.spec.ts',
+    '**/on-air-tools.spec.ts',
+    '**/live-interactions.spec.ts',
+    '**/live-production-workflows.spec.ts',
+    '**/obs-audio-mixer.spec.ts',
     '**/{overlay-draft-recovery,overlay-publication-ux,generation-queue-workspace,live-generation-queue}.spec.ts',
     '**/{heart-origin.unit,extensions-settings}.spec.ts',
     '**/{launchpad-presets,launchpad-quick-controls,streamer-facecast-tab,facecast-*}.spec.ts',

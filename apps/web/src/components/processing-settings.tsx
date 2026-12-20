@@ -15,6 +15,8 @@ export type ProcessingStatus = {
   effective_device: ProcessingDevice | null;
   device: string;
   engine_available: boolean;
+  fish_drama3_available?: boolean;
+  fish_drama3_backend?: string | null;
   training_available: boolean;
   cuda_available: boolean;
   rocm_available?: boolean;
@@ -112,16 +114,17 @@ export function ProcessingSettings() {
       {saved && <>
         <dl className="settings-list">
           <div data-advanced><dt>Last confirmed choice</dt><dd>{names[saved.requested_device]}</dd></div>
-          <div><dt>PyTorch speech processor</dt><dd>{saved.effective_device === 'cpu' ? 'CPU' : saved.effective_device ? names[saved.effective_device] : 'Speech engine unavailable'}</dd></div>
+          <div><dt>OmniVoice PyTorch processor</dt><dd>{saved.effective_device === 'cpu' ? 'CPU' : saved.effective_device ? names[saved.effective_device] : 'Runtime unavailable'}</dd></div>
+          {saved.fish_drama3_available&&<div><dt>Fish Audio Drama 3</dt><dd>{saved.fish_drama3_backend?.toLowerCase().startsWith('vulkan')?'Vulkan GPU':saved.fish_drama3_backend?.toLowerCase().startsWith('cpu')?'CPU':'Ready'}</dd></div>}
           <div data-advanced><dt>Voice training</dt><dd>{saved.training_available ? 'Available on NVIDIA CUDA' : 'Unavailable on this processing setup'}</dd></div>
         </dl>
         <form onSubmit={event => void save(event)} aria-label="Processing preference">
           <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: '20px 0 0', minWidth: 0 }}>
             <label className="check-label"><input type="checkbox" checked={gpuSelected} disabled={locked || !gpuAvailable} aria-describedby="gpu-processing-help" onChange={event => choose(event.target.checked ? 'auto' : 'cpu')}/>GPU acceleration</label>
             <label data-advanced className="spaced">Processing device<select aria-label="Processing device" value={draft} disabled={!advanced||locked} onChange={event=>choose(event.target.value as ProcessingPreference)}><option value="auto">Automatic (recommended)</option><option value="cpu">CPU only</option>{accelerators.map(device=><option key={device} value={device} disabled={!readyOn(saved,device)}>{names[device]}{readyOn(saved,device)?'':' · unavailable'}</option>)}</select></label>
-            <p id="gpu-processing-help" className="muted">{!saved.engine_available ? 'Open Setup / repair from the Mymio launcher to install or repair speech.' : !gpuAvailable ? 'The installed PyTorch runtime can use CPU. For compatible graphics across AMD, Intel and NVIDIA, check the optional Vulkan speech backend in Advanced.' : draft === 'cpu' ? 'CPU only is selected for PyTorch speech. Enable GPU acceleration to let it choose a device automatically.' : 'PyTorch speech falls back to CPU if the selected accelerator becomes unavailable.'}</p>
+            <p id="gpu-processing-help" className="muted">{!saved.engine_available ? 'Open Setup / repair from the Mymio launcher to install or repair OmniVoice.' : !gpuAvailable ? 'The installed PyTorch runtime can use CPU. For compatible graphics across AMD, Intel and NVIDIA, check the optional Vulkan speech backend in Advanced.' : draft === 'cpu' ? 'CPU only is selected for PyTorch speech. Enable GPU acceleration to let it choose a device automatically.' : 'PyTorch speech falls back to CPU if the selected accelerator becomes unavailable.'}</p>
             {draft !== 'auto' && <button className="text-button" disabled={locked} onClick={() => choose('auto')} type="button">Use automatic processing</button>}
-            <p data-advanced className="muted">{!saved.engine_available ? 'You can record and organize voices while speech setup is pending.' : saved.training_available ? 'Training can use your NVIDIA CUDA setup.' : saved.training_reason ?? 'LoRA training needs a supported NVIDIA CUDA setup. You can create and test a cloned voice from a reference recording on CPU.'}</p>
+            <p data-advanced className="muted">{saved.training_available ? 'Training can use your NVIDIA CUDA setup.' : saved.training_reason ?? 'OmniVoice LoRA training needs a supported NVIDIA CUDA setup.'}</p>
             {saved.busy && <p className="notice" role="status">Speech or training is running. Finish or stop the current job, then refresh processing settings before changing the processor.</p>}
             <div className="section-row spaced" style={{ flexWrap: 'wrap' }}>
               <span role="status" className="muted" style={{ fontSize: 12 }}>{saving ? 'Applying your processing choice...' : dirty ? `Unsaved choice: ${names[draft]}` : confirmation || <><Check size={14}/>Saved choice loaded</>}</span>

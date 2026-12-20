@@ -1,0 +1,31 @@
+.guest-room { display: grid; gap: 16px; }
+.guest-room-panel { display: grid; gap: 16px; padding: 20px; min-width: 0; }
+.guest-room-panel :is(h2,h3,p,ul,ol) { margin: 0; }
+.guest-room-header { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 10px; }
+.guest-room-header h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+.guest-room-panel :is(p,small) { color: var(--muted); }
+.guest-room-status { padding: 5px 9px; border: 1px solid var(--line, #686b6a); border-radius: 6px; }
+.guest-room-status.status-ready { border-color: #8cab7c; }
+.guest-room-status.status-on_air { border-color: #dc8b80; }
+.guest-room-steps { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 15px; }
+.guest-room-steps section { display: grid; align-content: start; gap: 10px; border: 1px solid var(--line,#686b6a); border-radius: 9px; padding: 14px; }
+.guest-room :is(label,.guest-room-private) { display: grid; gap: 6px; min-width: 0; }
+.guest-room :is(input,iframe) { width: 100%; min-width: 0; }
+.guest-room-copy { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
+.guest-room-form,.guest-room-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.guest-room-form label { flex: 0 1 360px; }
+.guest-room-private iframe { min-height: 475px; border: 1px solid var(--line,#686b6a); border-radius: 9px; }
+.guest-room details > :not(summary) { margin-top: 8px; }
+.guest-room-chat ol { overflow: auto; max-height: 180px; padding-left: 26px; overflow-wrap: anywhere; }
+.guest-room-recordings { list-style: none; padding: 0; }
+.guest-room-recordings li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line,#686b6a); }
+.guest-room-recordings small { display: block; }
+.guest-room-roster { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+.guest-room .guest-room-guest { display: grid; justify-items: start; min-width: min(100%, 130px); padding: 9px 12px; gap: 3px; }
+.guest-room :is(.guest-room-guest, .guest-room-layout .button)[aria-pressed="true"] {
+  border-color: var(--accent, #ef957f);
+}
+.guest-room-layout { display: grid; gap: 8px; }
+.guest-room [aria-label="Guest identity and audio"] form { margin-top: 12px; }
+.guest-room [aria-label="Guest identity and audio"] output { font-variant-numeric: tabular-nums; }
+@media(max-width: 650px) { .guest-room-steps { grid-template-columns: 1fr; } }

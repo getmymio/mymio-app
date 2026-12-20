@@ -4,7 +4,9 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {Activity,ArrowDown,ArrowUp,GripVertical,LayoutDashboard,MessageCircle,Radio,Settings2} from 'lucide-react';
 import {donationProviderNames} from '@/lib/streamer-format';
 import {LaunchpadDialog} from './launchpad-device';
-import {padError,type PadActivity,type PadCommand,type PadState} from './launchpad-types';
+import {padError,type PadActivity,type PadChatMessage,type PadCommand,type PadState} from './launchpad-types';
+import {FeaturedQuestionGraphic} from './featured-question-graphic';
+import {ChatInboxButton} from './chat-inbox';
 import './launchpad-ground.css';
 
 type PanelId='activity'|'extra'|'chat'|'overview'|'preview';
@@ -76,7 +78,8 @@ function StreamFeed({state,secondary,operate,replay}:{state:PadState;secondary:b
   </>;
 }
 
-export function MultiChat({state,composer}:{state:PadState;composer?:{operate:boolean;command:PadCommand;collapsed?:boolean}}){
+export function MultiChat({state,composer,feature,privateInbox=false}:{state:PadState;composer?:{operate:boolean;command:PadCommand;collapsed?:boolean};privateInbox?:boolean;
+  feature?:{operate:boolean;command:PadCommand;compact?:boolean}}){
   const rows=state.feed?.chat??[];
   const platforms=[...new Set(rows.map(row=>row.platform))];
   const channels=[...new Set(rows.flatMap(row=>row.channel?[row.channel]:[]))];
@@ -86,8 +89,21 @@ export function MultiChat({state,composer}:{state:PadState;composer?:{operate:bo
   const [text,setText]=useState('');
   const [reply,setReply]=useState<{message:string;error?:boolean}|null>(null);
   const [busy,setBusy]=useState(false);
+  const [preview,setPreview]=useState<PadChatMessage|null>(null);
+  const [posting,setPosting]=useState(false);
+  const [featureError,setFeatureError]=useState('');
+  const [featureNote,setFeatureNote]=useState('');
   const filtered=rows.filter(row=>(!platform||row.platform===platform)&&(!channel||row.channel===channel));
   const receiving=state.feed?.providers?.some(provider=>provider.chat_status==='connected')||Object.values(state.chatbot?.chat_inputs??{}).some(Boolean);
+  const onScreen=state.featured_question?.card;
+  async function publish(message?:PadChatMessage){
+    if(!feature?.operate||posting)return;
+    setPosting(true);setFeatureError('');setFeatureNote('');
+    try{
+      await feature.command('featured_question',message?{action:'show',source:'chat',id:message.id}:{action:'clear'});
+      setPreview(null);setFeatureNote(message?'Question sent to the OBS source.':'Featured question cleared.');
+    }catch(error){setFeatureError(padError(error));}finally{setPosting(false);}
+  }
   const compose=composer&&state.twitch?.capabilities?.chat_send&&<form className="lp-ground-compose" onSubmit={async event=>{
     event.preventDefault();
     if(!composer.operate||busy||!text.trim())return;
@@ -99,6 +115,11 @@ export function MultiChat({state,composer}:{state:PadState;composer?:{operate:bo
     <button type="submit" className="lp-button" disabled={!composer.operate||busy||!text.trim()}>{busy?'Sending…':'Send'}</button>
   </form>;
   return <>
+    {feature&&onScreen&&<div className="lp-ground-featured"><p><strong>On the live source</strong> · {onScreen.user||'Producer'}</p>
+      <button type="button" className="lp-link" disabled={!feature.operate||posting} onClick={()=>void publish()}>Clear featured question</button></div>}
+    {!preview&&featureError&&<p role="alert" className="lp-error">{featureError}</p>}
+    {featureNote&&<p role="status">{featureNote}</p>}
+    {privateInbox&&<p><ChatInboxButton/></p>}
     <div className="lp-ground-filters">
       <label>Platform<select value={platform} onChange={event=>setPlatform(event.target.value)}><option value="">All platforms</option>
         {platform&&!platforms.includes(platform)&&<option value={platform}>{label(platform)}</option>}
@@ -112,10 +133,17 @@ export function MultiChat({state,composer}:{state:PadState;composer?:{operate:bo
     </div>
     {filtered.length?<ul className="lp-ground-list lp-ground-chat" data-size={size||'normal'} aria-label="Chat messages" tabIndex={0}>
       {filtered.map(row=><li key={row.id}><div><strong>{row.user}</strong><small>{label(row.platform)}{row.channel?' · '+row.channel:''}</small>
-        <time dateTime={row.created_at}>{stamp(row.created_at)}</time></div><p>{row.text}</p></li>)}</ul>:
+        <time dateTime={row.created_at}>{stamp(row.created_at)}</time></div><p>{row.text}</p>
+        {feature&&<button type="button" className="lp-link" disabled={!feature.operate||onScreen?.id===row.id} aria-label={`Preview message from ${row.user} for stream`}
+          onClick={()=>{setFeatureError('');setPreview(row);}}>{onScreen?.id===row.id?'On the live source':'Preview for stream'}</button>}</li>)}</ul>:
       <p>{rows.length?'No messages match these filters.':receiving?'Waiting for chat messages.':'Connect your chat sources in Streamer to see messages here.'}</p>}
     {compose&&composer?.collapsed?<details className="lp-popup-compose"><summary>Send to Twitch</summary>{compose}</details>:compose}
     {reply&&<p role={reply.error?'alert':'status'} className={reply.error?'lp-error':undefined}>{reply.message}</p>}
+    {preview&&<LaunchpadDialog title="Preview on-stream question" compact={feature?.compact} closeDisabled={posting} onClose={()=>setPreview(null)}>
+      <FeaturedQuestionGraphic card={preview} font={18}/>
+      {featureError&&<p role="alert" className="lp-error">{featureError}</p>}
+      <button type="button" className="lp-button lp-primary" disabled={!feature?.operate||posting} onClick={()=>void publish(preview)}>Show on stream</button>
+    </LaunchpadDialog>}
   </>;
 }
 
@@ -144,8 +172,8 @@ function ProgramPreview({active,online,scene,command}:{active:boolean;online:boo
   </>;
 }
 
-export function GroundDashboard({state,compact,active,operate,moderator,command,replay,overview,separateChat=false}:{
-  state:PadState;compact:boolean;active:boolean;operate:boolean;moderator:boolean;command:PadCommand;replay:(id:string)=>void;overview:ReactNode;separateChat?:boolean;
+export function GroundDashboard({state,compact,active,operate,moderator,command,replay,overview,separateChat=false,privateInbox=false}:{
+  state:PadState;compact:boolean;active:boolean;operate:boolean;moderator:boolean;command:PadCommand;replay:(id:string)=>void;overview:ReactNode;separateChat?:boolean;privateInbox?:boolean;
 }){
   const [layout,setLayout]=useState<Panel[]>(initial);
   const [settings,setSettings]=useState(false);
@@ -186,7 +214,8 @@ export function GroundDashboard({state,compact,active,operate,moderator,command,
             onDragEnd={()=>{dragging.current=null;}}><GripVertical size={17}/></button>}
         </header>
         {(panel.id==='activity'||panel.id==='extra')&&<StreamFeed state={state} secondary={panel.id==='extra'} operate={operate} replay={replay}/>}
-        {panel.id==='chat'&&<MultiChat state={state} composer={moderator?undefined:{operate,command}}/>}
+        {panel.id==='chat'&&<MultiChat state={state} composer={moderator?undefined:{operate,command}} privateInbox={privateInbox}
+          feature={state.featured_question&&(!moderator||state.featured_question.paired_moderators)?{operate,command,compact}:undefined}/>}
         {panel.id==='overview'&&overview}
         {panel.id==='preview'&&<ProgramPreview active={active} online={state.obs.status==='connected'} scene={state.obs.scene} command={command}/>}
       </section>)}

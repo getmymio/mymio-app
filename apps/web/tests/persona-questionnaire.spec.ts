@@ -331,6 +331,43 @@ test('switching personas protects dirty answers and clears the previous improvem
   expect(heart.assistanceRequests.filter(item=>item.path.endsWith('/improve'))).toHaveLength(0);
 });
 
+test('editing, choosing and removing personas are separate Live actions',async({page})=>{
+  const heart=await fixture(page),stamp='2026-11-04T12:00:00Z';
+  heart.personas.push({...draft(2),name:'Live host',id:'live-host',created_at:stamp,updated_at:stamp,personalization:'prompt',is_ai:true},
+    {...draft(2),name:'Backup host',id:'backup-host',created_at:stamp,updated_at:stamp,personalization:'prompt',is_ai:true});
+  Object.assign(heart.chatSettings,{persona_id:'live-host',language:'en',enabled:true});
+  await page.goto('/streamer/?tab=chat');
+  let setup=await openPersona(page);
+  const select=()=>setup.getByRole('combobox',{name:'Edit a saved persona'});
+  await expect(select()).toHaveValue('live-host');
+  await select().selectOption('backup-host');
+  await setup.getByRole('textbox',{name:'Persona name',exact:true}).fill('Edited backup host');
+  await expect(setup.getByRole('button',{name:'Use this persona for Live'})).toBeDisabled();
+  await setup.getByRole('button',{name:'Save AI persona',exact:true}).click();
+  await expect(setup).toBeHidden();
+  expect(heart.chatSettings).toMatchObject({persona_id:'live-host',language:'en',enabled:true});
+  expect(heart.requests.filter(request=>request.path.endsWith('/settings/persona'))).toHaveLength(0);
+
+  setup=await openPersona(page);
+  await select().selectOption('backup-host');
+  await setup.getByRole('button',{name:'Use this persona for Live'}).click();
+  await expect(setup).toBeHidden();
+  expect(heart.chatSettings).toMatchObject({persona_id:'backup-host',language:'pl',enabled:true});
+
+  setup=await openPersona(page);
+  await setup.getByRole('button',{name:'Remove persona',exact:true}).click();
+  const confirmation=setup.getByRole('group',{name:'Confirm persona removal'});
+  await expect(confirmation).toContainText('This will turn off the Live companion.');
+  await confirmation.getByRole('button',{name:'Keep persona'}).click();
+  await expect(confirmation).toHaveCount(0);
+  expect(heart.personas).toHaveLength(2);
+  await setup.getByRole('button',{name:'Remove persona',exact:true}).click();
+  await confirmation.getByRole('button',{name:'Confirm removal'}).click();
+  await expect(setup).toBeHidden();
+  expect(heart.personas.map(item=>item.id)).toEqual(['live-host']);
+  expect(heart.chatSettings).toMatchObject({persona_id:null,enabled:false});
+});
+
 test('JSON and the external AI prompt remain available in Simple without a local AI engine',async({page})=>{
   const heart=await fixture(page);heart.runtime.runtime_available=false;
   await page.goto('/streamer/?tab=chat');await page.getByRole('group',{name:'Interface view',exact:true}).getByRole('button',{name:'Simple',exact:true}).click();

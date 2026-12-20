@@ -311,6 +311,12 @@ class FacecastGame:
                 (*values, limit, offset)).fetchall()
         return RecentHits(hits=[HitRecord(**dict(row)) for row in rows])
 
+    def hit(self, identifier):
+        with self._database() as database:
+            row = database.execute("SELECT user, platform, effect FROM attempts WHERE interaction_id=? AND result='hit'",
+                                   (identifier,)).fetchone()
+        return dict(row) if row else None
+
 
 async def _run(function, *arguments):
     try:
@@ -353,6 +359,14 @@ async def record_outcome(shot: ShotOutcome, request: Request, response: Response
     receipt, added = await _run(request.app.state.facecast_game.resolve, shot)
     if added:
         await request.app.state.events.publish({'type': 'facecast_game_changed'})
+        runner = getattr(request.app.state, 'live_interactions', None)
+        if runner is not None and runner.wants('impact'):
+            try:
+                hit = await _run(request.app.state.facecast_game.hit, shot.interaction_id)
+            except HTTPException:
+                hit = None  # The score was committed, so a reaction may be skipped safely.
+            if hit:
+                runner.offer('impact', key='facecast:'+shot.interaction_id, actor=hit['user'], platform=hit['platform'], target=hit['effect'])
     return receipt
 
 

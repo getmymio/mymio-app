@@ -29,6 +29,100 @@ def button(*steps):
             'icon': 'play', 'shortcut': 'm', 'steps': list(steps)}
 
 
+def test_cue_cards_macro_moves_show_without_exposing_the_private_plan(client):
+    headers = {'X-Mymio-Cue-Cards': '1'}
+    plan = client.post('/api/cue-cards/plans', headers=headers, json={'revision': 0, 'title': 'Private show', 'cues': [
+        {'id': 'intro', 'title': 'Intro', 'notes': 'Private producer notes'},
+        {'id': 'questions', 'title': 'Questions', 'seconds': 30},
+    ]}).json()
+    started = client.post('/api/cue-cards/run', headers=headers, json={'revision': plan['revision'], 'action': 'start',
+                          'plan_id': plan['saved_plan_id']}).json()
+    client.post('/api/cue-cards/questions', headers=headers, json={'action': 'add', 'revision': started['revision'], 'text': 'Private pin'}).raise_for_status()
+
+    next_tile = button({'action': 'cue_step', 'direction': 'next'})
+    previous_tile = {**button({'action': 'cue_step', 'direction': 'previous'}), 'id': 'back', 'shortcut': 'b'}
+    call(client, 'save_board', revision=0, tiles=[next_tile, previous_tile])
+    state = snapshot(client)
+    assert state['cue_cards_controls'] is True
+    assert state['board']['tiles'][0]['steps'] == next_tile['steps']
+    assert 'Private producer notes' not in str(state)
+    assert 'Private pin' not in str(state)
+    assert 'Private show' not in str(state)
+
+    tool = client.app.state.launchpad
+    with pytest.raises(HTTPException, match='single poll or prediction'):
+        client.portal.call(lambda: tool.command('run_tile', {'tile_id': next_tile['id']}, role='moderator'))
+    assert client.get('/api/cue-cards').json()['run']['cue_id'] == 'intro'
+
+    next_result = call(client, 'run_tile', tile_id=next_tile['id'])
+    assert next_result == {'message': 'Moved to the next cue.', 'steps': [{'message': 'Moved to the next cue.'}]}
+    assert client.get('/api/cue-cards').json()['run']['cue_id'] == 'questions'
+    previous_result = call(client, 'run_tile', tile_id=previous_tile['id'])
+    assert previous_result == {'message': 'Moved to the previous cue.', 'steps': [{'message': 'Moved to the previous cue.'}]}
+    assert client.get('/api/cue-cards').json()['run']['cue_id'] == 'intro'
+
+
+def test_cue_cards_macro_explains_when_no_run_is_active(client):
+    tile = button({'action': 'cue_step', 'direction': 'next'})
+    call(client, 'save_board', revision=0, tiles=[tile])
+    response = client.post('/api/launchpad/run/my-macro', headers={'X-Mymio-Launchpad': '1'})
+    assert response.status_code == 409
+    assert 'Start a show in Cue Cards first.' in response.json()['detail']
+
+
+def test_launchpad_media_playlist_uses_operator_scope_and_safe_choices(client, monkeypatch):
+    from mymio_heart.production_media import KEY, Playback
+
+    state = client.app.state
+    media = state.production_media
+    obs = state.obs
+    identifier = 'a' * 32
+    state.store.data[KEY] = {identifier:{'name':'Sponsor break','scene':'Media','collection':'Show',
+                                        'clips':[{'private_asset':'Never project this asset'}]}}
+    state_summary = snapshot(client)
+    assert state_summary['media_playlists'] == [{'id':identifier,'name':'Sponsor break'}]
+    assert 'Never project this asset' not in str(state_summary)
+    play = button({'action':'media_playlist','operation':'play','playlist_id':identifier})
+    advance = {**button({'action':'media_playlist','operation':'next'}),'id':'playlist-next','shortcut':'n'}
+    call(client,'save_board',revision=0,tiles=[play,advance])
+    endpoint = '/api/launchpad/run/my-macro'
+    header = {'X-Mymio-Launchpad':'1'}
+    assert client.post(endpoint,headers=header).status_code == 409
+    with pytest.raises(HTTPException,match='single poll or prediction'):
+        client.portal.call(lambda:state.launchpad.command('run_tile',{'tile_id':play['id']},role='moderator'))
+    assert client.post(endpoint).status_code == 403
+    socket = object()
+    scene = 'Live'
+    start_calls = []
+
+    async def request(socket_arg, kind, data, error):
+        assert socket_arg is socket
+        if kind == 'GetCurrentProgramScene':
+            return {'currentProgramSceneName':scene}
+        assert kind == 'GetSceneCollectionList'
+        return {'currentSceneCollectionName':'Show'}
+
+    async def start(payload):
+        start_calls.append(payload.model_dump())
+        media.active = Playback(socket,'Show','Live','Media',identifier,2)
+        media.active.phase = 'Paused'
+        media.active.paused = True
+
+    with monkeypatch.context() as mock:
+        mock.setattr(obs,'status','connected')
+        mock.setattr(obs,'_connected_socket',lambda:socket)
+        mock.setattr(obs,'_request',request)
+        mock.setattr(media,'start',start)
+        assert client.post(endpoint,headers=header).raise_for_status().json()['message']=='Preparing the playlist from its first clip.'
+        assert start_calls == [{'identifier':identifier,'expected_program':'Live','index':0}]
+        scene = 'Other scene'
+        response = client.post('/api/launchpad/run/playlist-next',headers=header)
+        assert response.status_code == 409 and not media.active.skip
+        scene = 'Live'
+        assert client.post('/api/launchpad/run/playlist-next',headers=header).status_code == 200
+        assert media.active.skip and not media.active.paused
+
+
 @pytest.mark.parametrize(('behavior', 'gesture'), [('hold', 'hold'), ('double_tap', 'double_tap')])
 def test_launchpad_gesture_runs_only_its_configured_sequence(client, behavior, gesture):
     tile = {**button({'action': 'queue_pause', 'value': True}), 'behavior': behavior,

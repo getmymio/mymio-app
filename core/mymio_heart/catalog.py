@@ -101,6 +101,8 @@ def catalog_candidates(store):
 def checkpoint_known(store, identifier):
     """Check catalog membership without scanning any model files."""
     local = store.find("checkpoints", identifier)
+    if identifier == 'fish-drama3':
+        return True
     if local and local.get("engine") == "omnivoice" and local.get("model") == "OmniVoice":
         return True
     if any(entry["id"] == identifier and valid_manifest(entry) for entry in CATALOG):

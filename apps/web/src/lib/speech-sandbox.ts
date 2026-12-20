@@ -6,7 +6,7 @@ import type {AnalysisLanguage,AnalysisPreview,AnalysisSettings} from './donation
 import {expressiveAnalysis,reactionReadingSettings,readyPolishExpressiveModel,validAnalysis,type ExpressiveModelAvailability} from './donation-analysis';
 import type {ChatActionPreview,ChatActionsState} from './chat-actions';
 import {validCustomReplyLanguage,validPersonaDonationSettings,type ChannelFactMatch,type ChatModel,type ChatSettings,type ModelResolution,type Persona,type PersonaDonationRoute,type ReplyFacts,type ReplyNewsProvider} from './live-chat';
-import type {DeliveryPlan,SpeechPreviewQuality,SpeechRenderGrouping} from './speech-expression';
+import {isFishMood,isFishMoodIntensity,withoutFishMood,type DeliveryPlan,type FishMoodSettings,type SpeechPreviewQuality,type SpeechRenderGrouping} from './speech-expression';
 import {validGeneration,restoreGeneration} from '../components/voice-generation-controls';
 import type {PersonaCharacterSettings} from '../components/persona-character-controls';
 
@@ -14,7 +14,7 @@ export type SandboxKind='donation'|'question'|'tts';
 export type SandboxPersonaPreset={id:string;name:string;inspired_by:string;summary:string;strengths:string[];rough_edges:string[];tags:string[];avatar:{kind:'svg';id:string};prompts:Record<Exclude<AnalysisLanguage,'auto'>,string>};
 export type SandboxExpression={enabled:boolean;model_selection:'auto'|'manual';model_id:string;donation_language:AnalysisLanguage;max_segments:number;timeout_seconds:number;render_grouping?:SpeechRenderGrouping};
 export type SandboxReview={mode:'off'|'manual'|'llm';model_id:string|null};
-export type SandboxSpeech={mode:'natural'|'automatic';quality:SpeechPreviewQuality;speed:number|null;generation:GenerationOptions|null};
+export type SandboxSpeech=FishMoodSettings&{mode:'natural'|'automatic';quality:SpeechPreviewQuality;speed:number|null;generation:GenerationOptions|null};
 export type SandboxInput={
   kind:SandboxKind;text:string;user:string;amount:number;currency:string;tier:string;language:AnalysisLanguage;profile_id:string|null;routing:boolean;
   analysis:AnalysisSettings;filters:LiveSettings;actions:ChatActionsState;
@@ -22,7 +22,7 @@ export type SandboxInput={
   review:SandboxReview;expression:SandboxExpression;speech:SandboxSpeech;
 };
 export type SandboxConfig={
-  defaults:{analysis:AnalysisSettings;filters:LiveSettings;chat:ChatSettings;actions:ChatActionsState;expression:SandboxExpression;review:SandboxReview;speech:SandboxSpeech;profile_id?:string|null;queue?:{cooldown_seconds:number|null;max_pending:number|null}};
+  defaults:{analysis:AnalysisSettings;filters:LiveSettings;chat:ChatSettings;actions:ChatActionsState;expression:SandboxExpression&FishMoodSettings;review:SandboxReview;speech:SandboxSpeech;profile_id?:string|null;routed_profile_id?:string|null;language?:AnalysisLanguage;routing?:boolean;mapped_appearance?:boolean;display_seconds?:number;queue?:{cooldown_seconds:number|null;max_pending:number|null}};
   models:ChatModel[];personas:Persona[];profiles:Profile[];languages:Array<{id:string;name:string}>;
   model_resolution_by_language?:Record<string,ModelResolution>;
   model_resolution_by_reply_mode?:Partial<Record<NonNullable<ChatSettings['reply_mode']>,Record<string,ModelResolution>>>;
@@ -156,9 +156,9 @@ export function expressiveSandbox(input:SandboxInput,config?:{models:readonly Ex
 }
 export function initialSandbox(config:SandboxConfig):SandboxInput{
   const defaults=copySandbox(config.defaults),language=defaults.chat.language;
-  const input:SandboxInput={kind:'donation',text:(sandboxExamples[language]??sandboxExamples.en).typos,user:'Test viewer',amount:10,currency:'GBP',tier:'',language:'auto',profile_id:null,routing:true,
+  const input:SandboxInput={kind:'donation',text:(sandboxExamples[language]??sandboxExamples.en).typos,user:'Test viewer',amount:10,currency:'GBP',tier:'',language:defaults.language??'auto',profile_id:defaults.routed_profile_id??null,routing:defaults.routing??true,
     analysis:defaults.analysis,filters:defaults.filters,actions:defaults.actions,
-    chat:{enabled:Boolean(defaults.chat.enabled&&defaults.chat.donation_mode),settings:defaults.chat,persona_id:defaults.chat.persona_id,preset_id:null,action_id:null,extra_prompt:''},review:defaults.review,expression:{...defaults.expression,render_grouping:defaults.expression.render_grouping??'fluent'},speech:defaults.speech};
+    chat:{enabled:defaults.chat.enabled,settings:defaults.chat,persona_id:defaults.chat.persona_id,preset_id:null,action_id:null,extra_prompt:''},review:defaults.review,expression:{...withoutFishMood(defaults.expression),render_grouping:defaults.expression.render_grouping??'fluent'},speech:withoutFishMood(defaults.speech)};
   input.text=(sandboxExamples[sandboxEffectiveLanguage(input,config)]??sandboxExamples.en).typos;
   return input;
 }
@@ -168,8 +168,8 @@ const finite=(value:unknown,min:number,max:number,integer=false)=>typeof value==
 const textList=(value:unknown,max:number,length:number)=>Array.isArray(value)&&value.length<=max&&value.every(item=>typeof item==='string'&&item.length<=length);
 export function sandboxEffectiveProfile(input:SandboxInput):string|null{
   if(input.profile_id)return input.profile_id;
-  if(!input.routing||input.kind==='tts')return null;
-  const rule=[...input.filters.rules].sort((left,right)=>right.min_amount-left.min_amount).find(item=>input.amount>=item.min_amount&&(!item.command||input.text.startsWith(item.command))&&(!item.tier||input.tier===item.tier));
+  if(input.kind==='tts'||input.kind==='question'&&!input.routing)return null;
+  const rule=input.routing?[...input.filters.rules].sort((left,right)=>right.min_amount-left.min_amount).find(item=>input.amount>=item.min_amount&&(!item.command||input.text.startsWith(item.command))&&(!item.tier||input.tier===item.tier)):undefined;
   return rule?.profile_id??input.filters.default_profile_id;
 }
 export function sandboxLanguageChoice(input:SandboxInput,config:SandboxConfig|null):{language:Exclude<AnalysisLanguage,'auto'>;source:'manual'|'profile'|'sample'|'checkpoint'|'primary'|'fallback';profile_id:string|null}{
@@ -213,6 +213,7 @@ export function validSandboxDraft(value:unknown):value is SandboxDraft{
   if(input.chat.settings.current_facts!==undefined&&typeof input.chat.settings.current_facts!=='boolean')return false;
   if(input.chat.settings.custom_reply_language!=null&&(typeof input.chat.settings.custom_reply_language!=='string'||input.chat.settings.custom_reply_language.length>64))return false;
   if(!object(input.speech)||!['natural','automatic'].includes(String(input.speech.mode))||!['profile','fast','balanced'].includes(String(input.speech.quality))||!(input.speech.generation===null||validGeneration(input.speech.generation))||!(input.speech.speed===null||finite(input.speech.speed,.5,2)))return false;
+  if((input.speech.mood!==undefined&&!isFishMood(input.speech.mood))||(input.speech.mood_intensity!==undefined&&!isFishMoodIntensity(input.speech.mood_intensity)))return false;
   const style=value.appearance;
   if(value.queue!==undefined&&(!object(value.queue)||!(value.queue.cooldown_seconds===null||finite(value.queue.cooldown_seconds,0,60))||!(value.queue.max_pending===null||finite(value.queue.max_pending,1,200,true))))return false;
   return object(style)&&validOverlayBlocks({...overlayBlockDefaults,...style})&&validMotionFields(style)&&typeof style.avatar==='string'&&typeof style.accent==='string'&&/^#[0-9a-f]{6}$/i.test(style.accent)&&['bars','circle','waveform','avatar'].includes(String(style.visualizer))&&['neon','comic','kinetic','matrix','glitch'].includes(String(style.typography))&&['left','center','right'].includes(String(style.align))&&finite(style.width,240,1920,true)&&(style.height===undefined||finite(style.height,240,1080,true))&&finite(style.font_size,12,96,true)&&textList(style.custom_assets,4,1400000)&&(style.custom_assets as string[]).every(asset=>/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/u.test(asset))&&typeof value.mapped_appearance==='boolean'&&finite(value.display_seconds,2,120);

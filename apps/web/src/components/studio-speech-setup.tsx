@@ -13,12 +13,13 @@ const ready=(runtime:ImportRuntime)=>toolsReady(runtime)&&!!available(runtime);
 const message=(error:unknown)=>error instanceof Error?error.message:'Studio could not check the speech tools. Try again.';
 const pending=(job:Job)=>job.status==='queued'||job.status==='running';
 
-export function StudioSpeechSetup({needed,onReady,voiceCommand=false}:{needed:boolean;onReady:()=>void;voiceCommand?:boolean}){
+export function StudioSpeechSetup({needed,onReady,voiceCommand=false,liveCaptions=false}:{needed:boolean;onReady:()=>void;voiceCommand?:boolean;liveCaptions?:boolean}){
   const key=(voiceCommand?'mymio:voice-command-setup:v1:':'mymio:studio-speech-setup:v1:')+API;
   const defaultModel=voiceCommand?'whisper-tiny':'whisper-base';
-  const setupTitle=voiceCommand?'Set up voice commands':'Set up speech analysis';
-  const readyTitle=voiceCommand?'Voice commands are ready':'Speech analysis is ready';
-  const readyMessage=voiceCommand?'Speech tools are ready. Choose Arm voice command to begin listening.':'Speech tools are ready. Choose Analyze speech when you want to transcribe.';
+  const setupTitle=liveCaptions?'Set up live captions':voiceCommand?'Set up voice commands':'Set up speech analysis';
+  const readyTitle=liveCaptions?'Live captions are ready':voiceCommand?'Voice commands are ready':'Speech analysis is ready';
+  const readyMessage=liveCaptions?'Speech tools are ready. Choose Arm microphone in Live when you want to start.':
+    voiceCommand?'Speech tools are ready. Choose Arm voice command to begin listening.':'Speech tools are ready. Choose Analyze speech when you want to transcribe.';
   const [open,setOpen]=useState(false),[runtime,setRuntime]=useState<ImportRuntime|null>(null);
   const [checking,setChecking]=useState(false),[starting,setStarting]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [jobId,setJobId]=useState<string|null>(null),[job,setJob]=useState<Job|null>(null),[stopping,setStopping]=useState(false);
@@ -88,9 +89,9 @@ export function StudioSpeechSetup({needed,onReady,voiceCommand=false}:{needed:bo
       {jobId?<><LoaderCircle size={17} className="spin"/><div><strong>{voiceCommand?'Setting up voice commands':'Setting up speech analysis'}</strong><p role="status">{error||job?.message||'Checking download progress…'}</p>{typeof job?.progress==='number'&&<div className="sve-job-progress"><progress aria-label="Speech setup progress" max={100} value={job.progress}/><span>{Math.round(job.progress)}%</span></div>}</div><button className="button" disabled={stopping} onClick={()=>void cancel()}>{stopping?'Stopping…':'Stop shared setup'}</button></>:
       <>{recovered?<Check size={17}/>:<AudioLines size={17}/>}<div><strong>{recovered?readyTitle:'Local speech recognition'}</strong><p role="status">{notice||(recovered?readyMessage:voiceCommand?'Install the local recognizer to hear the capture command.':'Install the local speech tools to find highlights and generate captions. Manual cuts and exports are available.')}</p></div>{recovered?<button className="button" onClick={()=>{setRecovered(false);setNotice('');}}>Done</button>:<button className="button" onClick={()=>{setOpen(true);setRuntime(null);}}><Download size={15}/>{setupTitle}</button>}</>}
     </aside>
-    <ChatDialog id={voiceCommand?'studio-voice-command-setup':'studio-speech-setup'} title={setupTitle} eyebrow="STUDIO" size="compact" open={open} onClose={()=>{if(!starting)setOpen(false);}}>
+    <ChatDialog id={voiceCommand?'studio-voice-command-setup':'studio-speech-setup'} title={setupTitle} eyebrow={liveCaptions?'LIVE':'STUDIO'} size="compact" open={open} onClose={()=>{if(!starting)setOpen(false);}}>
       {checking?<p role="status">Checking local tools and models…</p>:runtime&&<>
-        <p>{voiceCommand?'Mymio listens for the command on this computer using the same CPU tools as media import.':'Studio transcribes speech on this computer. Setup uses the same CPU tools as media import.'}</p>
+        <p>{liveCaptions?'Mymio transcribes on this computer using the same CPU tools as media import.':voiceCommand?'Mymio listens for the command on this computer using the same CPU tools as media import.':'Studio transcribes speech on this computer. Setup uses the same CPU tools as media import.'}</p>
         <ul className="sve-setup-list"><li><strong>Shared CPU media tools</strong><span>{toolsReady(runtime)?'Installed':'Download media libraries and their dependencies'}</span></li>
           <li><strong>{chosen?.name??(voiceCommand?'Multilingual Whisper Tiny':'Multilingual Whisper Base')}</strong><span>{hadModel?'Installed':typeof bytes==='number'?Math.ceil(bytes/1024**2)+' MiB of model files':'Model download required'}</span></li></ul>
         {!toolsReady(runtime)&&<details><summary>Libraries included in the shared runtime</summary><p>faster-whisper, ONNX Runtime, sherpa-onnx, yt-dlp, NumPy, SciPy, SoundFile and the Hugging Face client. Package sizes vary by system.</p></details>}

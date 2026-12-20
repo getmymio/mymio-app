@@ -1,0 +1,153 @@
+﻿.revoice-audio-tools {
+  width: min(780px, calc(100% - 48px));
+  max-height: calc(100dvh - 40px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.revoice-audio-tools[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.revoice-audio-tools > :not(.revoice-audio-content) { flex-shrink: 0; }
+.revoice-audio-tools [hidden] { display: none; }
+
+.revoice-audio-heading, .revoice-audio-actions, .revoice-audio-compare-top, .revoice-audio-job-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.revoice-audio-heading { padding: 17px 20px 12px; }
+.revoice-audio-heading h2 { margin: 0; }
+.revoice-audio-heading .hint { margin-block: 3px 0; }
+.revoice-audio-actions { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+.revoice-audio-tabs { padding: 0 20px 10px; border-bottom: 1px solid var(--line); }
+.revoice-audio-tools .revoice-audio-tabs .button { min-height: 34px; padding: 5px 10px; }
+
+.revoice-audio-tools .button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.revoice-audio-content {
+  min-height: 0;
+  padding: 12px 20px 17px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.revoice-audio-tools > .notice, .revoice-audio-job { margin: 10px 20px 0; }
+
+.revoice-audio-job {
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--field);
+}
+
+.revoice-audio-job-heading { justify-content: flex-start; font-size: 14px; }
+.revoice-audio-job-heading strong { flex: 1; }
+.revoice-audio-job-heading .button { min-height: 31px; padding: 4px 9px; }
+.revoice-audio-job .hint { margin-block: 4px 0; }
+.revoice-audio-job progress { display: block; height: 5px; margin-top: 6px; }
+.revoice-audio-job-percent { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.revoice-audio-local {
+  display: grid;
+  gap: 12px;
+}
+
+.revoice-audio-local > label { max-width: 420px; }
+.revoice-audio-local p { margin: 0; }
+.revoice-audio-readiness { color: var(--muted); font-size: 14px; }
+
+.revoice-audio-restore {
+  display: grid;
+  gap: 10px;
+}
+
+.revoice-audio-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.revoice-audio-strength { display: flex; align-items: center; gap: 9px; }
+.revoice-audio-strength input, .revoice-audio-channel input {
+  min-width: 0;
+  min-height: 33px;
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.revoice-audio-strength output, .revoice-audio-channel output {
+  min-width: 4ch;
+  color: var(--muted);
+  text-align: end;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.revoice-audio-options { border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; }
+.revoice-audio-options legend { padding-inline: 5px; }
+.revoice-audio-options summary { font-size: 14px; font-weight: 600; }
+.revoice-audio-options > :not(summary, legend):first-of-type { margin-top: 7px; }
+.revoice-audio-options > .hint { margin-block: 7px; }
+.revoice-audio-options ul { margin: 7px 0 0; padding-inline-start: 20px; color: var(--muted); font-size: 13px; }
+.revoice-audio-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 12px; }
+.revoice-audio-check { display: flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; font-weight: 400; }
+.revoice-audio-check input[type="checkbox"] { width: auto; min-height: auto; margin: 0; accent-color: var(--accent); }
+.revoice-audio-check small { color: var(--muted); font-size: 11px; }
+
+.revoice-audio-review { display: grid; gap: 9px; }
+.revoice-audio-review h3, .revoice-audio-review p { margin: 0; }
+.revoice-audio-compare-top { align-items: end; flex-wrap: wrap; }
+.revoice-audio-compare-top > label { flex: 1 1 185px; }
+.revoice-audio-review audio { display: block; width: 100%; }
+.revoice-audio-review a.button { display: inline-flex; align-items: center; text-decoration: none; }
+
+.revoice-audio-stems { padding-block: 3px; }
+.revoice-audio-stems .revoice-audio-stem:first-of-type { margin-top: 0; }
+
+.revoice-audio-stem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 14px;
+  min-width: 0;
+  padding: 5px 0;
+}
+.revoice-audio-stem + .revoice-audio-stem { border-top: 1px solid var(--line); }
+
+.revoice-audio-channel {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.revoice-audio-channel output { min-width: 5.5ch; }
+.revoice-audio-channel .button { min-width: 52px; }
+.revoice-audio-stem .button, .revoice-audio-compare-top .button { min-height: 31px; padding: 4px 9px; }
+
+.revoice-audio-local > .revoice-audio-actions, .revoice-audio-review-footer {
+  position: sticky;
+  z-index: 1;
+  bottom: -17px;
+  padding-block: 8px 5px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.revoice-audio-review-footer { display: grid; gap: 7px; }
+.revoice-audio-local > .revoice-audio-actions, .revoice-audio-review-footer > .revoice-audio-actions { justify-content: flex-end; }
+
+@media (max-width: 620px) {
+  .revoice-audio-tools { width: calc(100% - 24px); }
+  .revoice-audio-heading, .revoice-audio-content, .revoice-audio-tabs { padding-inline: 14px; }
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review an edit · Mymio</title>
+  <link rel="stylesheet" href="/episode-review-asset/episode-review.css">
+  <script src="/episode-review-asset/episode-review.js" defer></script>
+</head>
+<body>
+  <main class="review">
+    <header><span class="brand">mymio.</span><h1 id="title">Review an edit</h1><p id="status" role="status">Opening the private review…</p></header>
+    <div id="content" class="review-content" hidden>
+      <section aria-label="Shared edit"><video id="media" controls playsinline preload="metadata"></video></section>
+      <aside aria-labelledby="comments-heading">
+        <h2 id="comments-heading">Comments</h2>
+        <form id="form">
+          <label>Name<input id="name" autocomplete="name" maxlength="48" required></label>
+          <label>Comment at <strong id="at">0:00</strong><textarea id="note" rows="3" maxlength="900" required placeholder="What should change here?"></textarea></label>
+          <button id="send" type="submit">Add comment</button>
+        </form>
+        <ol id="comments" aria-label="Timecoded comments"></ol>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

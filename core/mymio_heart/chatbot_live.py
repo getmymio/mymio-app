@@ -97,8 +97,9 @@ def _put(store, key, value):
 
 
 class LiveChatbot:
-    def __init__(self, app):
+    def __init__(self, app, *, production_tools=True):
         self.app = app
+        self.production_tools = production_tools
         self.store = app.state.store
         self.settings = BotSettings.model_validate(self.store.data.get(_STATE_KEY, {}))
         self.request = Request({'type': 'http', 'app': app})
@@ -140,17 +141,30 @@ class LiveChatbot:
             settings = self.settings
             twitch = settings.enabled and 'twitch' in settings.platforms
             youtube = settings.enabled and 'youtube' in settings.platforms
-            overlay = self.app.state.chat_overlay
-            automation = self.app.state.stream_automation
-            overlay_twitch = overlay.request_chat('twitch')
+            overlay = getattr(self.app.state, 'chat_overlay', None)
+            automation = getattr(self.app.state, 'stream_automation', None)
+            interactions = getattr(self.app.state, 'live_interactions', None)
+            interaction_twitch = bool(interactions and interactions.wants('chat','twitch'))
+            interaction_youtube = bool(interactions and interactions.wants('chat','youtube'))
+            overlay_twitch = bool(overlay and overlay.request_chat('twitch'))
             trivioza = getattr(self.app.state, 'trivioza', None)
+            cue_cards = getattr(self.app.state, 'cue_cards', None) if self.production_tools else None
+            cue_twitch = bool(cue_cards and cue_cards.wants_chat('twitch'))
+            cue_youtube = bool(cue_cards and cue_cards.wants_chat('youtube'))
+            inbox = getattr(self.app.state, 'chat_inbox', None)
+            manual = bool(inbox and inbox.listening)
+            recap = getattr(self.app.state, 'show_recap', None)
+            recap_chat = bool(recap and recap.current())
             from .avatar_interactions import wants_rewards
-            await self.provider('twitch').set_event_handler(self.direct_events, chat=twitch or overlay_twitch or bool(trivioza and trivioza.wants_chat),
-                                                          redemptions=(twitch and bool(settings.twitch_reward_id)) or automation.wants_rewards('twitch') or wants_rewards(self.store),
-                                                          moderation=twitch or overlay_twitch)
-            await self.provider('youtube').set_event_handler(self.direct_events, enabled=youtube or overlay.request_chat('youtube'))
+            await self.provider('twitch').set_event_handler(self.direct_events, chat=twitch or overlay_twitch or cue_twitch or manual or recap_chat or interaction_twitch or bool(trivioza and trivioza.wants_chat),
+                                                          redemptions=(twitch and bool(settings.twitch_reward_id)) or bool(automation and automation.wants_rewards('twitch')) or wants_rewards(self.store)
+                                                          or bool(interactions and interactions.reward_ids('twitch')),
+                                                          moderation=twitch or overlay_twitch or cue_twitch or manual)
+            await self.provider('youtube').set_event_handler(self.direct_events, enabled=youtube or bool(overlay and overlay.request_chat('youtube')) or cue_youtube or manual or recap_chat or interaction_youtube)
             kick_channel = self.provider('kick').status().get('channel') or {}
-            kick_rewards = set(automation.reward_ids('kick'))
+            kick_rewards = set(automation.reward_ids('kick')) if automation else set()
+            if interactions:
+                kick_rewards.update(interactions.reward_ids('kick'))
             if settings.enabled and 'kick' in settings.platforms and settings.kick_reward_id:
                 kick_rewards.add(settings.kick_reward_id)
             binding = (kick_channel['id'], tuple(sorted(kick_rewards))) if kick_channel.get('id') and kick_rewards else None
@@ -202,7 +216,14 @@ class LiveChatbot:
     def enqueue(self, event):
         platform = event.get('platform')
         identifier = event.get('id')
-        if platform not in PLATFORMS or not identifier or not self._selected(platform) or not self._bound(event):
+        if platform not in PLATFORMS or not identifier or not self._bound(event):
+            return
+        if not self._selected(platform) and event.get('kind') == 'chat':
+            runner = getattr(self.app.state, 'live_interactions', None)
+            text = _plain(event.get('text'), 500)
+            if runner and runner.wants('chat',platform) and text.startswith('!') and not self._ignore_own_event(event) and not self._flags(event,text):
+                self.offer_interaction_chat(event,text)
+        if not (self._selected(platform) or (self.production_tools and self._moderator_cue_text(event))):
             return
         key = (platform, event.get('kind'), str(identifier))
         if key in self.seen or self.messages.full():
@@ -217,6 +238,17 @@ class LiveChatbot:
         if len(self.seen) > 1000:
             self.seen.popitem(last=False)
         self.messages.put_nowait((event, reward_revision))
+
+    def offer_interaction_chat(self, event, text):
+        runner = getattr(self.app.state, 'live_interactions', None)
+        if runner is None or not text.startswith('!') or not runner.wants('chat',event['platform']):
+            return
+        role = 'viewer'
+        if event.get('roles_verified', True):
+            role = 'broadcaster' if event.get('is_broadcaster') else 'moderator' if event.get('is_moderator') else 'viewer'
+        command = text.split(maxsplit=1)[0]
+        runner.offer('chat', key=f'chat:{event["platform"]}:{event["channel_id"]}:{event["id"]}', actor=_plain(event.get('user'), 80),
+                     text=command, platform=event['platform'], role=role, picture=event.get('profile_image') or '')
 
     def receive_astro(self, payload):
         """The existing authenticated feed is the local inbound transport for Kick."""
@@ -244,10 +276,23 @@ class LiveChatbot:
 
     async def direct_events(self, event):
         if event.get('kind') == 'redemption' and self._bound(event):
-            self.app.state.stream_automation.offer_reward(event)
+            if automation := getattr(self.app.state, 'stream_automation', None):
+                automation.offer_reward(event)
             from .avatar_interactions import offer_reward
             offer_reward(self.app.state.live_queue, event)
+            runner = getattr(self.app.state, 'live_interactions', None)
+            platform = event['platform']
+            status = str(event.get('redemption_status') or '').casefold() if platform == 'twitch' else str(event.get('status') or '').casefold()
+            pending = platform == 'twitch' and status == 'unfulfilled' or platform == 'kick' and status == 'pending'
+            if runner and pending and event.get('id') and event.get('reward_id') in runner.reward_ids(platform):
+                runner.offer('reward', key=f'reward:{platform}:{event["channel_id"]}:{event["id"]}', actor=_plain(event.get('user'), 80),
+                             platform=platform, reward_id=event['reward_id'])
         kind = event.get('kind')
+        if kind == 'activity':
+            inbox = getattr(self.app.state, 'chat_inbox', None)
+            if inbox and self._bound(event):
+                inbox.record_alert(event)
+            return
         if kind in ('message_deleted', 'chat_cleared', 'user_cleared'):
             if self._bound(event):
                 self.feed_moderation(event, kind)
@@ -263,7 +308,7 @@ class LiveChatbot:
             feed.receive_chat({'data': {'v': 1, 'provider': provider, 'event': 'message', 'id': event['id'],
                 'channel': {'id': event['channel_id'], 'login': channel.get('login')},
                 'author': {'id': event.get('user_id'), 'name': event.get('user'), 'login': event.get('login')},
-                'text': event.get('text'), 'sent_at': event.get('created_at')}}, source=provider)
+                'text': event.get('text'), 'sent_at': event.get('created_at'), 'broadcast_id': event.get('broadcast_id')}}, source=provider)
         self.enqueue(event)
 
     def feed_moderation(self, event, kind):
@@ -285,8 +330,8 @@ class LiveChatbot:
                 self.reward_error = str(error.detail)
             await asyncio.sleep(15 if self.reward_error is None else 45)
 
-    async def send(self, platform, message, event=None, *, check_current=None):
-        if not self._selected(platform):
+    async def send(self, platform, message, event=None, *, check_current=None, manual=False):
+        if not manual and not self._selected(platform):
             raise HTTPException(409, 'Turn on this channel in Chat bot before posting.')
         if event is not None and not self._bound(event):
             raise HTTPException(409, 'Reconnect the chat channel that received this message.')
@@ -304,7 +349,7 @@ class LiveChatbot:
                 data['reply_to_message_id'] = event['id']
         async with self.locks[platform]:
             current = self.provider(platform).status().get('channel') or {}
-            if not self._selected(platform) or channel['id'] != current.get('id') or event and not self._bound(event):
+            if (not manual and not self._selected(platform)) or channel['id'] != current.get('id') or event and not self._bound(event):
                 raise HTTPException(409, 'The active chat connection changed before posting.')
             if check_current is not None and not check_current():
                 raise HTTPException(409, 'The AI reply settings or channel facts changed before posting. Ask again to use the current information.')
@@ -410,7 +455,32 @@ class LiveChatbot:
         return event.get('is_own') and (not event.get('is_broadcaster') or monotonic() - self.outgoing.get(
             (event['platform'], str(event['channel_id']), _plain(event.get('text'), 500)), float('-inf')) < 120)
 
+    def _moderator_cue_text(self, event):
+        panel = getattr(self.app.state, 'cue_cards', None)
+        platform = event['platform']
+        if (panel is None or event['kind'] != 'chat' or not panel.allows_moderator_pins(platform)
+                or not (event.get('is_moderator') or event.get('is_broadcaster'))
+                or not event.get('roles_verified', platform in ('twitch', 'youtube'))):
+            return ''
+        command, _, question = _plain(event.get('text'), 500).partition(' ')
+        return question.strip() if command.casefold() == '!cue' else ''
+
+    async def _moderator_cue(self, event):
+        question = self._moderator_cue_text(event)
+        if not question or not self._bound(event) or self._ignore_own_event(event):
+            return False
+        platform = event['platform']
+        try:
+            await self.app.state.cue_cards.pin_from_moderator(event['id'], event.get('user') or 'Moderator', platform, question)
+        except HTTPException as error:
+            observe(self.store, category='stream', level='warning', event='cue_cards_moderator_pin_failed',
+                    message='Cue Cards could not save a moderator question.',
+                    details={'platform': platform, 'status_code': error.status_code})
+        return True
+
     async def handle(self, event, *, reward_revision=None):
+        if self.production_tools and await self._moderator_cue(event):
+            return
         platform = event['platform']
         bound = self._selected(platform) and self._bound(event)
         wants_reward = event['kind'] == 'redemption' and self._wants_reward_reply(event)
@@ -440,20 +510,23 @@ class LiveChatbot:
                 self._add(event, 'moderation', reason=', '.join(reasons))
                 return
             self._recent(event, text)
-            self.app.state.stream_automation.offer_chat(event, text)
-            role = 'broadcaster' if event.get('is_broadcaster') else 'moderator' if event.get('is_moderator') else 'viewer'
-            tools = self.app.state.chatbot_tools
+            if automation := getattr(self.app.state, 'stream_automation', None):
+                automation.offer_chat(event, text)
+            self.offer_interaction_chat(event, text)
             channel = self.provider(platform).status()['channel']
-            handled, response = await tools.handle_chat(platform, str(event['channel_id']), str(event.get('user_id') or ''),
-                                                        event.get('user', ''), text, role=role, channel_name=channel.get('login'))
-            if not handled and tools.data['settings']['enabled']:
-                from .viewer_loyalty import get_loyalty
+            if self.production_tools:
+                role = 'broadcaster' if event.get('is_broadcaster') else 'moderator' if event.get('is_moderator') else 'viewer'
+                tools = self.app.state.chatbot_tools
+                handled, response = await tools.handle_chat(platform, str(event['channel_id']), str(event.get('user_id') or ''),
+                                                            event.get('user', ''), text, role=role, channel_name=channel.get('login'))
+                if not handled and tools.data['settings']['enabled']:
+                    from .viewer_loyalty import get_loyalty
 
-                handled, response = await get_loyalty(self.app).handle_chat(event, text)
-            if handled:
-                if response:
-                    await self.send(platform, response, event)
-                return
+                    handled, response = await get_loyalty(self.app).handle_chat(event, text)
+                if handled:
+                    if response:
+                        await self.send(platform, response, event)
+                    return
             if event.get('is_own'):
                 return
             trigger, _, message = text.partition(' ')

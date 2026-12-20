@@ -1,0 +1,16 @@
+.greenroom-cues{display:grid;gap:14px;padding-top:18px;border-top:1px solid var(--line,#dfe3ea)}
+.greenroom-cues-heading,.greenroom-cue-actions,.greenroom-donation-cue{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.greenroom-cues-heading{align-items:flex-start;justify-content:space-between}
+.greenroom-cues h3{margin:0 0 4px;font-size:1rem}
+.greenroom-cues p{margin:0;font-size:.87rem;line-height:1.5}
+.greenroom-cue-state{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:6px;border:1px solid var(--line,#dfe3ea);font-size:.78rem;white-space:nowrap}
+.greenroom-cue-state[data-connected=true]{border-color:currentColor;color:var(--success,#19815d)}
+.greenroom-cues details{min-width:0}
+.greenroom-cues summary{cursor:pointer;font-weight:650;font-size:.88rem}
+.greenroom-cues ol{margin:12px 0;padding-inline-start:21px;font-size:.87rem;line-height:1.65}
+.greenroom-cue-actions{align-items:flex-end}
+.greenroom-donation-cue{align-items:flex-end}
+.greenroom-donation-cue label{display:grid;gap:3px;font-size:.8rem;font-weight:650}
+.greenroom-donation-cue input{width:95px}
+.greenroom-cue-actions p{flex-basis:100%}
+.greenroom-cue-error{color:var(--danger,#b23b46)}

@@ -5,13 +5,14 @@ import {mockHeart} from './heart-fixture';
 const prefix=process.env.MYMIO_LIVE_TEST_PREFIX??'';
 const welcome:PadTile={id:'existing-welcome',label:'Existing welcome',color:'violet',icon:'megaphone',steps:[{action:'alert',text:'Welcome!'}]};
 
-async function openBoard(page:Page,{compact=false,legacy=false,liveState=false,existing=1,larynxFilters=['Stage FX']}:{
-  compact?:boolean;legacy?:boolean;liveState?:boolean;existing?:number;larynxFilters?:string[];
+async function openBoard(page:Page,{compact=false,legacy=false,liveState=false,cueCards=false,existing=1,larynxFilters=['Stage FX']}:{
+  compact?:boolean;legacy?:boolean;liveState?:boolean;cueCards?:boolean;existing?:number;larynxFilters?:string[];
 }={}){
   const board:PadBoard={id:'main',name:'Main',revision:1,tiles:[welcome,...Array.from({length:existing-1},(_,index)=>({...welcome,id:'tile-'+index,label:'Button '+index}))]};
   const state:PadState={board,profiles:[],personas:[],sounds:[],
     ...(legacy?{}:{boards:[board],toggle_positions:{},larynx_fx_controls:true as const}),
     ...(liveState?{live_state_buttons:true as const,obs_mute_restore:true as const}:{}),
+    ...(cueCards?{cue_cards_controls:true}:{}),
     quick:{profile_id:null,persona_id:null,persona_enabled:false,sound_id:null},
     dashboard:{recent:[],totals:[],goals:[]},queue:{paused:false,counts:{},active:null,items:[]},
     obs:{status:'connected',scene:'Live',...(legacy?{}:{studio_replay:null})}};
@@ -98,6 +99,26 @@ test('adds Clip to Studio without target setup and receives its async capture re
   await expect(clip).toContainText('Saved to Studio');
   await expect(clip).toBeEnabled();
   expect(runs).toEqual([saves[0].tiles.at(-1)!.id]);
+});
+
+test('Cue Cards presets save and run the show controls without copying private notes',async({page})=>{
+  const {library,tile,saves,runs}=await openBoard(page,{cueCards:true});
+  await library.getByRole('searchbox',{name:'Search presets'}).fill('cue cards');
+  await expect(library.getByRole('button',{name:'Add Previous cue',exact:true})).toBeVisible();
+  await library.getByRole('button',{name:'Add Next cue',exact:true}).click();
+  await expect(tile('Next cue')).toBeVisible();
+  await tile('Next cue').click();
+  const editor=page.getByRole('dialog',{name:'Edit button',exact:true});
+  await expect(editor.getByRole('combobox',{name:'Cue direction',exact:true})).toHaveValue('next');
+  await editor.getByRole('combobox',{name:'Cue direction',exact:true}).selectOption('previous');
+  await editor.getByLabel('Button name').fill('Previous cue');
+  await editor.getByRole('button',{name:'Save button',exact:true}).click();
+  await expect(tile('Previous cue')).toBeVisible();
+  expect(saves[0].tiles[1].steps).toEqual([{action:'cue_step',direction:'next'}]);
+  expect(saves[1].tiles[1].steps).toEqual([{action:'cue_step',direction:'previous'}]);
+  await page.getByRole('button',{name:'Done editing',exact:true}).click();
+  await tile('Previous cue').click();
+  await expect.poll(()=>runs).toEqual([saves[1].tiles[1].id]);
 });
 
 test('a ready-to-configure OBS button keeps its action and waits for a scene',async({page})=>{

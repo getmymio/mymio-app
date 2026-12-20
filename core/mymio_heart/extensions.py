@@ -1,7 +1,7 @@
 """Download and activate versioned Mymio extensions."""
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 import logging
@@ -15,6 +15,7 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
 
 from fastapi import APIRouter, HTTPException, Request as AppRequest
@@ -34,6 +35,8 @@ SHA256 = re.compile(r'[a-f0-9]{64}')
 WINDOWS_DEVICE = re.compile(r'(?i:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])')
 SAFE_MEMBER = re.compile(r'[a-zA-Z0-9._@+%~-]+')
 MANIFEST = 'mymio-extension.json'
+RETIRED_EXTENSIONS = frozenset({'launchpad','trivioza'})
+AKUSTIA_INDEX = 'backend/package-files.json'
 GITHUB = 'https://github.com/getmymio'
 ASSET_HOSTS = frozenset({'github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'})
 logger = logging.getLogger(__name__)
@@ -51,11 +54,36 @@ class Extension:
     website_url: str | None = None
     optional_private_files: tuple[str, ...] = ()
 
-    def complete(self, package: Path) -> bool:
-        return all(
+    def complete(self, package: Path, *, verify_bundle=False) -> bool:
+        required = (*(f'site/{filename}' for filename in self.required_files), *self.private_files)
+        if not all(
             (package / entry).is_file() and (package / entry).stat().st_size > 0
-            for entry in (*(f'site/{filename}' for filename in self.required_files), *self.private_files)
-        )
+            for entry in required
+        ):
+            return False
+        index = package / AKUSTIA_INDEX
+        if self.id != 'akustia' or not verify_bundle or not index.is_file():
+            return True
+        try:
+            if index.stat().st_size > MAX_METADATA:
+                return False
+            files = json.loads(index.read_text(encoding='utf-8'))
+            if not isinstance(files, dict) or not set(required).issubset(files) or 'site/studio.js' not in files:
+                return False
+            for entry, digest in files.items():
+                parts = entry.split('/')
+                path = package.joinpath(*parts)
+                if (len(parts) < 2 or parts[0] not in {'site', 'backend'}
+                        or any(part in {'.', '..'} or not SAFE_MEMBER.fullmatch(part) for part in parts)
+                        or not isinstance(digest, str) or not SHA256.fullmatch(digest) or path.is_symlink()
+                        or not path.resolve().is_relative_to(package.resolve())):
+                    return False
+                with path.open('rb') as contents:
+                    if hashlib.file_digest(contents, 'sha256').hexdigest() != digest:
+                        return False
+            return True
+        except (TypeError, ValueError, OSError):
+            return False
 
     @property
     def repository(self) -> str:
@@ -84,15 +112,49 @@ CATALOG = {item.id: item for item in (
               '/live/akustia/', ('index.html',),
               ('backend/akustia_runtime.py', 'backend/adapters.py'),
               f'{GITHUB}/mymio-akustia#readme',
-              ('backend/restoration_apollo.py', 'backend/restoration_storm.py', 'backend/vocal_gain.py',
+              (AKUSTIA_INDEX, 'backend/restoration_apollo.py', 'backend/restoration_storm.py', 'backend/vocal_gain.py',
                'backend/quick_video.py', 'backend/quick_video_reactive.py',
                'backend/lyric_overlay.py', 'backend/lyric_timing.py',
-               'backend/mossformer.py', 'backend/mossformer_sources.py', 'backend/vocal_split.py', 'backend/pitch_shift.py')),
+               'backend/mossformer.py', 'backend/mossformer_sources.py', 'backend/vocal_split.py', 'backend/pitch_shift.py',
+               'backend/vocal_masks.py',
+               'backend/ace018.py', 'backend/ace018_assets.py', 'backend/ace018_worker.py', 'backend/ace018_formatter.py',
+               'backend/music_transform.py', 'backend/music_transform_inference.py',
+               'backend/conditioning.py', 'backend/lrc.py', 'backend/mastering_flow.py',
+               'backend/mastering_sonic.py')),
+    Extension('revoice', 'Revoice', 'Edit speaker tracks, translate and dub videos with saved voices, and apply optional lip-sync.',
+              '/live/revoice/', ('index.html', 'revoice.js', 'revoice-drafts.js', 'revoice-batches.js', 'revoice.css',
+                                'revoice-timeline.js', 'revoice-timeline.css', 'revoice-comparison.js',
+                                'revoice-context-menu.js', 'revoice-context-menu.css', 'revoice-keymap.js', 'revoice-keymap.css',
+                                'revoice-audio-tools.js', 'revoice-audio-tools.css',
+                                'revoice-project-drawers.css', 'revoice-overview-layout.css')),
 )}
 
 
 class ExtensionError(Exception):
     """An installation problem that can be explained to the user."""
+
+
+class InstallationCancelled(Exception):
+    pass
+
+
+@dataclass
+class Installation:
+    stop: threading.Event = field(default_factory=threading.Event)
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    progress: tuple[str, int, int | None] = ('checking', 0, None)
+
+    def cancel(self) -> bool:
+        with self.lock:
+            if self.progress[0] == 'publishing':
+                return False
+            self.stop.set()
+            return True
+
+    def publish(self, deadline: float) -> None:
+        with self.lock:
+            _check_stop(self.stop, deadline)
+            self.progress = ('publishing', 0, None)
 
 
 def _asset_host(url: str) -> bool:
@@ -165,19 +227,20 @@ def _release(extension: Extension) -> Release:
 
 def _check_stop(stop: threading.Event, deadline: float) -> None:
     if stop.is_set():
-        raise ExtensionError('Installation stopped because Mymio is closing.')
+        raise InstallationCancelled()
     if time.monotonic() > deadline:
         raise ExtensionError('The download took too long. Try again when your connection is stable.')
 
 
-def _download(release: Release, target: Path, stop: threading.Event, deadline: float) -> None:
+def _download(release: Release, target: Path, job: Installation, deadline: float) -> None:
     digest = hashlib.sha256()
     total = 0
     request = Request(release.asset_url, headers={'User-Agent': 'Mymio-Extensions'})
     with build_opener(GitHubRedirects()).open(request, timeout=10) as response, target.open('xb') as output:
         while True:
-            _check_stop(stop, deadline)
+            _check_stop(job.stop, deadline)
             chunk = response.read(256 * 1024)
+            _check_stop(job.stop, deadline)
             if not chunk:
                 break
             total += len(chunk)
@@ -185,6 +248,7 @@ def _download(release: Release, target: Path, stop: threading.Event, deadline: f
                 raise ExtensionError('The download was larger than GitHub reported.')
             digest.update(chunk)
             output.write(chunk)
+            job.progress = ('downloading', total, release.size)
     if total != release.size or digest.hexdigest() != release.digest:
         raise ExtensionError('The download did not match GitHub’s checksum. Try again.')
 
@@ -241,7 +305,7 @@ def _unpack(archive: Path, destination: Path, extension: Extension, release: Rel
                 while chunk := source.read(256 * 1024):
                     _check_stop(stop, deadline)
                     output.write(chunk)
-    if not extension.complete(destination):
+    if not extension.complete(destination, verify_bundle=True):
         raise ExtensionError('The extension is missing files it needs to open.')
 
 
@@ -250,23 +314,32 @@ class Extensions:
         self.directory = directory
         self.active: dict[str, tuple[str, Path]] = {}
         self.errors: dict[str, str] = {}
+        self.notices: dict[str, str] = {}
         self.tasks: dict[str, asyncio.Task] = {}
-        self.stop = threading.Event()
+        self.installations: dict[str, Installation] = {}
+        self.closed = False
 
     def load(self) -> None:
         for extension in CATALOG.values():
-            if installed := self.published(extension.id):
+            if extension.id in RETIRED_EXTENSIONS:
+                continue
+            if installed := self.published(extension.id, verify_bundle=True):
                 self.active[extension.id] = installed
+            elif extension.id == 'akustia':
+                self.restore_akustia()
 
-    def published(self, identifier: str) -> tuple[str, Path] | None:
+    def published(self, identifier: str, *, verify_bundle=False) -> tuple[str, Path] | None:
+        return self._installed(identifier, 'active.json', verify_bundle=verify_bundle)
+
+    def _installed(self, identifier: str, record_name: str, *, verify_bundle=False) -> tuple[str, Path] | None:
         extension = CATALOG[identifier]
         folder = self.directory / identifier
         try:
-            record = json.loads((folder / 'active.json').read_text(encoding='utf-8'))
+            record = json.loads((folder / record_name).read_text(encoding='utf-8'))
             version, digest = record['version'], record['digest']
             if VERSION.fullmatch(version) and SHA256.fullmatch(digest):
                 site = folder / f'{version}-{digest}' / 'site'
-                if site.resolve().is_relative_to(folder.resolve()) and extension.complete(site.parent):
+                if site.resolve().is_relative_to(folder.resolve()) and extension.complete(site.parent, verify_bundle=verify_bundle):
                     return version, site
         except (OSError, KeyError, TypeError, ValueError):
             pass
@@ -276,24 +349,58 @@ class Extensions:
         installed = self.active.get(identifier)
         return installed[1] if installed else None
 
-    def _install(self, extension: Extension) -> tuple[str, Path]:
-        release = _release(extension)
+    def restore_akustia(self, failed_site=None):
+        previous = self._installed('akustia', 'previous.json', verify_bundle=True)
+        if previous is None or previous[1] == failed_site:
+            return None
+        folder = self.directory / 'akustia'
+        with tempfile.TemporaryDirectory(prefix='restore-', dir=folder) as staging:
+            record = Path(staging) / 'active.json'
+            record.write_bytes((folder / 'previous.json').read_bytes())
+            record.replace(folder / 'active.json')
+        self.active['akustia'] = previous
+        self.errors['akustia'] = 'The update could not open. Mymio restored the previous Akustia build.'
+        return previous[1]
+
+    def _install(self, extension: Extension, job: Installation) -> tuple[str, Path]:
         deadline = time.monotonic() + MAX_TIME
-        _check_stop(self.stop, deadline)
+        _check_stop(job.stop, deadline)
+        release = _release(extension)
+        _check_stop(job.stop, deadline)
         folder = self.directory / extension.id
         folder.mkdir(parents=True, exist_ok=True)
         published = folder / f'{release.version}-{release.digest}'
+        if published.resolve().parent != folder.resolve():
+            raise ExtensionError('The existing package points outside the extension folder. Move that link before retrying.')
         with tempfile.TemporaryDirectory(prefix='install-', dir=folder) as temp:
             working = Path(temp)
-            if not extension.complete(published):
+            if not extension.complete(published, verify_bundle=True):
                 archive = working / 'download.zip'
-                _download(release, archive, self.stop, deadline)
+                job.progress = ('downloading', 0, release.size)
+                _download(release, archive, job, deadline)
                 staging = working / 'package'
-                _unpack(archive, staging, extension, release, self.stop, deadline)
-                if published.exists():
-                    raise ExtensionError('The extension folder already exists with missing files.')
-                staging.replace(published)
-            _check_stop(self.stop, deadline)
+                job.progress = ('verifying', 0, None)
+                _unpack(archive, staging, extension, release, job.stop, deadline)
+                job.publish(deadline)
+                if published.exists() or published.is_symlink():
+                    damaged = folder / f'damaged-{uuid4().hex}'
+                    published.replace(damaged)
+                    try:
+                        staging.replace(published)
+                    except OSError:
+                        damaged.replace(published)
+                        raise
+                else:
+                    staging.replace(published)
+            else:
+                job.publish(deadline)
+            active = self.active.get(extension.id)
+            if extension.id == 'akustia' and active and active[1].parent != published:
+                previous_digest = active[1].parent.name.removeprefix(active[0] + '-')
+                if SHA256.fullmatch(previous_digest):
+                    previous = working / 'previous.json'
+                    previous.write_text(json.dumps({'version': active[0], 'digest': previous_digest}), encoding='utf-8')
+                    previous.replace(folder / 'previous.json')
             record = working / 'active.json'
             record.write_text(json.dumps({'version': release.version, 'digest': release.digest}), encoding='utf-8')
             record.replace(folder / 'active.json')
@@ -303,25 +410,42 @@ class Extensions:
         identifier = extension.id
         if identifier in self.tasks:
             return
+        if self.closed:
+            raise HTTPException(409, 'Yap! is closing. Reopen it to install this extension.')
         self.errors.pop(identifier, None)
+        self.notices.pop(identifier, None)
+        job = self.installations[identifier] = Installation()
+
+        def failed(message: str) -> None:
+            if job.stop.is_set():
+                self.notices[identifier] = 'Installation stopped. You can try again when ready.'
+            else:
+                self.errors[identifier] = message
 
         async def install():
             try:
-                self.active[identifier] = await asyncio.to_thread(self._install, extension)
+                installed = await asyncio.to_thread(self._install, extension, job)
+                if identifier != 'akustia' or identifier not in self.active:
+                    self.active[identifier] = installed
+            except InstallationCancelled:
+                self.notices[identifier] = 'Installation stopped. You can try again when ready.'
             except ExtensionError as error:
-                self.errors[identifier] = str(error)
+                failed(str(error))
             except (URLError, TimeoutError):
-                self.errors[identifier] = 'Mymio could not download the extension from GitHub. Try again.'
+                failed('Yap! could not download the extension from GitHub. Try again.')
             except (BadZipFile, NotImplementedError, RuntimeError, OSError):
                 logger.warning('Extension installation failed for %s.', identifier, exc_info=True)
-                self.errors[identifier] = 'Mymio could not unpack or save the extension. Check free space and try again.'
+                failed('Yap! could not unpack or save the extension. Check free space and try again.')
             finally:
                 self.tasks.pop(identifier, None)
+                self.installations.pop(identifier, None)
 
         self.tasks[identifier] = asyncio.create_task(install(), name=f'install-extension:{identifier}')
 
     async def close(self) -> None:
-        self.stop.set()
+        self.closed = True
+        for job in self.installations.values():
+            job.cancel()
         if self.tasks:
             await asyncio.gather(*self.tasks.values(), return_exceptions=True)
 
@@ -342,11 +466,23 @@ async def catalog(request: AppRequest):
     entries = []
     for extension in CATALOG.values():
         identifier = extension.id
+        if identifier in RETIRED_EXTENSIONS:
+            continue
         active = manager.active.get(identifier)
         bundled = identifier in request.app.state.bundled_extensions
         message = manager.errors.get(identifier)
-        if identifier in manager.tasks:
-            status, message = 'installing', 'Downloading and verifying the extension from GitHub.'
+        job = manager.installations.get(identifier)
+        installation = None
+        if job:
+            phase, fetched, total = job.progress
+            if job.stop.is_set():
+                phase = 'cancelling'
+            status = 'installing'
+            message = {'checking':'Checking the GitHub release…','downloading':'Downloading the extension…',
+                       'verifying':'Verifying and unpacking the extension…','publishing':'Finishing installation…',
+                       'cancelling':'Stopping installation…'}[phase]
+            installation = {'phase':phase,'downloaded_bytes':fetched,'total_bytes':total,
+                            'can_cancel':phase not in ('publishing','cancelling')}
         elif message:
             status = 'error'
         elif active:
@@ -355,13 +491,24 @@ async def catalog(request: AppRequest):
             status = 'bundled'
         else:
             status = 'available'
+        if job is None and not message:
+            message = manager.notices.get(identifier)
         runtime = getattr(request.app.state, identifier, None) if extension.private_files else None
+        if identifier == 'akustia':
+            installed = manager.published(identifier)
+            versions = {'host_api': HOST_API, 'installed_version': installed[0] if installed else None,
+                        'active_build': active[1].parent.name.rsplit('-', 1)[-1][:12] if active else None,
+                        'installed_build': installed[1].parent.name.rsplit('-', 1)[-1][:12] if installed else None}
+        else:
+            versions = {}
         entries.append({
             'id': identifier, 'name': extension.name, 'description': extension.description,
             'repository': extension.repository, 'website': extension.website, 'status': status,
             'version': active[0] if active else None, 'message': message,
             'open_path': extension.path, 'open_available': bool(active or bundled),
             'restart_required': bool(runtime and runtime.restart_required),
+            'installation': installation,
+            **versions,
         })
     return JSONResponse({'extensions': entries}, headers={'Cache-Control': 'no-store'})
 
@@ -369,7 +516,20 @@ async def catalog(request: AppRequest):
 @router.post('/{identifier}/install', status_code=202)
 async def install_extension(identifier: str, request: AppRequest):
     manager = _manager(request, changing=True)
+    if identifier in RETIRED_EXTENSIONS:
+        raise HTTPException(410, 'Start Lyv! by Mymio separately to use production tools.')
     if identifier not in CATALOG:
         raise HTTPException(404, 'Choose an extension from the Mymio catalog.')
     manager.start(CATALOG[identifier])
     return {'id': identifier, 'status': 'installing'}
+
+
+@router.post('/{identifier}/cancel', status_code=202)
+async def cancel_extension(identifier: str, request: AppRequest):
+    manager = _manager(request, changing=True)
+    if identifier in RETIRED_EXTENSIONS or identifier not in CATALOG:
+        raise HTTPException(404, 'Choose an extension from the Yap! catalog.')
+    job = manager.installations.get(identifier)
+    if not job or not job.cancel():
+        raise HTTPException(409, 'This extension is already finishing or has stopped. Refresh its status.')
+    return {'id':identifier,'status':'cancelling'}

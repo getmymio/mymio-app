@@ -1,5 +1,6 @@
 import asyncio
 from concurrent.futures import Future
+from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -45,6 +46,32 @@ def live(tmp_path, monkeypatch):
         yield client, bot, calls
 
 
+@pytest.fixture
+def legacy_production(live):
+    """Exercise the original handlers explicitly, outside Yap!'s product routes."""
+    from mymio_heart.chatbot_tools import ChatbotTools, router as chat_tools
+    from mymio_heart.cue_cards import router as cue_cards
+    from mymio_heart.launchpad_network import router as launchpad
+    from mymio_heart.stream_automation import StreamAutomation
+    from mymio_heart.stream_counters import StreamCounters
+
+    client, bot, _ = live
+    app = client.app
+    offset = len(app.router.routes)
+    for router in (chat_tools, cue_cards, launchpad):
+        app.include_router(router)
+    app.router.routes[:] = app.router.routes[offset:] + app.router.routes[:offset]
+    app.state.chatbot_tools = ChatbotTools(app.state.store)
+    app.state.stream_automation = StreamAutomation(app)
+    app.state.stream_counters = StreamCounters(app.state.store)
+    bot.production_tools = True
+    client.portal.call(app.state.chatbot_tools.start, bot.send)
+    try:
+        yield live
+    finally:
+        client.portal.call(app.state.chatbot_tools.close)
+
+
 def event(platform, identifier, text, **extra):
     return {'id': identifier, 'platform': platform, 'channel_id': '42', 'kind': 'chat',
             'user_id': 'viewer', 'login': 'finch', 'user': 'Finch', 'text': text, **extra}
@@ -57,6 +84,31 @@ def deliver(client, bot, *events):
         await bot.messages.join()
         await bot.replies.join()
     client.portal.call(ingest)
+
+
+def test_cue_cards_accept_only_verified_staff_on_the_connected_channel_without_posting(legacy_production):
+    client, bot, calls = legacy_production
+    cue_url = '/api/cue-cards'
+    admin = {'X-Mymio-Cue-Cards': '1'}
+    settings = client.get('/api/chatbot/live').json()['settings']
+    assert client.put('/api/chatbot/live', headers=DESKTOP, json={**settings, 'enabled': False}).is_success
+    deliver(client, bot, event('twitch', 'before-opt-in', '!cue Is chat ready?', is_moderator=True))
+    state = client.get(cue_url).json()
+    assert state['questions'] == []
+    assert client.post(cue_url+'/preferences', headers=admin, json={'revision': state['revision'], 'moderator_pins': True}).is_success
+
+    twitch = event('twitch', 'verified-staff', '!CuE What is the next game?', is_moderator=True)
+    youtube = event('youtube', 'verified-staff', '!cue How do we join?', is_moderator=True)
+    kick = event('kick', 'verified-staff', '!cue Will there be a replay?', is_moderator=True, roles_verified=True)
+    foreign = {**event('twitch', 'another-channel', '!cue Wrong channel', is_moderator=True), 'channel_id': '41'}
+    deliver(client, bot, twitch, twitch, youtube, kick, foreign,
+            event('kick', 'unverified', '!cue Missing role proof', is_moderator=True),
+            event('twitch', 'viewer', '!cue I am a viewer'),
+            event('twitch', 'only-prefix', '!cueing This is not the command', is_moderator=True))
+    pinned = client.get(cue_url).json()['questions']
+    assert {(pin['platform'], pin['text']) for pin in pinned} == {
+        ('twitch', 'What is the next game?'), ('youtube', 'How do we join?'), ('kick', 'Will there be a replay?')}
+    assert calls == []
 
 
 def test_persona_replies_are_reviewed_and_never_call_model_suggested_tools(live, monkeypatch):
@@ -93,7 +145,7 @@ def test_persona_chat_uses_bing_before_platform_review(live, monkeypatch, platfo
     def search(language, query, *, timeout):
         searched.append((language, query))
         return [{'provider': 'bing_news', 'title': 'Nervarien discusses Rift Legends tournament rules',
-                 'published_at': '2026-11-27T00:00:00Z', 'publisher': 'Esports desk', 'url': 'https://sample.example/news'}]
+                 'published_at': datetime.now(timezone.utc).isoformat(), 'publisher': 'Esports desk', 'url': 'https://sample.example/news'}]
 
     answer = 'Clearer tournament rules sound good to me.'
 
@@ -168,8 +220,8 @@ def test_youtube_moderation_flags_or_selects_any_recent_message(live):
     assert calls[-1] == ('youtube_delete_chat_message', {'message_id': 'manual'})
 
 
-def test_broadcaster_can_add_a_quote_and_bot_echo_is_ignored(live):
-    client, bot, calls = live
+def test_broadcaster_can_add_a_quote_and_bot_echo_is_ignored(legacy_production):
+    client, bot, calls = legacy_production
     tools = client.get('/api/chatbot/tools').json()['settings']
     assert client.put('/api/chatbot/tools', json={**tools, 'enabled': True, 'quotes_enabled': True}, headers=DESKTOP).is_success
     owner = {'user_id': '42', 'is_own': True, 'is_broadcaster': True}
@@ -410,8 +462,8 @@ def test_reward_interrupted_before_the_chat_worker_stays_in_review(live, monkeyp
     assert calls == [('twitch_update_redemption', {'id': 'redemption', 'reward_id': 'reward', 'status': 'CANCELED'})]
 
 
-def test_quick_poll_routes_youtube_and_local_kick_voting_from_launchpad(live):
-    client, bot, calls = live
+def test_quick_poll_routes_youtube_and_local_kick_voting_from_launchpad(legacy_production):
+    client, bot, calls = legacy_production
     state = client.get('/api/chatbot/tools').json()
     assert client.put('/api/chatbot/tools', json={**state['settings'], 'enabled': True}, headers=DESKTOP).is_success
     with client.websocket_connect('/ws/launchpad', headers={'Origin': 'http://127.0.0.1:8765'}) as ws:
