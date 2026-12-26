@@ -173,7 +173,7 @@ def cooperative_media_pause(folder, speech_busy):
         acknowledgement.unlink(missing_ok=True)
 
 
-def run_process(command, *, timeout=90, cancel=None, progress=None, cwd=None, max_output=MAX_OUTPUT, capture_stderr=False, accept_codes=(0,), pause_status=None, ffmpeg_elapsed=None, env=None, check_running=None):
+def run_process(command, *, timeout=90, cancel=None, progress=None, cwd=None, max_output=MAX_OUTPUT, capture_stderr=False, accept_codes=(0,), pause_status=None, ffmpeg_elapsed=None, env=None, check_running=None, status_line=None):
     """Join the owned process tree before acknowledging cancellation or timeout."""
     cancel = cancel or threading.Event()
     if cancel.is_set():
@@ -202,13 +202,15 @@ def run_process(command, *, timeout=90, cancel=None, progress=None, cwd=None, ma
                     raise TimeoutError('This import stage took too long. Its owned process was stopped; you can retry.')
                 if output.seek(0, 2) > max_output or errors.seek(0, 2) > max_output:
                     raise ValueError('The media tool produced too much diagnostic output.')
-                if progress or ffmpeg_elapsed:
+                if progress or ffmpeg_elapsed or status_line:
                     output.seek(offset)
                     lines = output.read().splitlines(keepends=True)
                     for line in lines:
                         if not line.endswith((b'\n', b'\r')):
                             break
                         offset += len(line)
+                        if status_line:
+                            status_line(line)
                         if ffmpeg_elapsed and line.startswith(b'out_time_us='):
                             microseconds = line.strip().split(b'=', 1)[1]
                             if microseconds.isdigit():

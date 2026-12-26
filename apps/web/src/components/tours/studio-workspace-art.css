@@ -1,34 +1,45 @@
 .studio-workspace-art {
-  --studio-time: clamp(0, var(--story-phase, 0), 1);
-  --studio-local: clamp(0, calc((var(--studio-time) - var(--studio-start, 0)) * var(--studio-scale, 1)), 1);
-  display: block;
-  width: 100%;
-  height: auto;
-  font-family: inherit;
-  opacity: clamp(.86, var(--story-reveal, 1), 1);
+  --sg-time:clamp(0,var(--guide-progress,var(--story-phase,0)),1);
+  --sg-local:clamp(0,var(--guide-beat,var(--sg-time)),1);
+  --sg-draw:clamp(0,calc((var(--sg-time) - .08) * 1.65),1);
+  --sg-shift:clamp(0,calc((var(--sg-time) - .23) * 2.5),1);
+  --sg-ease:calc(var(--sg-shift) * var(--sg-shift) * (3 - 2 * var(--sg-shift)));
+  display:block;
+  width:100%;
+  height:auto;
+  max-height:100%;
+  font-family:inherit;
+  font-variant-numeric:tabular-nums;
 }
-.studio-workspace-art text {
-  font-family: inherit;
-  letter-spacing: normal;
+.studio-workspace-art text {font-family:inherit;letter-spacing:normal}
+.studio-workspace-art .sga-dawn {transform:translateY(calc(23px - 28px * var(--sg-time)))}
+.studio-workspace-art .sga-train {transform:translateX(calc(-122px + 272px * var(--sg-time)))}
+.studio-workspace-art .sga-head {transform:translateX(calc(var(--travel) * var(--sg-time)))}
+.studio-workspace-art .sga-write, .studio-workspace-art .sga-type {
+  transform-box:fill-box;
+  clip-path:inset(-4px calc(100% - 100% * var(--sg-draw)) -4px -2px);
 }
-.studio-art-reveal, .studio-art-type {
-  transform-box: fill-box;
-  clip-path: inset(0 calc(100% - 100% * var(--studio-local)) 0 0);
+.studio-workspace-art .sga-type {clip-path:inset(-4px calc(80% - 80% * var(--sg-draw)) -4px -2px)}
+.studio-workspace-art .sga-after {opacity:clamp(0,calc((var(--sg-time) - .32) * 5),1);transform:translateY(calc(8px - 8px * var(--sg-ease)))}
+.studio-workspace-art .sga-transfer {transform:translateX(calc(-25px + 54px * var(--sg-local)))}
+.studio-workspace-art .sga-crop {transform:translateX(calc(-18px + 18px * var(--sg-ease)))}
+.studio-workspace-art .sga-click {transform:translate(calc(24px - 24px * var(--sg-ease)),calc(14px - 14px * var(--sg-ease)))}
+.studio-workspace-art .sga-click circle {opacity:clamp(0,calc(1 - var(--sg-local)),1);transform:scale(calc(.35 + 1.1 * var(--sg-local)))}
+.studio-workspace-art .sga-range {transform-box:fill-box;transform-origin:center;transform:scaleX(calc(.65 + .35 * var(--sg-ease)))}
+.studio-workspace-art .sga-scan-mask {opacity:calc(1 - var(--sg-ease))}
+.studio-workspace-art :is(.sga-forward,.sga-back) {
+  --sg-swap:sin(var(--sg-ease) * 180deg);
+  transform-box:fill-box;
+  transform-origin:center;
 }
-.studio-art-type {clip-path: inset(0 calc(81% - 81% * var(--studio-local)) 0 0)}
-.studio-art-packet {
-  transform: translateX(calc(45px * var(--studio-local)));
-}
-.studio-art-playhead {
-  transform: translateX(calc(425px * var(--studio-time)));
-}
-.studio-art-sun {
-  transform: translateY(calc(13px - 24px * var(--studio-time)));
-}
-.studio-art-caption-first {opacity: clamp(0, calc((.475 - var(--studio-time)) * 1000), 1)}
-.studio-art-caption-second {opacity: clamp(0, calc((var(--studio-time) - .474) * 1000), 1)}
-@media (prefers-reduced-motion: reduce) {
-  .studio-workspace-art {--studio-time: 1; --studio-local: 1; opacity: 1}
-  .studio-workspace-art[data-studio-phase="input"] {--studio-time: 0; --studio-local: 0}
-  .studio-workspace-art[data-studio-phase="action"] {--studio-time: .5; --studio-local: .6}
+.studio-workspace-art .sga-forward {transform:translate(calc(286px * var(--sg-ease)),calc(-28px * var(--sg-swap))) scale(calc(1 - .49 * var(--sg-swap)))}
+.studio-workspace-art .sga-back {transform:translate(calc(-286px * var(--sg-ease)),calc(28px * var(--sg-swap))) scale(calc(1 - .49 * var(--sg-swap)))}
+.studio-workspace-art .sga-align {transform:translateX(calc(125px * var(--sg-ease)))}
+.studio-workspace-art .sga-fader {transform:translateX(calc(-164px * var(--sg-ease)))}
+.studio-workspace-art .sga-line-first {opacity:clamp(0,calc((.421 - var(--sg-time)) * 1000),1)}
+.studio-workspace-art .sga-line-next {opacity:clamp(0,calc((var(--sg-time) - .42) * 1000),1)}
+@media(prefers-reduced-motion:reduce) {
+  .studio-workspace-art {--sg-time:1;--sg-local:1}
+  .studio-workspace-art[data-studio-phase=input] {--sg-time:.16;--sg-local:.5}
+  .studio-workspace-art[data-studio-phase=action] {--sg-time:.59;--sg-local:.85}
 }

@@ -489,7 +489,7 @@ dialog.live-chat-dialog:has(.sdp) .live-chat-dialog-content {
 }
 .sdp-status [role='alert'],
 .sdp-side [role='alert'] {
-  color: #ffc39d;
+  color: var(--ui-error);
 }
 @media (max-width: 960px) {
   .sdp-body {

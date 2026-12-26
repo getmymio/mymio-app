@@ -34,7 +34,7 @@ $icon = New-Object Drawing.Icon((New-MymioIcon))
 try { Assert-Mymio ($icon.Width -eq 64 -and $icon.Height -eq 64) 'The shortcut icon must load as a Windows icon.' } finally { $icon.Dispose() }
 Assert-Mymio (Test-MymioHealth ([pscustomobject]@{ status='ok'; version='0.1.0'; engine_available=$true; training_available=$false })) 'Expected a valid Heart response to be recognized.'
 Assert-Mymio (-not (Test-MymioHealth ([pscustomobject]@{ status='ok' }))) 'An unrelated local service must not be treated as Mymio.'
-Assert-Mymio ((Get-MymioReadyMessage ([pscustomobject]@{ engine_available=$false; message='Selected NVIDIA GPU is unavailable.' })) -match 'Workspace connected; speech needs setup.*Selected NVIDIA GPU is unavailable.*quit Yap!.*Setup / repair') 'A reachable workspace must show the actual repair reason without claiming speech is ready.'
+Assert-Mymio ((Get-MymioReadyMessage ([pscustomobject]@{ engine_available=$false; message='Selected NVIDIA GPU is unavailable.' })) -match 'Workspace connected; speech needs setup.*Selected NVIDIA GPU is unavailable.*Quit MyMio Core.*Setup / repair') 'A reachable workspace must show the actual repair reason without claiming speech is ready.'
 Assert-Mymio ((Get-MymioReadyMessage ([pscustomobject]@{ engine_available=$true; ffmpeg_available=$false })) -match 'audio tools need repair') 'Missing audio tools must remain actionable.'
 Assert-Mymio ((Get-MymioReadyMessage ([pscustomobject]@{ engine_available=$true; ffmpeg_available=$true })) -match '^Workspace ready') 'A working speech runtime should show the normal launch guidance.'
 $script:openedAddress = $null

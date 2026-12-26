@@ -30,7 +30,7 @@
 .sve-edit-menu button:focus, .sve-edit-menu button:hover:not(:disabled) { background: var(--panel); }
 .sve-edit-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sve-edit-menu button:disabled { opacity: .5; cursor: not-allowed; }
-.sve-edit-menu button[data-danger] { color: #ffc0b4; }
+.sve-edit-menu button[data-danger] { color: var(--ui-error); }
 .sve-edit-menu button > svg { flex: none; }
 .sve-edit-menu button span { overflow-wrap: anywhere; }
 .sve-edit-menu kbd { margin-inline-start: auto; color: var(--muted); white-space: nowrap; font: inherit; font-size: 11px; }

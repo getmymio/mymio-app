@@ -9,7 +9,8 @@ import wave
 from bisect import bisect_left, bisect_right
 from pathlib import Path
 
-from .studio_video_media import LOCAL_INPUT
+from .studio_video_media import AUDIO_CLOCK, LOCAL_INPUT
+from .studio_voice_emotions import VOICE_CATEGORIES
 from .voice_import_files import atomic_json
 from .voice_import_models import model_ready
 from .voice_import_runtime import runtime_installed, runtime_python
@@ -20,7 +21,7 @@ CACHED_SCANS = 12
 REACTIONS = {'laughter': 'Laughter', 'cheering': 'Cheering', 'applause': 'Applause',
              'projected': 'Raised voice', 'scream': 'Scream', 'chant': 'Chanting'}
 PICTURE_CUES = frozenset({'Picture change', 'Sustained picture activity'})
-AUDIO_CUES = frozenset({'Sound level jump', *REACTIONS.values()})
+AUDIO_CUES = frozenset({'Sound level jump', *REACTIONS.values(), *VOICE_CATEGORIES})
 SENTENCE_END = tuple('.!?…。！？')
 
 
@@ -245,13 +246,38 @@ def plan_clips(moments, cues, start, end, target, count):
     return chosen
 
 
+def voice_emotion_ready(store):
+    return runtime_installed(store) and all(
+        model_ready(store.root, name, verify_hash=True) for name in ('silero-vad', 'distilhubert-ser'))
+
+
+def _voice_moments(items, start, end):
+    # Keep each voice segment's own timing. Nearby picture cuts can be
+    # stronger than voice evidence and would otherwise move the vocal peak.
+    moments = []
+    for row in items:
+        label = row['label']
+        left, right = row['start'], row['end']
+        strength = row['strength']
+        if label not in VOICE_CATEGORIES or not (0 <= left < right <= end-start+.001 and 0 <= strength <= 1):
+            raise ValueError('Invalid voice expression segment.')
+        marker = dict(start=round(start + left, 3), end=round(min(end, start + right), 3),
+                      label=label, strength=strength)
+        moments.append(dict(time=round(start + (left+right)/2, 3), evidence=[label], voice_emotions=[marker]))
+    return moments
+
+
 def scan(store, folder, meta, start, end, reactions, stop, report, audio_track=0, *, full=False):
     if stop.is_set():
         raise ImportCancelled()
     sound_model = reactions and meta['has_audio'] and runtime_installed(store) and model_ready(store.root, 'yamnet', verify_hash=True)
+    check_voice = full and reactions and meta['has_audio']
+    voice_model = check_voice and voice_emotion_ready(store)
     cache = folder / ('clip-signals.json' if full else 'highlight-scan.json')
     keep = 36 if full else CACHED_SCANS
-    key = [3 if full else 2, start, end, bool(sound_model), reactions, audio_track]
+    key = [6 if full else 4, start, end, bool(sound_model), reactions, audio_track]
+    if full:
+        key.append(bool(voice_model))
     entries = []
     try:
         saved = json.loads(cache.read_text('utf-8'))
@@ -264,7 +290,7 @@ def scan(store, folder, meta, start, end, reactions, stop, report, audio_track=0
         if entry.get('key') == key:
             return entry['result']
     methods = ['Picture activity']
-    notice = ''
+    notices = []
     with tempfile.TemporaryDirectory(dir=folder, prefix='highlights-') as temporary:
         work = Path(temporary)
         images, wav = work/'frames.rgb', work/'mix.wav'
@@ -272,32 +298,55 @@ def scan(store, folder, meta, start, end, reactions, stop, report, audio_track=0
         report(2, 'Sampling the picture and sound from the selected range.')
         command = [ffmpeg_tool('ffmpeg'), '-hide_banner', '-v', 'error', '-nostdin', '-progress', 'pipe:1',
                    '-filter_threads', '1', '-threads', '2', '-ss', str(start), '-t', str(seconds), *LOCAL_INPUT, '-i', folder/'source.media',
-                   '-map', '0:V:0', '-an', '-vf', 'fps=2,scale=64:36:flags=area', '-pix_fmt', 'rgb24', '-threads', '1', '-f', 'rawvideo', images]
+                   '-map', '0:V:0', '-an', '-vf', 'fps=2:start_time=0,scale=64:36:flags=area', '-pix_fmt', 'rgb24', '-threads', '1', '-f', 'rawvideo', images]
         if meta['has_audio']:
-            command.extend(['-map', f'0:a:{audio_track}', '-vn', '-af', 'aresample=async=1:first_pts=0', '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav])
+            command.extend(['-map', f'0:a:{audio_track}', '-vn', '-af', AUDIO_CLOCK, '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav])
         run_process(command, cancel=stop, timeout=max(90, seconds*2),
                     ffmpeg_elapsed=lambda t: report(3+36*min(1, t/seconds), 'Sampling the picture and sound from the selected range.'))
         hits = picture_signals(images)
         if meta['has_audio']:
             methods.append('Sound level')
             hits.extend(audio_signals(wav))
+        voice_start = 65 if sound_model else 40
+        sound_end = voice_start if voice_model else 95
         if sound_model:
             report(40, 'Listening for reactions with local YAMNet.')
             result = work/'reactions.json'
             try:
                 run_process([runtime_python(store), '-u', '-m', 'mymio_heart.studio_sound_worker', store.root, wav, result],
                             cancel=stop, timeout=max(120, seconds*2), progress=lambda p:
-                            report(40+55*min(1, p.get('completed', 0)/max(1, p.get('total', 1))), 'Listening for reactions with local YAMNet.'))
+                            report(40+(sound_end-40)*min(1, p.get('completed', 0)/max(1, p.get('total', 1))), 'Listening for reactions with local YAMNet.'))
                 for item in json.loads(result.read_text('utf-8')):
                     if item['kind'] in REACTIONS:
                         hits.append((item['start'], REACTIONS[item['kind']], .65 if item.get('brief') else .85))
                 methods.append('YAMNet')
             except (MediaToolError, OSError, ValueError, TimeoutError):
-                notice = 'YAMNet could not finish. Picture and sound-level results are available. Repair the sound-event tools in My Voices or retry.'
+                notices.append('YAMNet could not finish. Picture and sound-level results are available. Repair the sound-event tools in My Voices or retry.')
         elif reactions and meta['has_audio']:
-            notice = 'For laughter, cheering and applause labels, install YAMNet in My Voices under Add voice → YouTube / media.'
+            notices.append('For laughter, cheering and applause labels, install YAMNet in My Voices under Add voice → YouTube / media.')
+        voices = []
+        if voice_model:
+            def progress(row):
+                speech = row.get('stage') == 'speech'
+                fraction = min(1, row.get('completed', 0) / max(1, row.get('total', 1)))
+                done = fraction*.15 if speech else .15 + fraction*.85
+                report(voice_start + done*(95-voice_start),
+                       'Locating speech on the selected track.' if speech else 'Checking vocal tone and energy.')
+
+            progress({'stage': 'speech'})
+            voice_file = work/'expression.json'
+            try:
+                run_process([runtime_python(store), '-u', '-m', 'mymio_heart.studio_voice_emotions',
+                             store.root, wav, voice_file], cancel=stop, timeout=max(120, seconds*2), progress=progress)
+                voices = _voice_moments(json.loads(voice_file.read_text('utf-8')), start, end)
+                methods.append('Voice expression')
+            except (MediaToolError, OSError, ValueError, TimeoutError, KeyError, TypeError):
+                notices.append('Voice expression analysis could not finish. Check the local voice tools and retry. Other signals are still available.')
+        elif check_voice:
+            notices.append('Install voice expression and speech detection to find happy or excited voices.')
         report(97, 'Grouping nearby cues into moments to preview.')
-        result = {'start': start, 'end': end, 'moments': select_moments(hits, start, end, full=full), 'methods': methods, 'notice': notice}
-    if not sound_model or 'YAMNet' in methods:
+        result = {'start': start, 'end': end, 'moments': select_moments(hits, start, end, full=full) + voices,
+                  'methods': methods, 'notice': ' '.join(notices)}
+    if (not sound_model or 'YAMNet' in methods) and (not voice_model or 'Voice expression' in methods):
         atomic_json(cache, {'entries': [{'key': key, 'result': result}, *entries[:keep-1]]}, indent=None)
     return result

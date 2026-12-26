@@ -43,12 +43,12 @@ export function StudioVersions({draft,locked,onOpen,saveLabel}:{saveLabel?:strin
     const ctl=new AbortController();
     setListing(true);setListError('');
     void api<{versions:Version[]}>(path,{signal:AbortSignal.any([ctl.signal,AbortSignal.timeout(15000)]),cache:'no-store'}).then(data=>{
-      if(!Array.isArray(data.versions))throw new Error('Reopen Mymio to load saved versions.');
+      if(!Array.isArray(data.versions))throw new Error('Reopen Yap! to load saved versions.');
       if(!ctl.signal.aborted)setItems(data.versions);
     }).catch(e=>{
       if(ctl.signal.aborted)return;
       const missingRoute=e.status===404&&/^(not found|Mymio could not complete this request \(404\))/i.test(e.message);
-      setListError(missingRoute?'Quit Mymio from the system tray and reopen it to load saved versions, then refresh this list.':failureText(e));
+      setListError(missingRoute?'Choose Quit MyMio Core in the tray and reopen Yap! to load saved versions, then refresh this list.':failureText(e));
     }).finally(()=>{if(!ctl.signal.aborted)setListing(false);});
     return ()=>ctl.abort();
   },[open,path,refresh]);

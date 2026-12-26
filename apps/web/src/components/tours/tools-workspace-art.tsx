@@ -4,6 +4,7 @@ import type {TourStep} from '@/lib/tours/types';
 import type {ScreenDemo} from './screen-demo-types';
 import type {WorkspaceArtPhase} from './workspace-art-phase';
 import './tools-workspace-art.css';
+import {AppearanceArt,SignalPacket,Workstation} from './guide-instruments';
 
 type Props={id:string;demo:ScreenDemo;step:TourStep;phase:WorkspaceArtPhase};
 type Marker='ready'|'active'|'wait';
@@ -54,6 +55,7 @@ function WelcomePreference({demo,phase}:Props) {
 function SignalPath({children}:{children?:ReactNode}) {
   return <div className="tool-art-path">
     <svg viewBox="0 0 138 43" preserveAspectRatio="none"><path d="M1 22h134m-12-11 12 11-12 11"/><path d="M2 22h122" pathLength="1" className="tool-art-pulse"/></svg>
+    <SignalPacket/>
     {children&&<span>{children}</span>}
   </div>;
 }
@@ -71,10 +73,7 @@ function SystemArt({id,demo,step,phase}:Props) {
     step.title==='Check Vulkan'?['Graphics runtime','Vulkan','Compatibility check']:['PyTorch','Vulkan','OpenVINO'];
   return <figure className="tool-art-systems" data-tool-art="system" data-mode={id}>
     <Pane icon={Monitor} title="This computer">
-      <div className="tool-art-machine">
-        <Microchip size={60}/><i/><i/><i/>
-        <span>{testing?'Checking the local setup':ready?'Local check complete':'Mymio runs here'}</span>
-      </div>
+      <Workstation phase={phase}/>
     </Pane>
     <SignalPath>{runtime?'Select a supported option':'Check locally'}</SignalPath>
     <Pane icon={runtime?Cpu:Activity} title={demo.surface}>
@@ -172,7 +171,7 @@ function AddOnsArt({demo,step,phase}:Props) {
     const expanded=phase!=='input';
     const Chevron=expanded?ChevronDown:ChevronRight;
     return <figure className="tool-art-packages" data-tool-art="addon-shortcuts">
-      <Pane icon={Monitor} title="Mymio sidebar">
+      <Pane icon={Monitor} title="Yap! sidebar">
         <div className="tool-art-filter"><Puzzle size={15}/>Add-ons<Chevron size={16}/></div>
         {expanded&&<Status label="Studio" value={phase==='result'?'Open':'Ready'} tone="ready"/>}
         <Moment demo={demo} phase={phase}/>
@@ -195,12 +194,12 @@ function AddOnsArt({demo,step,phase}:Props) {
         <Status label="Akustia" value={status} tone={phase==='action'?'active':'wait'}/>
         <Moment demo={demo} phase={phase}/>
       </Pane>
-      <SignalPath>{phase==='result'?'Reopen Mymio':'Install add-on'}</SignalPath>
+      <SignalPath>{phase==='result'?'Reopen Yap!':'Install add-on'}</SignalPath>
       <Pane icon={Music} title="Akustia">
         <div className="tool-art-file" data-wait>
           <Music size={32}/>
           <b>{phase==='input'?'Install':phase==='action'?'Installing…':'Open after restart'}</b>
-          <span>{phase==='input'?'Start the download from Add-ons':phase==='action'?'Mymio checks the downloaded files':'Restart when the card asks for it'}</span>
+          <span>{phase==='input'?'Start the download from Add-ons':phase==='action'?'Yap! checks the downloaded files':'Restart when the card asks for it'}</span>
         </div>
       </Pane>
     </figure>;
@@ -265,6 +264,7 @@ function TimingArt({id,demo,phase}:Props) {
 
 export function renderToolsWorkspaceArt(id:string,demo:ScreenDemo,step:TourStep,phase:WorkspaceArtPhase) {
   const props={id,demo,step,phase};
+  if(id==='settings-appearance')return <AppearanceArt phase={phase} shared={step.to==='Studio'}/>;
   if(id==='menu-addons')return <AddOnsArt {...props}/>;
   if(id==='settings-status'&&step.title==='Set your guide preference')return <WelcomePreference {...props}/>;
   if(id==='observability'||id==='menu-observability'||id==='settings-logs')return <LogArt {...props}/>;

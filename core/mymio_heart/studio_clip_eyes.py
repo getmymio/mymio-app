@@ -49,7 +49,7 @@ def detect(store, folder, meta, start, end, stop, report, *, target=None):
     source = Path(folder) / 'source.media'
     stat = source.stat()
     faces = proposal_available(store)
-    key = json.dumps([2, stat.st_size, stat.st_mtime_ns, width, height, float(start), float(end), target, faces], sort_keys=True)
+    key = json.dumps([3, stat.st_size, stat.st_mtime_ns, width, height, float(start), float(end), target, faces], sort_keys=True)
     path = source.with_name('clip-framing-' + hashlib.sha256(key.encode()).hexdigest() + '.json')
     try:
         cached = json.loads(path.read_text('utf-8'))
@@ -71,6 +71,8 @@ def detect(store, folder, meta, start, end, stop, report, *, target=None):
                '-pix_fmt', 'bgr24', '-threads', '1', '-frames:v', str(min(1200, math.ceil((end-start)*fps))),
                '-f', 'rawvideo', 'pipe:1']
     message = 'Checking scenes, cameras, chat and motion.' if faces else 'Checking scenes, chat and motion.'
+    if target is not None:
+        message = 'Tracking the selected area through the recording.'
     report(1, message)
 
     def analyze(with_faces):
@@ -93,7 +95,7 @@ def detect(store, folder, meta, start, end, stop, report, *, target=None):
         raise ImportCancelled()
     _validate(result, start, end)
     cameras_checked = result.pop('cameras_checked')
-    if not cameras_checked:
+    if not cameras_checked and target is None:
         result['warnings'].append('For automatic cameras, set up or repair local speech analysis. '
                                   'You can place camera boxes manually.')
     if cameras_checked == faces:

@@ -1,11 +1,11 @@
 'use client';
 import Link from '@/components/app-link';
 import dynamic from 'next/dynamic';
-import { application, applicationName, productName, productShortName } from '@/lib/application';
+import { application, applicationName, productName } from '@/lib/application';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {Heart,useHeart} from './heart-context';
 export {useHeart} from './heart-context';
-import { AudioLines, Radio, LayoutGrid, ArrowUpRight, PanelLeftClose, CircleHelp, Check, X, RefreshCw, Monitor, Settings2,FlaskConical,Sparkles } from 'lucide-react';
+import { AudioLines, Radio, CircleCheck, CloudOff, PanelLeftClose, CircleHelp, Check, X, RefreshCw, Monitor, Settings2,FlaskConical,ListChecks } from 'lucide-react';
 import { api, type Checkpoint, type Reference, type Profile, type Health } from '@/lib/api';
 import {MYMIO_RELEASE_TAG} from '@/lib/release';
 import {pollWhileVisible} from '@/lib/visible-polling';
@@ -33,14 +33,25 @@ import {ProductionToolHandoff} from './production-tool-handoff';
 import './workspace-width.css';
 import './ux-journey.css';
 import './visual-system.css';
+import {WorkspaceJump} from './workspace-jump';
+import {ThemePicker} from './workspace-theme';
+import './console.css';
+import './appearance.css';
 const ObservabilityPage=dynamic(()=>import('./observability-page').then(module=>module.ObservabilityPage),{loading:()=> <p className="workspace-loading" role="status">Opening Observability…</p>});
 
 export type View = 'studio' | 'streamer' | 'live' | 'launchpad' | 'voices' | 'models' | 'training' | 'connections' | 'settings'|'sandbox'|'cue-cards'|'chat-lens'|'observability'|'addons';
 const titles: Record<View, string> = { voices: 'My Voices', studio:'Studio', streamer: 'Streamer', live: 'Streamer', launchpad:'Launchpad', connections: 'Streamer', models: 'Voice models & training', training: 'Voice models & training', settings: 'Settings',sandbox:'Speech Sandbox','cue-cards':'Cue Cards','chat-lens':'Chat Lens',observability:'Observability',addons:'Add-ons' };
 let rememberedQueueOpen=false;
+let postponedWithoutSession=false;
+
+function setupDismissed(){
+  try{if(localStorage.getItem('mymio:setup-wizard:v1'))return true;}catch{/* Check this tab independently. */}
+  try{return Boolean(sessionStorage.getItem('mymio:setup-wizard:postponed'));}
+  catch{return postponedWithoutSession;}
+}
 
 export function Workspace({view='voices'}:{view?:View}) {
-  if(view==='launchpad'||view==='cue-cards'||view==='chat-lens')return <ProductionToolHandoff/>;
+  if(view==='launchpad'||view==='cue-cards'||view==='chat-lens')return <ProductionToolHandoff tool={view}/>;
   return <InterfaceModeProvider><AddOnsProvider><WorkspaceContent view={view}/></AddOnsProvider></InterfaceModeProvider>;
 }
 
@@ -110,8 +121,7 @@ function WorkspaceContent({view}:{view:View}) {
     if(wizardChecked||help||watchingGuide||queueOpen||refreshing||connection!=='online'||resourceError)return;
     setWizardChecked(true);
     const voiceHome=view==='voices'&&!window.location.search&&!window.location.hash;
-    if(!voiceHome)return;
-    try{if(!localStorage.getItem('mymio:setup-wizard:v1')&&!sessionStorage.getItem('mymio:setup-wizard:postponed')&&!profiles.length)setWizard(true);}catch{}
+    if(voiceHome&&!profiles.length&&!setupDismissed())setWizard(true);
   },[wizardChecked,help,watchingGuide,queueOpen,refreshing,connection,resourceError,profiles.length,view]);
   const isStreamer = ['streamer', 'live', 'connections'].includes(view);
   const canShowScreenGuide=navReady&&!help&&!wizard&&!queueOpen&&(wizardChecked||connection==='offline'||Boolean(resourceError));
@@ -124,33 +134,41 @@ function WorkspaceContent({view}:{view:View}) {
     <a className="skip-link" href="#main-content">Skip to content</a>
     <div className={`workspace application-${application} ${collapsed ? 'collapsed' : ''}`} data-interface-mode={mode}>
       <aside className="sidebar" aria-label="Workspace navigation">
-        <Link href="/" className="brand" aria-label={`${productName} home`}><span className="brand-mark"><AudioLines size={24}/></span><span>Yap<span className="brand-dot">!</span></span></Link>
-        <div className="workspace-picker"><span className="workspace-avatar">Y</span><div><strong>{productName}</strong><small>Local voice workspace</small></div></div>
+        <div className="brand-row">
+          <Link href="/" className="brand" aria-label={`${productName} home`}>
+            <svg className="brand-mark" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round">
+              <path d="M4 11v7m7-13v19m7-10v17m7-23v13m7-10v4"/>
+            </svg>
+            <span>Yap<span className="brand-dot">!</span></span>
+          </Link>
+          <button className="icon-button collapse-toggle" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} disabled={!navReady} onClick={() => setCollapsed(current => !current)}><PanelLeftClose size={16}/></button>
+        </div>
         <WorkspaceNavigation view={view}/>
-        <div className="sidebar-bottom"><Link className="local-storage-link" href="/settings/#local-data" aria-label="Storage & privacy" title="Storage & privacy"><Monitor size={16}/><span>Storage & privacy</span><ArrowUpRight size={13}/></Link>
+        <div className="sidebar-bottom"><Link className="local-storage-link" href="/settings/#local-data" aria-label="Storage & privacy" title="Storage & privacy"><Monitor size={16}/><span>Storage & privacy</span></Link>
           <Link className={`nav-item ${view === 'settings' ? 'active' : ''}`} href="/settings/" aria-label="Settings" title="Settings" aria-current={view === 'settings' ? 'page' : undefined}><Settings2 size={18}/><span>Settings</span></Link>
           {application==='live'&&<WorkspaceObservabilityLink view={view}/>}
-          <button className="nav-item" aria-label="Help and getting started" title="Help and getting started" disabled={!navReady} onClick={() => setHelp(true)}><CircleHelp size={18}/><span>Help & getting started</span><ArrowUpRight size={14}/></button>
-          <div className="sidebar-footer"><span className="user-avatar">Y</span><div><strong>My personal space</strong><small>{productShortName} · {MYMIO_RELEASE_TAG}</small></div><button className="icon-button" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-expanded={!collapsed} disabled={!navReady} onClick={() => setCollapsed(current => !current)}><PanelLeftClose size={16}/></button></div>
+          <button className="nav-item" aria-label="Help and getting started" title="Help and getting started" disabled={!navReady} onClick={() => setHelp(true)}><CircleHelp size={18}/><span>Help & guides</span></button>
+          <div className="sidebar-footer"><small>Yap! by Mymio</small><small>{MYMIO_RELEASE_TAG}</small></div>
         </div>
       </aside>
       <MobileWorkspaceNavigation view={view} ready={navReady} onHelp={()=>setHelp(true)}/>
       <div className="main-shell">
-        <header className="topbar">
-          <div className="breadcrumbs"><LayoutGrid size={15}/><span className="workspace-app-name">{productShortName}</span><span className="slash">/</span><strong>{titles[view]}</strong></div>
-          <div className="topbar-right">
-            <WorkspaceVoiceCommand/>
-            {speechMissing&&!speechBanner&&view!=='settings'?<SetupRepairLink className="local-pill" label="Review speech setup" fallback={setupReturn}/>:<span className="local-pill" role="status"><span className={`status-dot ${health ? 'online' : ''}`}/>{connection === 'checking' ? 'Connecting…' : health ? speechMissing ? 'Speech setup needed' : 'Connected' : 'Offline'}</span>}
-            <button className="icon-button" aria-label="Refresh connection" title="Refresh connection" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={15} className={refreshing ? 'spin' : undefined}/></button>
-            <button className="icon-button mobile-help" aria-label="Help and getting started" title="Help and getting started" disabled={!navReady} onClick={() => setHelp(true)}><CircleHelp size={15}/></button>
-            <Link href="/settings/" className="icon-button" aria-label="Workspace settings"><Settings2 size={15}/></Link>
-            <button className="icon-button" aria-label="Open setup wizard" title="Setup wizard" onClick={()=>setWizard(true)}><Sparkles size={16}/></button>
-            {application==='live'&&<LiveQueueLauncher open={queueOpen} onOpenChange={setQueueOpen}/>}
-            <ObservabilityToggle/>
-          </div>
-        </header>
-         <main id="main-content" data-view={view} tabIndex={-1}>
-          <InterfaceModeSwitch guide={<TourLauncher key={view} view={view} allowAutomatic={canShowScreenGuide} onOpenChange={setWatchingGuide}/>}/>
+        <main id="main-content" data-view={view} tabIndex={-1}>
+          <header className="topbar interface-view-bar">
+            <WorkspaceJump/>
+            <InterfaceModeSwitch guide={<TourLauncher key={view} view={view} allowAutomatic={canShowScreenGuide} onOpenChange={setWatchingGuide}/>}/>
+            <div className="topbar-right">
+              <WorkspaceVoiceCommand/>
+              {speechMissing&&!speechBanner&&view!=='settings'?<SetupRepairLink className="local-pill" label="Review speech setup" fallback={setupReturn}/>:<span className="local-pill" role="status">{connection==='checking'?null:health?<CircleCheck size={15} aria-hidden="true"/>:<CloudOff size={15} aria-hidden="true"/>}{connection === 'checking' ? 'Connecting…' : health ? speechMissing ? 'Speech setup needed' : 'Connected' : 'Offline'}</span>}
+              <button className="icon-button" aria-label="Refresh connection" title="Refresh connection" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={15} className={refreshing ? 'spin' : undefined}/></button>
+              <button className="icon-button mobile-help" aria-label="Help and getting started" title="Help and getting started" disabled={!navReady} onClick={() => setHelp(true)}><CircleHelp size={15}/></button>
+              <ThemePicker/>
+              <Link href="/settings/" className="icon-button" aria-label="Workspace settings" title="Settings"><Settings2 size={16}/></Link>
+              <button className="icon-button open-setup" aria-label="Open setup wizard" title="Setup wizard" onClick={()=>setWizard(true)}><ListChecks size={17}/><span>Setup</span></button>
+              {application==='live'&&<LiveQueueLauncher open={queueOpen} onOpenChange={setQueueOpen}/>}
+              <ObservabilityToggle/>
+            </div>
+          </header>
           {resourceError && <div className="workspace-feedback is-error" role="alert"><CircleHelp size={18}/><p>{resourceError}</p><button className="button small" disabled={refreshing} onClick={() => void refresh()}>Retry loading</button></div>}
           {connection === 'offline' && <div className="workspace-feedback" role="status"><Radio size={18}/><p><strong>Yap! is offline.</strong> Open the Yap! launcher on Windows or setup.command on Mac, then choose Retry connection.</p><button className="button small" disabled={refreshing} onClick={() => void refresh()}>Retry connection</button><SetupRepairLink label="Setup help" className="text-button" fallback={setupReturn} focusHelp/></div>}
           {speechBanner && <div className="workspace-feedback" role="status"><CircleHelp size={18}/><p><strong>Speech setup needs attention.</strong> Finish setup before generating audio.</p><SetupRepairLink fallback={setupReturn}/></div>}
@@ -171,7 +189,10 @@ function WorkspaceContent({view}:{view:View}) {
       {application==='live'&&<LiveQueueDock open={queueOpen} onClose={()=>setQueueOpen(false)}/>}
       {toast && <div role={toast.error ? 'alert' : 'status'} className={`toast ${toast.error ? 'error' : ''}`} onMouseEnter={() => setToastHover(true)} onMouseLeave={() => setToastHover(false)} onFocus={() => setToastFocus(true)} onBlur={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setToastFocus(false); }}>{toast.error ? <CircleHelp size={18}/> : <Check size={18}/>}<span>{toast.message}</span><button className="icon-button" onClick={() => setToast(null)} aria-label="Dismiss notification"><X size={16}/></button></div>}
       {help && <HelpDialog onClose={() => setHelp(false)} onSetup={()=>{setHelp(false);setWizard(true);}}/>}
-      {wizard && <SetupWizard onClose={()=>{try{sessionStorage.setItem('mymio:setup-wizard:postponed','1');}catch{}setWizard(false);}}/>}
+      {wizard && <SetupWizard onClose={()=>{
+        try{sessionStorage.setItem('mymio:setup-wizard:postponed','1');}catch{postponedWithoutSession=true;}
+        setWizard(false);
+      }}/>}
     </div>
     </ObservabilityProvider>
     </WorkspaceGuideContext.Provider>

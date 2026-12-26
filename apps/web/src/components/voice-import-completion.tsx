@@ -46,7 +46,7 @@ export function ImportedVoiceCompletion({value,profile,reference,online,onSaved}
     <aside className={`voice-extraction-compact status-${current.completion.status}`} aria-label="Imported voice completion">
       <strong>{current.completion.label}</strong>
       <span>{completionLanguage(current.language_id)} · {score===null?'Not scored':`Extraction readiness: ${score}/100`}</span>
-      <p>{current.completion.summary}</p>
+      <details className="extraction-explanation"><summary>What this means</summary><p>{current.completion.summary}</p></details>
       <span>{current.clone_review?.auditioned?'Clone auditioned':'Clone audition pending'}</span>
       <div className="voice-extraction-actions">
         <button type="button" className="button small" disabled={!online||!reference||!current.review_token} onClick={()=>setOpen(true)}>
@@ -91,7 +91,7 @@ function SavedVoiceReviewDialog({profile,reference,value,online,onUpdated,onClos
     catch(failure){if(mounted.current)setError(controller.signal.aborted?'The saved voice could not be checked in time. Keep this dialog and try Refresh again.':failure instanceof Error?failure.message:'The saved voice could not be checked.');}
     finally{clearTimeout(timer);operation.current=null;if(mounted.current)setBusy(false);}
   }
-  return <ChatDialog id={`voice-listening-review-${profile.id}`} title={`Review ${profile.name}`} eyebrow="MYMIO VOICES"
+  return <ChatDialog id={`voice-listening-review-${profile.id}`} title={`Review ${profile.name}`} eyebrow="MY VOICES"
     description="Check the reference first. Audition a fresh sentence to hear how the clone will sound." onClose={()=>{if(!busy)onClose();}}>
     <form onSubmit={event=>void submit(event)} className="voice-listening-review">
       <label>Reference recording<audio controls preload="none" src={mediaUrl(reference.url)} aria-label={`Review reference for ${profile.name}`}/></label>

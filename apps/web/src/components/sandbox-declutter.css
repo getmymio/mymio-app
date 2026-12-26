@@ -6,11 +6,11 @@
 .sandbox-declutter [hidden]{display:none!important}
 .sandbox-declutter .sandbox-heading{align-items:center;margin-bottom:18px}
 .sandbox-declutter .sandbox-heading p{font-size:13px;max-width:68ch}
-.sandbox-private-badge{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:#c4d6c4;font-size:12px;border:1px solid #46594b;padding:7px 10px;border-radius:20px}
+.sandbox-private-badge{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:var(--text);font-size:12px;border:1px solid var(--border);padding:7px 10px;border-radius:20px}
 .sandbox-task-tabs{display:flex;gap:5px;overflow:auto;overscroll-behavior-inline:contain;padding:4px 2px 12px;margin-bottom:18px;border-bottom:1px solid var(--border);scrollbar-width:thin}
-.sandbox-task-tabs>button{flex:1 0 auto;min-height:44px;border:1px solid transparent;border-radius:7px;background:transparent;color:#c1c8cf;padding:10px 14px;font-size:13px;line-height:1.6;white-space:nowrap}
-.sandbox-task-tabs>button[aria-selected=true]{color:#f5c3a7;background:#372b25;border-color:#89654f}
-.sandbox-task-tabs>button:hover:not(:disabled){background:#2a2c2b}
+.sandbox-task-tabs>button{flex:1 0 auto;min-height:44px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted);padding:10px 14px;font-size:13px;line-height:1.6;white-space:nowrap}
+.sandbox-task-tabs>button[aria-selected=true]{color:var(--accent);background:var(--accent-soft);border-color:var(--accent-edge)}
+.sandbox-task-tabs>button:hover:not(:disabled){background:var(--ui-hover)}
 .sandbox-declutter #sandbox-message h2:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 .sandbox-declutter #sandbox-message h2 label{color:inherit;font:inherit}
 .sandbox-focused-flow{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
@@ -35,7 +35,7 @@
 .sandbox-declutter .sandbox-run-actions>.button.primary{min-height:44px;padding-inline:18px}
 .sandbox-persona-compact{display:flex!important;align-items:center;justify-content:space-between;gap:12px;margin:0!important;padding:12px!important}
 .sandbox-persona-compact>div{display:grid;gap:3px;min-width:0}
-.sandbox-persona-compact span{font-size:10px;letter-spacing:.5px;color:#bfd1b9}
+.sandbox-persona-compact span{font-size:10px;letter-spacing:.5px;color:var(--muted)}
 .sandbox-persona-compact strong{font-size:14px;line-height:1.6;overflow-wrap:anywhere}
 .sandbox-persona-compact .button{flex-shrink:0}
 .sandbox-persona-compact>label{flex:1;min-width:0;width:100%;max-width:38rem}
@@ -54,13 +54,13 @@
 .sandbox-recommendations li strong{font-size:13px;overflow-wrap:anywhere}
 .sandbox-recommendations .button{min-height:36px}
 .sandbox-reply-download progress{width:min(100%,18rem);height:7px;accent-color:var(--accent)}
-.sandbox-donor-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;color:#c1c9cd;padding:10px 12px;border:1px solid var(--border);border-radius:6px}
+.sandbox-donor-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);padding:10px 12px;border:1px solid var(--border);border-radius:6px}
 .sandbox-donor-summary>.text-button{min-height:30px;line-height:1.6;font-size:12px}
-.sandbox-result-spoken{font-size:14px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;border:1px solid var(--border);border-radius:7px;background:#171d1f;color:#e5e8e1;margin:12px 0}
+.sandbox-result-spoken{font-size:14px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;border:1px solid var(--border);border-radius:7px;background:var(--panel);color:var(--text);margin:12px 0}
 .sandbox-result-details{border-top:1px solid var(--border);margin:12px 0}
-.sandbox-result-details>summary{cursor:pointer;min-height:44px;padding:12px 0;color:#d7bda9;font-size:12px}
+.sandbox-result-details>summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--accent);font-size:12px}
 .sandbox-result-details .sandbox-text-overview{margin:0 0 16px}
-.sandbox-empty-copy{font-size:13px;line-height:1.8;color:#abb9c3;margin:0;padding:4px 0}
+.sandbox-empty-copy{font-size:13px;line-height:1.8;color:var(--muted);margin:0;padding:4px 0}
 .sandbox-listen-panel .panel-header{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .sandbox-declutter #sandbox-overlay-panel .panel{margin-top:0}
 .sandbox-declutter .audio-generation-review{margin-top:0}
@@ -79,8 +79,8 @@
 .live-chat-dialog:has(#sandbox-inspection-dialog-title) #sandbox-results>.panel-header{display:none}
 .sandbox-dialog-layout{display:grid;gap:16px;min-width:0}
 .sandbox-option-tabs{display:flex;flex-wrap:wrap;gap:7px;padding-bottom:14px;border-bottom:1px solid var(--border)}
-.sandbox-option-tabs>button{padding:8px 11px;min-height:40px;border:1px solid #455258;border-radius:6px;background:#22282b;color:#c7d0d5;font-size:12px;line-height:1.5}
-.sandbox-option-tabs>button[aria-selected=true]{border-color:#b4886a;background:#382e25;color:#f1c5a7}
+.sandbox-option-tabs>button{padding:8px 11px;min-height:40px;border:1px solid var(--border);border-radius:6px;background:var(--panel-raised);color:var(--text);font-size:12px;line-height:1.5}
+.sandbox-option-tabs>button[aria-selected=true]{border-color:var(--accent-edge);background:var(--accent-soft);color:var(--accent)}
 .sandbox-option-panel[hidden]{display:none!important}
 .sandbox-modal-fields{display:grid;gap:13px;min-width:0}
 .sandbox-modal-fields label{display:grid;gap:6px;min-width:0;font-size:12px;line-height:1.8}
@@ -88,20 +88,20 @@
 .sandbox-modal-fields .check-label input{flex-shrink:0;margin-top:4px}
 .sandbox-modal-fields fieldset{min-width:0;border:0;padding:0;margin:0;display:grid;gap:13px}
 .sandbox-modal-fields input,.sandbox-modal-fields textarea,.sandbox-modal-fields select{min-width:0;max-width:100%;font-size:13px;line-height:1.7}
-.sandbox-modal-fields p,.sandbox-modal-fields small{font-size:12px;line-height:1.8;color:#b7c3cc}
+.sandbox-modal-fields p,.sandbox-modal-fields small{font-size:12px;line-height:1.8;color:var(--muted)}
 .sandbox-modal-fields details{min-width:0}
 .sandbox-modal-fields details>summary{min-height:42px;padding:12px 0;font-size:13px;cursor:pointer}
 .sandbox-dialog-actions{position:sticky;bottom:-22px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:18px 0 0;padding:15px 0;background:var(--panel,#1b1e22);border-top:1px solid var(--border)}
 .sandbox-dialog-actions .button,.sandbox-dialog-actions .text-button{min-height:42px;line-height:1.7}
 .sandbox-example-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .sandbox-example-choices>.button{min-height:44px;white-space:normal;font-size:13px;text-align:left}
-.sandbox-declutter :is(button,input,select,textarea,summary):focus-visible{outline:2px solid #eeb391;outline-offset:3px}
+.sandbox-declutter :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--accent-edge);outline-offset:3px}
 .sandbox-extra-tools{flex-basis:100%;min-width:0}
 .sandbox-extra-tools>summary{width:fit-content;padding:10px 0;color:var(--text);cursor:pointer}
 .sandbox-extra-tools>div{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:6px}
 .sandbox-request-error{display:grid;justify-items:start;gap:8px;overflow-wrap:anywhere}
 .sandbox-request-error p,.sandbox-missing-reply p{margin:0}
-.sandbox-request-error:focus-visible{outline:2px solid #eeb391;outline-offset:3px}
+.sandbox-request-error:focus-visible{outline:2px solid var(--ui-error-border);outline-offset:3px}
 .sandbox-missing-reply{display:grid;justify-items:start;gap:6px}
 .sandbox-result-label{display:block;margin-top:12px}
 @media(max-width:650px){.sandbox-declutter .sandbox-heading{gap:10px;align-items:flex-start}.sandbox-declutter .sandbox-heading h1{font-size:27px}.sandbox-private-badge{font-size:10px;padding:6px 8px}.sandbox-task-tabs{gap:4px;margin-inline:-2px}.sandbox-task-tabs>button{padding:9px 11px;font-size:12px}.sandbox-persona-compact{align-items:flex-start;flex-direction:column}.sandbox-task-tools{gap:7px}.sandbox-task-tools>.button{flex:1;justify-content:center;font-size:11px}.sandbox-focused-flow{gap:16px}.sandbox-dialog-actions{bottom:-10px;gap:8px}.sandbox-dialog-actions .text-button{font-size:11px}.sandbox-modal-fields .sandbox-form-grid{grid-template-columns:minmax(0,1fr)}.sandbox-example-choices{grid-template-columns:minmax(0,1fr)}.sandbox-option-tabs>button{font-size:11px;padding:8px}.sandbox-result-spoken{font-size:13px;padding:12px}}

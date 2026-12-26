@@ -91,6 +91,9 @@ def validate(root, identifiers, options=None):
             list(segments)
             assert isinstance(info.language, str)
             del model
+        elif identifier == 'distilhubert-ser':
+            from .studio_voice_emotions import predict
+            predict(models.session(paths['distilhubert_ser_int8.onnx']), np.zeros(32000, dtype=np.float32))
         elif identifier == 'dpdfnet':
             import sherpa_onnx as sherpa
             config = sherpa.OfflineSpeechDenoiserConfig(model=sherpa.OfflineSpeechDenoiserModelConfig(

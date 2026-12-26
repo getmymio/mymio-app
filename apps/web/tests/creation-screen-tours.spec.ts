@@ -169,7 +169,7 @@ test('reviewing media samples explains the listening check without publishing th
 test('Studio guides follow local editor tabs and distinguish advanced captions from simple playback',async({page})=>{
   const heart=await mockHeart(page,{interfaceMode:'advanced'});
   await page.setViewportSize({width:1440,height:900});
-  await page.goto(studio);
+  await page.goto(studio+'?tool=voiceover');
   const edit=page.getByRole('tab',{name:'Edit project',exact:true});
   await expect(edit).toHaveAttribute('aria-selected','true');
   const script=page.getByRole('textbox',{name:'Script',exact:true});

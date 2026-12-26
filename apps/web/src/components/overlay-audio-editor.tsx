@@ -61,7 +61,7 @@ function SoundChannel({channel,mix,inherited,update,active,onPreview,onChangeSou
     const ctrl=new AbortController();setLoading(true);setLoadError('');
     api<AlertSound[]>(endpoint,{signal:ctrl.signal}).then(rows=>{if(!ctrl.signal.aborted)setSounds(rows);})
       .catch(e=>{if(!ctrl.signal.aborted)setLoadError(!intro&&e?.status===404
-        ?'This version of the running Mymio service does not have background tracks. When your stream is finished, quit Mymio from its tray icon, reopen Mymio Live, then retry.'
+        ?'This version of the running Mymio service does not have background tracks. When your stream is finished, choose Quit MyMio Core from the tray, reopen Yap!, then retry.'
         :e instanceof Error?e.message:'The audio library could not be read.');})
       .finally(()=>{if(!ctrl.signal.aborted)setLoading(false);});
     return ()=>ctrl.abort();

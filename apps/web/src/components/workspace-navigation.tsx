@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useRef,useState,type MouseEvent} from 'react';
-import {Activity,ChevronDown,Mic2,Radio,Puzzle,Clapperboard,Globe2,MoreHorizontal,Settings2,CircleHelp,ArrowUpRight,X} from 'lucide-react';
+import {Activity,ChevronDown,Mic2,Radio,Puzzle,FlaskConical,AudioLines,MoreHorizontal,Settings2,CircleHelp,ArrowUpRight,X} from 'lucide-react';
 import Link from './app-link';
 import {application} from '@/lib/application';
 import {addOnIcons,canOpenAddOn} from '@/lib/add-ons';
@@ -18,8 +18,8 @@ const addOnsItem={id:'addons',label:'Add-ons',short:'Add-ons',href:'/addons/',ic
 const items=[
   {id:'voices',label:'My voices',short:'My voices',href:'/voices/',icon:Mic2,group:'work'},
   {id:'streamer',label:'Streamer',short:'Streamer',href:'/streamer/',icon:Radio,group:'work'},
-  {id:'sandbox',label:'Speech sandbox',short:'Sandbox',href:'/sandbox/',icon:Clapperboard,group:'work'},
-  {id:'models',label:'Voice models & training',short:'Voice models',href:'/models/',icon:Globe2,group:'tools'},
+  {id:'sandbox',label:'Speech sandbox',short:'Sandbox',href:'/sandbox/',icon:FlaskConical,group:'work'},
+  {id:'models',label:'Voice models & training',short:'Voice models',href:'/models/',icon:AudioLines,group:'tools'},
   observabilityItem,
 ] as const;
 const selected=(id:string,view:View)=>view===id||(id==='streamer'&&['live','connections'].includes(view))||(id==='models'&&view==='training');
@@ -89,12 +89,12 @@ export function WorkspaceObservabilityLink({view}:{view:View}){
 export function WorkspaceNavigation({view}:{view:View}){
   return <nav aria-label="Main navigation" className="desktop-workspace-navigation">
     <div className="workspace-navigation-group" role="group" aria-labelledby="navigation-work">
-      <p className="nav-label" id="navigation-work">YOUR WORKSPACE</p>
+      <p className="nav-label" id="navigation-work">Workspace</p>
       {items.filter(item=>item.group==='work').map(item=><DesktopNavigationLink key={item.id} item={item} view={view}/>)}
     </div>
     <WorkspaceAddOns view={view}/>
     <div className="workspace-navigation-group" role="group" aria-labelledby="navigation-tools">
-      <p className="nav-label" id="navigation-tools">VOICE TOOLS</p>
+      <p className="nav-label" id="navigation-tools">Voice tools</p>
       {items.filter(item=>item.group==='tools'&&(application!=='live'||item.id!=='observability')).map(item=><DesktopNavigationLink key={item.id} item={item} view={view}/>)}
     </div>
   </nav>;

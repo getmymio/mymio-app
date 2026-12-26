@@ -1,0 +1,108 @@
+.cf-app .cw-shell {
+  display:flex;
+  flex-direction:column;
+  height:100%;
+  gap:14px;
+}
+.cw-workspace {
+  display:grid;
+  grid-template-columns:clamp(244px,25vw,330px) minmax(0,1fr);
+  flex:1;
+  min-height:0;
+  border-top:1px solid var(--border);
+}
+.cw-workspace aside {
+  padding:18px 20px 0 0;
+  border-right:1px solid var(--border);
+}
+.cf-app .cw-stack {
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  align-items:stretch;
+  min-height:0;
+}
+.cw-workspace aside details {
+  border-top:1px solid var(--border);
+  padding:12px 0;
+}
+.cw-workspace summary {
+  cursor:pointer;
+  color:var(--text);
+  font-weight:650;
+  overflow-wrap:anywhere;
+}
+.cw-workspace summary::marker {color:var(--accent)}
+.cw-workspace details[open] > summary {margin-bottom:12px}
+.cw-muted {color:var(--muted);font-size:12px}
+.cw-notice {max-height:4em;overflow:auto}
+.cw-error {color:var(--danger,var(--text));overflow-wrap:anywhere}
+.cw-main {padding:12px 0 0 20px}
+.cw-content {flex:1;padding:0 8px 0 0}
+.cw-empty {
+  height:100%;
+  min-height:200px;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  gap:12px;
+  text-align:center;
+}
+.cw-empty svg {color:var(--accent)}
+.cw-empty p {max-width:42ch}
+.cw-review {
+  display:grid;
+  grid-template-columns:minmax(220px,43%) 1fr;
+  gap:clamp(12px,2vw,28px);
+  align-items:start;
+}
+.cw-review video {
+  width:100%;
+  border-radius:10px;
+  background:black;
+  height:clamp(300px,calc(100dvh - 370px),585px);
+  object-fit:contain;
+}
+.cw-review small, .cw-review p, .cw-transfer div {overflow-wrap:anywhere}
+.cw-review textarea {
+  border:1px solid var(--border);
+  padding:9px;
+  border-radius:7px;
+  background:var(--panel-raised);
+  color:var(--text);
+  font:inherit;
+  resize:vertical;
+  width:100%;
+}
+.cw-picks {overflow-x:auto;padding:12px 0 6px;scrollbar-width:thin}
+.cf-app .cw-picks button {
+  max-width:200px;
+  display:block;
+  flex:none;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.cw-main fieldset {border:0;padding:0;margin:0}
+.cw-fields {display:flex;gap:12px;flex-wrap:wrap}
+.cw-fields label {flex:1 1 120px}
+.cw-main .cw-lineup>div,.cw-transfer {
+  border-top:1px solid var(--border);
+  padding:9px 0;
+}
+.cw-lineup label,.cw-transfer div,.cw-progress span {flex:1;overflow-wrap:anywhere}
+.cf-app .cw-lineup .cw-slot input.cw-time {max-width:230px;flex:0 1 230px}
+.cw-slot label {overflow-wrap:anywhere}
+.cw-slot button {flex-shrink:0}
+.cw-confirm,.cw-progress {
+  padding:14px;
+  background:var(--cf-active);
+  border-radius:8px;
+}
+.cw-workspace progress {height:7px;accent-color:var(--accent);max-width:140px}
+@media (max-width:1000px){
+  .cw-workspace aside {padding-right:10px}
+  .cw-main {padding-left:10px}
+  .cf-app .cf-toolbar {flex-wrap:wrap}
+}

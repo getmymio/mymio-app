@@ -43,6 +43,27 @@ class TrayRepairTests(unittest.TestCase):
         self.locations.stop()
         self.folder.cleanup()
 
+    def test_live_only_export_starts_without_studio_or_neighbouring_lyv(self):
+        page = Path(self.folder.name) / 'apps/live/out/voices/index.html'
+        page.parent.mkdir(parents=True)
+        page.write_text('Voice library')
+        self.tray.worker = None
+        modules = {'pystray': Mock(), 'PIL': Mock()}
+        with patch.dict(sys.modules, modules), patch.object(self.tray, 'acquire', return_value=True), \
+                patch('tray.threading.Thread') as thread, patch('tray.show_error') as dialog:
+            self.tray.run()
+        dialog.assert_not_called()
+        thread.assert_called_once_with(target=self.tray.supervise, daemon=True)
+        modules['pystray'].Icon.return_value.run.assert_called_once()
+
+    def test_missing_live_export_still_offers_repair(self):
+        self.tray.worker = None
+        with patch.object(self.tray, 'acquire', return_value=True), \
+                patch('tray.threading.Thread') as thread, patch('tray.show_error') as dialog:
+            self.tray.run()
+        thread.assert_not_called()
+        self.assertIn('Repair', dialog.call_args.args[0])
+
     def test_owned_real_child_is_reaped_before_setup_can_start(self):
         child = subprocess.Popen([sys.executable, '-u', '-c', "import time; print('owned fixture ready',flush=True); time.sleep(60)"], stdout=subprocess.PIPE, text=True, creationflags=CREATE_NO_WINDOW, start_new_session=os.name != 'nt')
         self.children.append(child)

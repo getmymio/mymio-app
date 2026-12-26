@@ -2,7 +2,7 @@
 .streamer-connections .streamer-connection-readiness>div{font-size:12px;line-height:1.5}
 .connection-provider-navigation{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}
 .connection-provider-navigation>a{justify-content:flex-start;min-height:54px;flex:1 1 250px;white-space:normal;text-align:left}
-.streamer-connections .connection-provider-navigation>a.button[aria-current="true"]{border-color:var(--accent);background:#352b28;color:var(--text)}
+.streamer-connections .connection-provider-navigation>a.button[aria-current="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
 .connection-provider-navigation>a[aria-current="true"]>span:nth-child(2){font-weight:600}
 .connection-provider-navigation>a>span:nth-child(2){flex:1}
 .connection-provider-navigation small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}

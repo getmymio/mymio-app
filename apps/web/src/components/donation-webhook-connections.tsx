@@ -55,7 +55,7 @@ const providers:Record<WebhookProvider,ProviderDetails>={
     help:'https://wiki.streampay.pl/pl/api/webhooks',
     dashboard:'https://panel.streampay.pl',
     setup:'In StreamPay, open Webhooks (Webhooki) and add this URL for message:new. Edit that webhook to copy the signing key (Klucz sygnatury).',
-    test:'You can preview the look and sound of an alert in Greenroom without making a payment.',
+    test:'You can preview the look and sound of an alert in Speech sandbox without making a payment.',
     ...paidTipModeHelp,
   },
   tipped:{
@@ -63,7 +63,7 @@ const providers:Record<WebhookProvider,ProviderDetails>={
     help:'https://tipped.pl/blog/webhook-integracja-wplat-w-czasie-rzeczywistym',
     dashboard:'https://panel.tipped.pl/api',
     setup:'Copy this private URL and enable the webhook in Mymio. Then open API in the Tipped dashboard and save it as the webhook address.',
-    test:'You can preview the look and sound of an alert in Greenroom without making a payment.',
+    test:'You can preview the look and sound of an alert in Speech sandbox without making a payment.',
     ...paidTipModeHelp,
   },
 };

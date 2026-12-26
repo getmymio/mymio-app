@@ -1,2 +1,8 @@
 *.command text eol=lf
 *.sh text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+/.agents export-ignore
+/.claude export-ignore
+/.codex export-ignore
+/AGENTS.md export-ignore

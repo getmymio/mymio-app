@@ -1,7 +1,7 @@
 """Own the local server lifecycle from a system tray, without a console."""
 from __future__ import annotations
 
-from contextlib import closing
+from contextlib import closing, ExitStack
 from http.client import HTTPSConnection, HTTPException
 import ipaddress
 import json
@@ -21,14 +21,26 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "bootstrap"))
 from setup_gui import (  # noqa: E402
-    CREATE_NO_WINDOW, PRODUCT_NAME, local_port_in_use, runtime_env, show_error, stop_process_tree,
+    CREATE_NO_WINDOW, live_available, local_port_in_use, runtime_env, show_error, stop_process_tree,
 )
+from desktop_core import LyvWorker, find_lyv  # noqa: E402
+from desktop_home import start_home  # noqa: E402
 
 BASE = "http://127.0.0.1:8765"
 NAMED_ORIGIN = "http://mymio.localhost:8765"
 FRIENDLY_ORIGIN = "https://mymio.local"
 HOME = BASE + "/live/voices/"
 LOG = ROOT / ".runtime" / "logs" / "heart.log"
+CORE_NAME = "MyMio Core"
+
+
+def log_failure() -> None:
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with LOG.open("a", encoding="utf-8") as output:
+            traceback.print_exc(file=output)
+    except OSError:
+        pass
 
 
 def read_health(response) -> dict | None:
@@ -89,7 +101,13 @@ def heart_port_in_use() -> bool:
 
 
 class MymioTray:
-    def __init__(self) -> None:
+    def __init__(self, *, from_lyv: bool = False) -> None:
+        self.from_lyv = from_lyv
+        self.lyv_root = find_lyv(ROOT)
+        self.worker = LyvWorker(self.lyv_root, ROOT, LOG.parent) if self.lyv_root else None
+        self.home_server = None
+        self.heart_failed = False
+        self.quiz_failed = False
         self.home_path = "/studio/voices/" if os.getenv("MYMIO_LAUNCH_APP") == "studio" else "/live/voices/"
         self.server: subprocess.Popen[bytes] | None = None
         self.stopping = threading.Event()
@@ -112,6 +130,9 @@ class MymioTray:
             self.lock.listen(1)
             return True
         except OSError:
+            if self.from_lyv:
+                self.lock.close()
+                return False
             if healthy():
                 self.open_page(self.home_path)
             else:
@@ -119,34 +140,138 @@ class MymioTray:
             self.lock.close()
             return False
 
+    def update_title(self) -> None:
+        if not self.icon:
+            return
+        offline = []
+        if self.heart_failed:
+            offline.append("Yap!")
+        if self.quiz_failed:
+            offline.append("Trivioza")
+        status = " / ".join(offline) + " unavailable" if offline else ("Ready" if self.ready.is_set() else "Starting")
+        self.icon.title = f"{CORE_NAME} · {status}"
+
+    def ensure_quiz(self) -> None:
+        if not self.worker:
+            return
+        try:
+            self.worker.start()
+            self.quiz_failed = False
+        except Exception:
+            self.quiz_failed = True
+            log_failure()
+
+    def start_services(self) -> None:
+        # Neither the desktop links nor quizzes depend on model startup.
+        with self.lifecycle_lock:
+            if self.stopping.is_set():
+                return
+            self.ensure_quiz()
+            try:
+                self.home_server = start_home(self.lyv_root)
+            except Exception:
+                log_failure()
+        self.start_server()
+
+    def check_children(self) -> None:
+        with self.lifecycle_lock:
+            if self.stopping.is_set():
+                return
+            if self.server is not None and self.server.poll() is not None:
+                self.server = None
+                if not healthy():
+                    self.ready.clear()
+                    self.heart_failed = True
+                    self.update_title()
+            if self.worker and self.worker.lost_worker():
+                self.quiz_failed = True
+                self.update_title()
+
+    def supervise(self) -> None:
+        self.start_services()
+        while not self.stopping.wait(3):
+            self.check_children()
+
+    def heart_ready(self) -> None:
+        with self.lifecycle_lock:
+            if self.stopping.is_set():
+                return
+            self.ready.set()
+            self.heart_failed = False
+            self.update_title()
+        if not self.from_lyv:
+            self.open_voices()
+
     def start_server(self) -> None:
         try:
             with self.lifecycle_lock:
                 if self.stopping.is_set():
                     return
                 if healthy():
-                    self.ready.set()
-                    self.open_voices()
+                    self.heart_ready()
                     return
+                if heart_port_in_use():
+                    raise RuntimeError("Port 8765 is busy. Check the existing Heart service before opening Yap! again.")
                 LOG.parent.mkdir(parents=True, exist_ok=True)
                 self.log_file = LOG.open("ab", buffering=0)
-                self.server = subprocess.Popen([sys.executable, "-m", "uvicorn", "mymio_heart.app:app", "--host", "127.0.0.1", "--port", "8765"], cwd=ROOT, env=runtime_env(), stdout=self.log_file, stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW, start_new_session=os.name != "nt")
+                env = runtime_env()
+                env["MYMIO_DESKTOP_HOME"] = self.home_server.home_url if self.home_server else ""
+                self.server = subprocess.Popen([sys.executable, "-m", "uvicorn", "mymio_heart.app:app", "--host", "127.0.0.1", "--port", "8765"], cwd=ROOT, env=env, stdout=self.log_file, stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW, start_new_session=os.name != "nt")
             deadline = time.monotonic() + 60
             while not self.stopping.wait(0.3):
                 if healthy():
-                    self.ready.set()
-                    if self.icon:
-                        self.icon.title = f"{PRODUCT_NAME} · Ready"
-                    self.open_voices()
+                    self.heart_ready()
                     return
                 if self.server.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError("The local Heart server could not start.\n\nOpen setup to repair the installation.\nDetails: " + str(LOG))
         except Exception as error:
-            LOG.parent.mkdir(parents=True, exist_ok=True)
-            with LOG.open("a", encoding="utf-8") as output:
-                output.write(traceback.format_exc())
-            show_error(str(error))
-            self.stop()
+            log_failure()
+            if self.stopping.is_set():
+                return
+            self.heart_failed = True
+            self.update_title()
+            if not self.from_lyv:
+                show_error(str(error))
+
+    def open_home(self, *args) -> None:
+        if self.home_server is not None:
+            webbrowser.open(self.home_server.home_url)
+        else:
+            show_error("MyMio Home is unavailable. Check the local home port or open an app from the tray.")
+
+    def setup_local_alias(self, *args) -> None:
+        if os.name != "nt" or self.stopping.is_set():
+            return
+        powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        try:
+            subprocess.Popen([str(powershell), "-NoProfile", "-ExecutionPolicy", "RemoteSigned",
+                              "-File", str(ROOT / "bootstrap" / "desktop_alias.ps1")],
+                             cwd=ROOT, creationflags=CREATE_NO_WINDOW)
+        except OSError as error:
+            show_error(f"Could not open desktop name setup.\n\n{error}")
+
+    def launch_lyv(self, switch: str = "") -> None:
+        with self.lifecycle_lock:
+            if self.stopping.is_set():
+                return
+            if not self.worker:
+                show_error("Install Lyv! beside Yap! or set MYMIO_LYV_ROOT and restart MyMio Core.")
+                return
+            self.ensure_quiz()
+            self.update_title()
+            try:
+                self.worker.launch(switch)
+            except OSError as error:
+                show_error(f"Lyv! could not open. Check the Lyv! installation and PowerShell.\n\n{error}")
+
+    def open_lyv(self, *args) -> None:
+        self.launch_lyv()
+
+    def open_quiz(self, *args) -> None:
+        self.launch_lyv("-Trivioza")
+
+    def open_launchpad(self, *args) -> None:
+        self.launch_lyv("-Launchpad")
 
     def open_page(self, path: str) -> None:
         webbrowser.open(browser_origin() + path)
@@ -154,6 +279,8 @@ class MymioTray:
     def open_voices(self, *args) -> None:
         if self.ready.is_set():
             self.open_page(self.home_path)
+        elif self.heart_failed:
+            show_error("Yap! is unavailable. Check the Heart log or choose Setup / repair.")
 
     def open_studio(self, *args) -> None:
         if self.ready.is_set():
@@ -211,14 +338,19 @@ class MymioTray:
             subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(folder)])
 
     def stop(self, *args) -> None:
-        if not self.stop_lock.acquire(blocking=False):
+        if self.stopping.is_set() or not self.stop_lock.acquire(blocking=False):
             return
         try:
-            if self.stopping.is_set():
-                return
             self.stopping.set()
             self.ready.clear()
-            with self.lifecycle_lock:
+            # Run every cleanup even if one service fails to stop.
+            with self.lifecycle_lock, ExitStack() as cleanup:
+                if self.home_server is not None:
+                    cleanup.callback(self.home_server.server_close)
+                    cleanup.callback(self.home_server.shutdown)
+                    self.home_server = None
+                if self.worker:
+                    cleanup.callback(self.worker.stop)
                 if self.server is not None:
                     stop_process_tree(self.server)
                     if self.server.poll() is None:
@@ -226,11 +358,9 @@ class MymioTray:
             self.ready.clear()
         except Exception as error:
             self.shutdown_failure = error
-            LOG.parent.mkdir(parents=True, exist_ok=True)
-            with LOG.open("a", encoding="utf-8") as output:
-                output.write(traceback.format_exc())
+            log_failure()
             if not self.repair_requested.is_set():
-                show_error(f"Yap! could not finish stopping Heart.\n\n{error}\n\nDetails: {LOG}")
+                show_error(f"MyMio Core could not finish stopping a service.\n\n{error}\n\nDetails: {LOG}")
         finally:
             if self.icon:
                 self.icon.stop()
@@ -242,8 +372,8 @@ class MymioTray:
     def run(self) -> None:
         if not self.acquire():
             return
-        if not all((ROOT / "apps" / name / "out" / "voices" / "index.html").is_file() for name in ("studio", "live")):
-            show_error("The Yap! workspace has not been built. Open setup and choose Repair or change installation, then apply your choices.")
+        if not self.worker and not live_available(ROOT):
+            show_error("Yap! is missing its Live workspace. Run setup again and choose Repair and open Yap!.")
             self.lock.close()
             return
         try:
@@ -253,18 +383,24 @@ class MymioTray:
             brush = ImageDraw.Draw(artwork)
             for x, height in ((12, 19), (22, 32), (32, 44), (42, 27), (52, 17)):
                 brush.rounded_rectangle((x - 3, (64 - height) / 2, x + 3, (64 + height) / 2), radius=3, fill="#ef957f")
-            self.icon = pystray.Icon("mymio", artwork, f"{PRODUCT_NAME} · Starting", pystray.Menu(
-                pystray.MenuItem("Open My Voices", self.open_voices, default=True),
+            self.icon = pystray.Icon("mymio", artwork, f"{CORE_NAME} · Starting", pystray.Menu(
+                pystray.MenuItem("Open MyMio Home", self.open_home, default=True),
+                pystray.MenuItem("Set up mymio.local on this PC", self.setup_local_alias, visible=os.name == "nt"),
+                pystray.MenuItem("Open Lyv!", self.open_lyv, enabled=bool(self.worker)),
+                pystray.MenuItem("Trivioza", self.open_quiz, enabled=bool(self.worker)),
+                pystray.MenuItem("Launchpad", self.open_launchpad, enabled=bool(self.worker)),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem("Open My Voices", self.open_voices),
                 pystray.MenuItem("Open Studio", self.open_studio),
                 pystray.MenuItem("Open Live alerts", self.open_live),
                 pystray.MenuItem("Manage extensions", self.open_extensions),
                 pystray.MenuItem("Setup / repair", self.open_setup),
                 pystray.MenuItem("Open logs", self.open_logs),
                 pystray.Menu.SEPARATOR,
-                pystray.MenuItem("Quit Yap!", self.stop),
+                pystray.MenuItem("Quit MyMio Core", self.stop),
             ))
             self.startup_started = True
-            threading.Thread(target=self.start_server, daemon=True).start()
+            threading.Thread(target=self.supervise, daemon=True).start()
             self.icon.run()
         except Exception as error:
             # Desktop environments without tray support still get a GUI-owned
@@ -273,16 +409,26 @@ class MymioTray:
             if self.stopping.is_set():
                 return
             self.fallback_window = tk.Tk()
-            self.fallback_window.title(f"{PRODUCT_NAME} · Local engine")
-            self.fallback_window.geometry("350x230")
-            tk.Label(self.fallback_window, text="Yap! is running locally", font=("Arial", 16)).pack(pady=22)
+            self.fallback_window.title(CORE_NAME)
+            tk.Label(self.fallback_window, text="MyMio Core", font=("Arial", 16)).pack(padx=48, pady=18)
+            tk.Button(self.fallback_window, text="Open MyMio Home", command=self.open_home).pack()
+            if os.name == "nt":
+                tk.Button(self.fallback_window, text="Set up mymio.local on this PC", command=self.setup_local_alias).pack()
+            if self.worker:
+                tk.Button(self.fallback_window, text="Open Lyv!", command=self.open_lyv).pack()
+                tk.Button(self.fallback_window, text="Trivioza", command=self.open_quiz).pack()
+                tk.Button(self.fallback_window, text="Launchpad", command=self.open_launchpad).pack()
             tk.Button(self.fallback_window, text="Open My Voices", command=self.open_voices).pack()
+            tk.Button(self.fallback_window, text="Open Studio", command=self.open_studio).pack()
+            tk.Button(self.fallback_window, text="Open Live alerts", command=self.open_live).pack()
             tk.Button(self.fallback_window, text="Manage extensions", command=self.open_extensions).pack(pady=(8, 0))
-            tk.Button(self.fallback_window, text="Quit Yap!", command=self.stop).pack(pady=12)
+            tk.Button(self.fallback_window, text="Setup / repair", command=self.open_setup).pack()
+            tk.Button(self.fallback_window, text="Open logs", command=self.open_logs).pack()
+            tk.Button(self.fallback_window, text="Quit MyMio Core", command=self.stop).pack(pady=12)
             self.fallback_window.protocol("WM_DELETE_WINDOW", self.stop)
             if not self.startup_started:
                 self.startup_started = True
-                threading.Thread(target=self.start_server, daemon=True).start()
+                threading.Thread(target=self.supervise, daemon=True).start()
             def poll_stop():
                 if self.stopping.is_set():
                     self.fallback_window.destroy()
@@ -297,10 +443,11 @@ class MymioTray:
 
 if __name__ == "__main__":
     try:
-        MymioTray().run()
+        MymioTray(from_lyv="--from-lyv" in sys.argv[1:]).run()
     except Exception as error:
         LOG.parent.mkdir(parents=True, exist_ok=True)
         with LOG.open("a", encoding="utf-8") as output:
             output.write(traceback.format_exc())
-        show_error(f"Yap! could not open.\n\n{error}\n\nDetails: {LOG}")
+        if "--from-lyv" not in sys.argv[1:]:
+            show_error(f"MyMio Core could not open.\n\n{error}\n\nDetails: {LOG}")
         sys.exit(1)

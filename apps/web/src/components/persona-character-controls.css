@@ -82,7 +82,7 @@
   min-width: 0;
   height: clamp(165px, 26vh, 224px);
   isolation: isolate;
-  border: 1px solid #778592;
+  border: 1px solid var(--ui-field-border);
   border-radius: 9px;
   background:
     linear-gradient(90deg, #bdc7d41c 1px, transparent 1px) 0 0 / 25% 25%,
@@ -123,8 +123,8 @@
   left: 50%;
   width: 7px;
   height: 7px;
-  border: 1px solid #cbd3dd;
-  background: #1a222c;
+  border: 1px solid var(--ui-field-border);
+  background: var(--panel);
 }
 
 .persona-character-point {
@@ -133,8 +133,8 @@
   top: var(--persona-point-y);
   width: 17px;
   height: 17px;
-  border: 2px solid #ffdfd5;
-  background: #ad513e;
+  border: 2px solid var(--accent-edge);
+  background: var(--accent-soft);
   box-shadow: 0 0 0 3px #1b1d26, 0 0 0 5px #ffac9570;
 }
 

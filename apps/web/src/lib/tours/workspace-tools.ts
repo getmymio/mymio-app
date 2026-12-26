@@ -9,8 +9,13 @@ function guide(id:string,title:string,...steps:Tour['steps']):Tour {
   return {id,title,steps};
 }
 
+const appearance=guide('settings-appearance','Choose a workspace color scheme',
+  step('Compare the three schemes','Open Appearance in Settings or use the palette in the top bar. Each waveform shows the colors you’ll see in the app.','design','Color scheme','Three previews'),
+  step('Try a lighter workspace','Select Light desk to switch immediately. The check mark shows which scheme is active. Your OBS overlays keep their own colors.','settings','Audio console','Light desk'),
+  step('Take the look into Studio','Open Studio in the same browser. Live and Studio share the choice, even after a refresh. Change it from either window.','connect','Live','Studio'));
+
 const status=guide('settings-status','Check your setup',
-  step('Check the connection','Choose Check connection to see whether Mymio can reach the local speech engine.','connect','This computer','Speech engine'),
+  step('Check the connection','Choose Check connection to see whether Yap! can reach the local speech engine.','connect','This computer','Speech engine'),
   step('Read the results','Look under Speech runtime, Speech models and Audio tools to find what is ready or missing.','inspect','Installed tools','Status'),
   step('Continue or repair','Follow Your next step when the tools are ready. Open Setup help if a component needs repair.','route','Status','Next step'));
 const processor=guide('settings-processor','Choose how speech runs',
@@ -30,11 +35,11 @@ const trial=guide('settings-experiment','Compare an experimental engine',
   step('Prepare a fair comparison','Choose a saved voice and review the calibration and comparison sentences.','edit','Same voice','Same text'),
   step('Compare the trial','Start the local trial when ready. Use the results to compare timing and sound.','wave','Original','Trial'));
 const expression=guide('settings-expression','Set how messages are spoken',
-  step('Check speaking styles','Read the status under Automatic speaking styles to see how Mymio can interpret a message.','inspect','Message','Style cues'),
+  step('Check speaking styles','Read the status under Automatic speaking styles to see how Yap! can interpret a message.','inspect','Message','Style cues'),
   step('Choose when to use them','Set whether to analyse donations and AI replies. Your voice recordings supply the available styles.','settings','Style cues','Voice'),
-  step('Test a sentence','Save voice expression after a change. Try the same sentence in Greenroom and listen.','wave','Sentence','Preview'));
+  step('Test a sentence','Save voice expression after a change. Try the same sentence in Speech sandbox and listen.','wave','Sentence','Preview'));
 const privacy=guide('settings-data','Find your saved work',
-  step('Find workspace files','Your local data explains where Mymio keeps saved recordings, generated audio and models.','storage','Workspace','Local files'),
+  step('Find workspace files','Your local data explains where Yap! keeps saved recordings, generated audio and models.','storage','Workspace','Local files'),
   step('Identify browser drafts','Unfinished My Voices recordings stay in this browser for up to seven days.','inspect','Browser','Draft'),
   step('Keep a recording','Save the recording in My Voices or download its WAV while the draft is available.','capture','Draft','Saved recording'));
 const logs=guide('settings-logs','Choose how to follow activity',
@@ -42,7 +47,7 @@ const logs=guide('settings-logs','Choose how to follow activity',
   step('Choose whether to keep history','Save log history on this computer lets you look up past events later.','storage','New events','History'),
   step('Save and open','Choose Save logging preferences, then use the log icon to open the drawer.','inspect','Log icon','Recent events'));
 const history=guide('observability','Find out what happened',
-  step('Find the operation','Operations and progress shows what Mymio is working on and which stage it has reached.','queue','Operations','Current stage'),
+  step('Find the operation','Operations and progress shows what Yap! is working on and which stage it has reached.','queue','Operations','Current stage'),
   step('Narrow the history','Enter a search term or select a log level, then choose Apply filters.','inspect','All events','Matches'),
   step('Keep the evidence','Use Pause live to read an entry. Download displayed logs saves the filtered entries for later.','storage','Matches','Saved log'));
 const models=guide('speech-models','Prepare a speech model',
@@ -82,6 +87,7 @@ export function workspaceToolsTour(ctx:TourContext):Tour|null {
   if(view==='observability')return history;
   if(view==='settings'){
     const section=root.querySelector('#settings-sections [aria-current]')?.getAttribute('href');
+    if(section==='#appearance')return appearance;
     if(section==='#processing'){
       const panel=root.querySelector('[aria-label="Performance controls"] [aria-current]')?.getAttribute('href');
       return panel==='#model-memory'?memory:panel==='#speech-backend'?backend:panel==='#runtime-experiments'?trial:processor;
@@ -96,7 +102,7 @@ export function workspaceToolsTour(ctx:TourContext):Tour|null {
     if(selected==='true'||(selected==null&&view==='training')){
       if(!advanced)return guide('training-intro','Choose how to make your voice',
         step('Start with a recording','Open My Voices to make a voice from a short recording and its exact words.','capture','Recording','My Voices'),
-        step('Try a private preview','Save your voice and test a sentence in Greenroom to hear how it sounds.','play','Sentence','Private preview'),
+        step('Try a private preview','Save your voice and test a sentence in Speech sandbox to hear how it sounds.','play','Sentence','Private preview'),
         step('Explore training if you need it','For a separate trained adapter, switch to Advanced on the Fine-tuning screen and check this computer’s training readiness.','settings','Advanced','Fine-tuning'));
       const buttons=Array.from(root.querySelectorAll('[aria-label="Fine-tuning steps"] button'));
       return trainingSteps[Math.max(0,buttons.findIndex(button=>button.getAttribute('aria-current')==='step'))]??trainingSteps[0];

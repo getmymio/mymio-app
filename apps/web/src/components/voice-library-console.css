@@ -1,0 +1,154 @@
+/* The player, readiness and actions line up across profiles. The entire
+   library has one frame so it can be scanned like a list of tracks. */
+.workspace main .tool-page-heading.voice-library-heading { margin-bottom:12px; align-items:center }
+#voice-library-sections { gap:4px; margin-bottom:16px }
+#voice-library-sections button { border-radius:0; font-weight:500; padding-inline:13px }
+#voice-library-sections button span { background:none; padding:0; font-size:12px; font-variant-numeric:tabular-nums }
+#my-voice-profiles { min-width:0; container:library / inline-size }
+#my-voice-profiles .roster-toolbar,
+#my-voice-profiles .roster-actions,
+#my-voice-profiles .roster-extras,
+#my-voice-profiles .roster-facts,
+#my-voice-profiles .roster-status,
+#my-voice-profiles .roster-title {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0;
+}
+#my-voice-profiles .voice-extraction-compact {
+  flex-direction:row; align-items:center; gap:6px 14px; flex-wrap:wrap;
+  margin:10px 0 0 55px; padding:8px 12px; background:var(--ui-field); border-color:var(--border)
+}
+#my-voice-profiles .voice-extraction-compact :is(span, strong, summary, a) {font-size:12px; line-height:1.5}
+#my-voice-profiles .voice-extraction-compact.status-needs_attention {border-color:var(--ui-error-border)}
+#my-voice-profiles .voice-extraction-compact:not(.status-ready_to_use) > strong {color:var(--ui-warning)}
+#my-voice-profiles .voice-extraction-actions {display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin:0 0 0 auto}
+#my-voice-profiles .extraction-explanation {order:2; color:var(--muted)}
+#my-voice-profiles .extraction-explanation[open] {width:100%}
+#my-voice-profiles .extraction-explanation p {font-size:13px; margin:6px 0 0}
+@container library (max-width: 880px) {
+  #my-voice-profiles .voice-extraction-compact {margin-left:0}
+  #my-voice-profiles .voice-extraction-actions {margin-left:0}
+}
+
+#my-voice-profiles .roster-toolbar { margin-bottom:14px; justify-content:flex-end }
+#my-voice-profiles .roster-toolbar select { width:auto; padding-block:0; min-height:39px; font-size:13px; margin:0 }
+#my-voice-profiles .roster-toolbar > button { min-height:39px }
+#my-voice-profiles .voice-package-toolbar-status { flex-basis:100%; text-align:right }
+#my-voice-profiles .library-search,
+#reference-recordings .library-search { margin:0; display:flex; flex:1 1 245px; align-items:center; gap:8px; min-width:0; font-variant-numeric:tabular-nums }
+#my-voice-profiles .library-search label,
+#reference-recordings .library-search label { margin:0; min-width:0; flex:1 1 auto }
+#my-voice-profiles .library-search input,
+#reference-recordings .library-search input { width:100%; min-height:39px; margin:0 }
+#my-voice-profiles .library-search > span { margin-right:8px; color:var(--muted); white-space:nowrap }
+#my-voice-profiles .library-no-results { padding:26px 0; text-align:center }
+#my-voice-profiles .library-no-results p { margin-bottom:10px }
+
+#my-voice-profiles .voice-list:not(:empty) {
+  display:block; margin:0; border:1px solid var(--border); border-radius:9px; background:var(--panel);
+}
+#my-voice-profiles .voice-card.roster-row {
+  padding:16px 18px 9px; background:transparent; display:block; min-width:0; margin:0;
+  border:none; border-radius:0; scroll-margin-block-start:90px; overflow-wrap:anywhere;
+}
+#my-voice-profiles .roster-row + .roster-row { border-top:1px solid var(--border) }
+#my-voice-profiles .roster-row:focus-within,
+#my-voice-profiles .roster-row:hover { background:color-mix(in srgb,var(--panel-raised) 44%,transparent) }
+#my-voice-profiles .roster-row[data-requested],
+#my-voice-profiles .roster-row:has(.roster-play[data-playing=true]) { background:var(--accent-soft); outline:1px solid var(--accent-edge); outline-offset:-1px }
+#my-voice-profiles .roster-main { display:grid; grid-template-columns:minmax(0,1fr) 130px auto; gap:14px; align-items:center }
+#my-voice-profiles .voice-profile-readiness { display:contents; background:transparent }
+#my-voice-profiles .roster-main .roster-issue { grid-column:1/-1; grid-row:2; margin-block:0 }
+#my-voice-profiles .roster-actions { grid-area:1/3 }
+#my-voice-profiles .roster-title { flex-wrap:nowrap; gap:13px }
+#my-voice-profiles .roster-play {
+  display:grid; place-items:center; flex:0 0 42px; width:42px; height:42px; padding:0;
+  border-radius:50%; background:var(--ui-field); border:1px solid var(--border); color:var(--accent);
+  transition:background-color 130ms,color 130ms;
+}
+#my-voice-profiles span.roster-play { color:var(--muted) }
+#my-voice-profiles button.roster-play:hover,
+#my-voice-profiles .roster-play[data-playing=true] { background:var(--accent); color:var(--accent-ink) }
+#my-voice-profiles .roster-name { min-width:0 }
+#my-voice-profiles .roster-name h3 { margin:0; font-size:16px; font-weight:600; color:var(--text); line-height:1.35; overflow-wrap:anywhere }
+#my-voice-profiles .roster-facts { margin-top:4px; gap:2px 10px; font-variant-numeric:tabular-nums; font-size:12px; color:var(--muted) }
+#my-voice-profiles .roster-facts span + span { border-left:1px solid var(--border); padding-left:10px }
+#my-voice-profiles .roster-status { color:var(--accent); font-size:13px; font-weight:500; gap:6px; flex-wrap:nowrap }
+#my-voice-profiles .roster-status[data-problem=true],
+#my-voice-profiles .roster-issue { color:var(--warning,var(--text)) }
+#my-voice-profiles .roster-actions { gap:6px }
+#my-voice-profiles .roster-actions .button { min-height:36px; white-space:normal; margin:0 }
+#my-voice-profiles .roster-actions .roster-test { color:var(--accent); background:var(--accent-soft); border-color:transparent }
+#my-voice-profiles .roster-actions .roster-test:enabled:hover,
+#my-voice-profiles .roster-actions a.roster-test:hover { color:var(--accent-ink); background:var(--accent) }
+#my-voice-profiles :is(.roster-note,.roster-issue) { margin:9px 0 4px 55px; font-size:13px; line-height:1.5 }
+#my-voice-profiles .roster-note { color:var(--muted) }
+#my-voice-profiles :is(.roster-note,.roster-issue) a { color:inherit; text-decoration:underline; text-underline-offset:3px }
+#my-voice-profiles .roster-extras { gap:0 19px; margin:6px 0 0 55px }
+#my-voice-profiles .roster-extras > details { max-width:100%; margin:0; padding:0; border:0; background:none; min-width:0 }
+#my-voice-profiles .roster-extras > details[open] { flex-basis:100%; padding-bottom:12px }
+#my-voice-profiles .roster-extras > details > summary,
+#my-voice-profiles a.roster-live { min-height:32px; padding:6px 0; font-size:12px; font-weight:500; color:var(--muted); line-height:20px }
+#my-voice-profiles .roster-extras > details > summary::marker { font-size:10px }
+#my-voice-profiles .roster-extras > details > summary span { font-weight:400; margin-left:4px }
+#my-voice-profiles a.roster-live { margin-left:auto; text-decoration:underline; text-underline-offset:3px }
+#my-voice-profiles .roster-extras > details[open] > summary,
+#my-voice-profiles .roster-extras > details > summary:hover,
+#my-voice-profiles a.roster-live:hover { color:var(--text) }
+#my-voice-profiles .roster-more .button { margin:5px 6px 0 0 }
+#my-voice-profiles .voice-reference-player audio { max-width:600px }
+#my-voice-profiles .voice-reference-player strong { color:var(--text) }
+#my-voice-profiles .voice-reference-player span { color:var(--muted) }
+
+#my-voice-profiles .voice-first-start { margin:0; padding:clamp(18px,3cqi,36px); background:var(--panel); border:1px solid var(--border); border-radius:9px }
+#my-voice-profiles .voice-start-intro { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); align-items:center; gap:24px; margin-bottom:22px }
+#my-voice-profiles .voice-start-intro h2 { font-size:clamp(21px,2.4cqi,30px); line-height:1.18; letter-spacing:-.025em; color:var(--text); margin:0 }
+#my-voice-profiles .voice-start-intro p { margin:12px 0 20px; color:var(--muted); font-size:14px; line-height:1.55; max-width:46ch }
+#my-voice-profiles .voice-start-intro .button { min-height:44px }
+#my-voice-profiles .voice-ribbon { width:100%; max-width:480px; color:var(--accent); justify-self:end }
+
+#voice-library-panel-create .tool-grid.voices-create-grid,
+#voice-library-panel-create .voice-workflow-stage .voice-source-options { max-width:none; gap:16px }
+#voice-library-panel-create .add-voice-source-heading h2 { font-size:17px }
+#voice-library-panel-create .voice-source-choice > :is(p,small),
+#voice-library-panel-create .voice-profile-create-intro,
+#voice-library-panel-create .voice-source-choice .voice-simple-script :is(p,small),
+#reference-recordings .reference-card > p:not(.notice),
+#reference-recordings .reference-card .section-row small { color:var(--muted) }
+#voice-library-panel-create .voice-source-choice:not(.is-dragging) { border-color:var(--border); background:var(--panel-raised) }
+#voice-library-panel-create .voice-source-choice.is-dragging { background:var(--accent-soft) }
+#add-voice-sources button { border-radius:8px; align-items:center; padding-block:13px }
+#add-voice-sources button[aria-selected=true] { background:var(--accent-soft); box-shadow:none; color:var(--accent); border-color:var(--accent) }
+#add-voice-sources button[aria-selected=false]:hover { background:var(--panel-raised) }
+#voice-record-source .record-button:not(.is-recording) { background:var(--accent); color:var(--accent-ink); border:none }
+#voice-record-source .record-button:not(.is-recording):hover { filter:brightness(.94) }
+#voice-record-source .input-meter i { background:var(--accent) }
+#reference-recordings .reference-grid { gap:12px }
+#reference-recordings .reference-card { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:16px; min-width:0; overflow-wrap:anywhere }
+#reference-recordings .reference-card audio { width:100% }
+#reference-recordings .voice-profile-actions { gap:8px }
+
+@media(min-width:900px) {
+  #voice-library-panel-create #voice-record-source { grid-template-columns:minmax(0,1fr) auto; gap:5px 18px; align-items:center; background:none }
+  #voice-library-panel-create #voice-record-source > svg { display:none }
+  #voice-library-panel-create #voice-record-source > :is(h3,p,small) { grid-column:1 }
+  #voice-library-panel-create #voice-record-source > .record-button { grid-area:1/2/4/3; min-height:44px }
+  #voice-library-panel-create #voice-record-source > :is(details,.notice) { grid-column:1/-1; margin-top:8px }
+  #create-voice-profile > fieldset[aria-label="Voice profile details"] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:18px }
+  #create-voice-profile > fieldset[aria-label="Voice profile details"] > :not(:first-child,:nth-child(2)) { grid-column:1/-1 }
+}
+@container library (max-width:940px) {
+  #my-voice-profiles .roster-main { grid-template-columns:minmax(0,1fr) auto }
+  #my-voice-profiles .roster-main .roster-issue { grid-row:3 }
+  #my-voice-profiles .roster-status { grid-column:1; margin-left:55px }
+  #my-voice-profiles .roster-actions { grid-area:1/2/3/3 }
+}
+@container library (max-width:760px) {
+  #my-voice-profiles .roster-toolbar { justify-content:flex-start }
+  #my-voice-profiles .library-search { flex-basis:100% }
+  #my-voice-profiles .voice-start-intro { grid-template-columns:minmax(0,1fr) }
+  #my-voice-profiles .voice-ribbon { display:none }
+  #my-voice-profiles .roster-main { grid-template-columns:minmax(0,1fr); gap:9px }
+  #my-voice-profiles .roster-actions { grid-area:auto }
+  #my-voice-profiles .roster-extras, #my-voice-profiles .roster-status,
+  #my-voice-profiles :is(.roster-note,.roster-issue), #my-voice-profiles a.roster-live { margin-left:0 }
+}

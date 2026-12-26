@@ -20,12 +20,12 @@ export function StudioVoiceCommand({connected,buffer}: {connected:boolean;buffer
     const refresh=()=>{
       void api<VoiceCommandAvailability>(voiceCommandPath,{signal:ctl.signal,cache:'no-store'}).then(value=>{
         if(ctl.signal.aborted)return;
-        if(typeof value.ready!=='boolean')throw new Error('Reopen Mymio from the system tray to load voice commands.');
+        if(typeof value.ready!=='boolean')throw new Error('Reopen Yap! to load voice commands.');
         setAvailability(value);setProblem('');
       }).catch(e=>{
         if(ctl.signal.aborted)return;
         setAvailability(null);
-        setProblem((e as {status?:number}).status===404?'Quit Mymio from the system tray and reopen Mymio Live to load voice commands.':e instanceof Error?e.message:'Voice commands are unavailable. Check the connection and try again.');
+        setProblem((e as {status?:number}).status===404?'Choose Quit MyMio Core in the tray and reopen Yap! to load voice commands.':e instanceof Error?e.message:'Voice commands are unavailable. Check the connection and try again.');
       });
     };
     refresh();window.addEventListener('focus',refresh);

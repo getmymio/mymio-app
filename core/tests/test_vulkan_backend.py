@@ -87,15 +87,15 @@ def test_vulkan_settings_persists_gpu_selection_and_explains_a_missing_device(tm
 
 
 def test_provision_reuses_verified_archive_and_checks_each_executable_file(store, tmp_path, monkeypatch):
-    task_root = tmp_path/'workspace'
-    retained = task_root/'.runtime/verification/omnivoice-community-research-2026-11-13/native-backend/vulkan'
+    task_root = tmp_path/'Yap! Łódź'
+    monkeypatch.setattr(native, 'workspace', lambda: task_root)
+    retained = native.runtime_root().parent
     retained.mkdir(parents=True)
     archive = retained/native.ARCHIVE_NAME
     files = {'audiocpp_server.exe': b'verified-server', 'runtime.dll': b'verified-library'}
     with zipfile.ZipFile(archive, 'w') as package:
         for name, content in files.items():
             package.writestr(name, content)
-    monkeypatch.setattr(native, 'workspace', lambda: task_root)
     monkeypatch.setattr(native, 'FILES', {name: hashlib.sha256(content).hexdigest() for name, content in files.items()})
     monkeypatch.setattr(native, 'ARCHIVE_SHA256', native._sha(archive))
     monkeypatch.setattr(native, 'ARCHIVE_BYTES', archive.stat().st_size)
@@ -201,12 +201,38 @@ def test_runtime_repair_refuses_an_active_owned_worker(store, tmp_path, monkeypa
 def test_changed_archive_is_rejected_before_execution(store, tmp_path, monkeypatch):
     monkeypatch.setattr(native, 'workspace', lambda: tmp_path)
     monkeypatch.setattr(native, '_platform_supported', lambda: True)
-    parent = tmp_path/'.runtime/verification/omnivoice-community-research-2026-11-13/native-backend/vulkan'
+    parent = native.runtime_root().parent
     parent.mkdir(parents=True)
     (parent/native.ARCHIVE_NAME).write_bytes(b'not-the-pinned-package')
+    monkeypatch.setattr(native, 'urlopen', lambda *a, **k: io.BytesIO(b'not-the-pinned-package'))
     monkeypatch.setattr(native.subprocess, 'run', lambda *a, **k: pytest.fail('Unverified native file must never execute.'))
     with pytest.raises(native.VulkanUnavailable, match='SHA-256'):
         native.provision(store)
+
+
+def test_clean_install_retries_a_bad_download_without_manual_cache_cleanup(store, tmp_path, monkeypatch):
+    monkeypatch.setattr(native, 'workspace', lambda: tmp_path/'New profile')
+    monkeypatch.setattr(native, '_platform_supported', lambda: True)
+    files = {'audiocpp_server.exe': b'verified-server'}
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, 'w') as package:
+        for name, content in files.items():
+            package.writestr(name, content)
+    payload = stream.getvalue()
+    monkeypatch.setattr(native, 'FILES', {name: hashlib.sha256(content).hexdigest() for name, content in files.items()})
+    monkeypatch.setattr(native, 'ARCHIVE_SHA256', hashlib.sha256(payload).hexdigest())
+    monkeypatch.setattr(native, 'ARCHIVE_BYTES', len(payload))
+    responses = iter([b'x' * len(payload), payload])
+    monkeypatch.setattr(native, 'urlopen', lambda *a, **k: io.BytesIO(next(responses)))
+    monkeypatch.setattr(native.subprocess, 'run', lambda *a, **k: pytest.fail('Unverified native file must never execute.'))
+    with pytest.raises(native.VulkanUnavailable, match='SHA-256'):
+        native.provision(store)
+    cache = native.runtime_root().parent/native.ARCHIVE_NAME
+    assert not cache.exists()
+    probe = SimpleNamespace(returncode=0, stdout=b'{"devices": []}')
+    monkeypatch.setattr(native.subprocess, 'run', lambda *a, **k: probe)
+    assert native.provision(store)['installed']
+    assert cache.read_bytes() == payload
 
 
 def test_explicit_probe_refreshes_devices_without_installing_or_downloading(store, tmp_path, monkeypatch):

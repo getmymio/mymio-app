@@ -56,7 +56,7 @@
 .sf-readings span+b{margin-top:8px}
 .sf-panel progress{width:100%;accent-color:var(--accent)}
 .sf-progress .sf-row{justify-content:space-between}
-.sf-panel .sf-error{grid-column:1/-1;color:var(--text);border:1px solid #bd704e;padding:9px 12px;border-radius:9px}
+.sf-panel .sf-error{grid-column:1/-1;color:var(--ui-error);background:var(--ui-error-bg);border:1px solid var(--ui-error-border);padding:9px 12px;border-radius:9px}
 @container chat-dialog (max-width:765px) {
   .sf-panel{grid-template-columns:1fr;--sf-view-height:265px}
 }

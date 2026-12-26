@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+unset PYTHONHOME PYTHONPATH
 MYMIO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 if [ "$(uname -s)" = "Darwin" ]; then
     MYMIO_BOOTSTRAP_LOG="$MYMIO_ROOT/.runtime/logs/bootstrap-shell.log"

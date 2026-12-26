@@ -1,5 +1,5 @@
-import type {ReactElement,ReactNode} from 'react';
-import {AudioLines, Check, CirclePause, FileAudio, FileJson, Film, Folder, Headphones, Link2, LockKeyhole, MessageCircle, Mic, Music2, Pencil, Play, Search, Settings2, ShieldCheck, Upload, UserRound, Video, Volume2} from 'lucide-react';
+import type {CSSProperties,ReactElement,ReactNode} from 'react';
+import {ArrowRight, AudioLines, Check, CirclePause, FileAudio, FileJson, Film, Headphones, Link2, LockKeyhole, MessageCircle, Mic, Music2, Pencil, Play, Search, Settings2, ShieldCheck, UserRound, Video, Volume2} from 'lucide-react';
 import type {TourStep} from '@/lib/tours/types';
 import type {ScreenDemo} from './screen-demo-types';
 import type {WorkspaceArtPhase} from './workspace-art-phase';
@@ -7,134 +7,212 @@ import './creation-workspace-art.css';
 
 type Frame={id:string;demo:ScreenDemo;step:TourStep;phase:WorkspaceArtPhase};
 const field=(demo:ScreenDemo,pattern:RegExp)=>demo.fields.find(row=>pattern.test(row.label))?.value;
-function Words({x,y,width,text,size=22,muted=false}:{x:number;y:number;width:number;text:string;size?:number;muted?:boolean}){
-  const lines:string[]=[];let current='';
+const motion = (vars:Record<string,string|number>) => vars as CSSProperties;
+
+// The shared guide clock drives every illustrated control. Text stays still
+// while the cursor, audio or selected range moves to its next state.
+function Words({x,y,width,text,size=18,muted=false}:{x:number;y:number;width:number;text:string;size?:number;muted?:boolean}){
+  const lines:string[]=[];
   const limit=Math.floor(width/(size*.55));
-  for(const word of text.split(/\s+/)){
-    if(current&&(current+' '+word).length>limit){lines.push(current);current='';}
-    current+=current?' '+word:word;
+  for(const word of text.trim().split(/\s+/)){
+    const last=lines.length-1;
+    if(!lines.length||lines[last].length+1+word.length>limit)lines.push(word);
+    else lines[last]+=' '+word;
   }
-  if(current)lines.push(current);
-  return <text className={muted?'cwa-muted':'cwa-copy'} x={x} y={y} fontSize={size}>
-    {lines.map((line,index)=><tspan key={index} x={x} dy={index?size*1.18:0}>{line}</tspan>)}
+  const firstY=y-(lines.length-1)*size*.61;
+  return <text className={muted?'cwa-muted':'cwa-copy'} x={x} y={firstY} fontSize={size}>
+    {lines.map((line,index)=><tspan key={index} x={x} dy={index?size*1.22:0}
+        textLength={line.length>limit?width:undefined} lengthAdjust="spacingAndGlyphs">{line}</tspan>)}
   </text>;
 }
 const label=(x:number,y:number,text:string)=><text x={x} y={y} className="cwa-label">{text}</text>;
 const tiny=(x:number,y:number,text:string)=><text x={x} y={y} className="cwa-tiny">{text}</text>;
+
 function Art({frame,family,children}:{frame:Frame;family:string;children:ReactNode}){
-  return <svg className="creation-workspace-art" data-creation-art={family} data-phase={frame.phase} viewBox="0 0 1100 285" role="img" lang="en"
-    aria-label={frame.phase==='result'?frame.demo.result:frame.phase==='action'?frame.demo.action:frame.step.title}><g aria-hidden="true">{children}</g></svg>;
+  const {demo,phase}=frame;
+  const detail=demo.fields[phase==='action'?1:0];
+  const w=Math.max(155,Math.min(378,60+demo.action.length*9.5));
+  return <svg className="creation-workspace-art" data-creation-art={family} data-phase={phase} viewBox="0 0 960 350" role="img" lang="en"
+    aria-label={phase==='result'?demo.result:phase==='action'?demo.action:frame.step.title}>
+    <g aria-hidden="true">
+      {children}
+      <g transform="translate(22 286)">
+        <g className="cwa-press">
+          <rect width={w} height={54} rx={9} className="cwa-button"/>
+          <Words x={18} y={33} width={w-48} size={17} text={demo.action}/>
+          <ArrowRight x={w-32} y={18} size={19} color="white"/>
+        </g>
+        <g transform={`translate(${w-19} 36)`} className="cwa-pointer-start">
+          <path className="cwa-pointer" d="M0 0l2 24 6-7 6 10 5-3-6-10 9-1Z"/>
+        </g>
+        <g transform={`translate(${w+34} 0)`}>
+          {phase==='result'?<Check x={0} y={16} size={22} className="cwa-accent"/>:<path d="M0 27h18" className="cwa-axis"/>}
+          <Words x={32} y={33} width={838-w} text={phase==='result'?demo.result:
+            detail?detail.label+' · '+detail.value:demo.example} size={17} muted={phase!=='result'}/>
+        </g>
+      </g>
+    </g>
+  </svg>;
 }
-const signal=[7,19,38,22,48,58,29,51,19,9,10,35,61,37,16,55,33,48,21,5,9,24,35,66,48,32,16,43,26,10];
-function Wave({x,y,width,height=70,seed=0,quiet=false}:{x:number;y:number;width:number;height?:number;seed?:number;quiet?:boolean}){
+
+// Draw all bars in one path. The second pass shares its geometry and reveals
+// the played portion in one masked sweep, including while seeking backwards.
+function Wave({x,y,width,height=64,seed=0,play=false}:{x:number;y:number;width:number;height?:number;seed?:number;play?:boolean}){
+  const n=Math.ceil(width/6);
+  const d=Array.from({length:n},(_,i)=>{
+    const j=i+seed;
+    const envelope=.09+.86*Math.pow(Math.sin(j*.139),2);
+    const a=Math.max(2,Math.round(height*envelope*(.83+.17*Math.sin(j*2.1))));
+    return `M${(i+.5)*width/n} ${-a*.5}v${a}`;
+  }).join('');
   return <g transform={`translate(${x} ${y})`} className="cwa-wave">
-    <path d={`M0 0h${width}`} className="cwa-axis"/>
-    {signal.map((_,i)=>{const amp=signal[(i+seed)%signal.length]/66*height*(quiet?.24:1);return <rect key={i} x={i*width/signal.length} y={-amp/2} width={Math.max(2,width/signal.length*.54)} height={Math.max(2,amp)} rx={2}/>;})}
+    <path d={d} className={play?'cwa-quiet':'cwa-sound'}/>
+    {play&&<path d={d} className="cwa-sound cwa-sweep"/>}
   </g>;
 }
-function Route({x,y,w}:{x:number;y:number;w:number}){
-  return <g transform={`translate(${x} ${y})`}><path d={`M0 0h${w}m-8-7 8 7-8 7`} className="cwa-rail"/><path d={`M0 0h${w}`} pathLength="1" className="cwa-travel"/></g>;
-}
-function Landscape({x,y,scale=1}:{x:number;y:number;scale?:number}){
-  return <g transform={`translate(${x} ${y}) scale(${scale})`}><rect width="228" height="124" rx="8" fill="#d9e9f8"/>
-    <circle cx="176" cy="30" r="14" fill="#fce8b8"/><path d="m0 91 54-52 49 52 38-35 44 43 43-39v64H0Z" fill="#a4bfd6"/>
-    <path d="m0 99 44-30 35 28 35-16 38 24 43-33 33 23v29H0Z" fill="#648aa5"/></g>;
-}
-function SourceChoices(f:Frame){
-  const {phase,demo}=f;
-  const inputs=[['Record microphone',Mic,'A new take'],['Upload WAV',FileAudio,'A clean recording'],['YouTube / media',Film,'A longer conversation']] as const;
-  return <Art frame={f} family="voice-sources">
-    {inputs.map(([name,Icon,hint],i)=><g key={name} transform={`translate(${24+i*356} 25)`}>
-      <path d="M15 24h228l48 40v116q0 14-14 14H15q-11 0-11-13V37q0-13 11-13Z" className="cwa-paper"/>
-      <path d="M242 25v40h47" className="cwa-fold"/><Icon x={27} y={52} size={52} strokeWidth={1.55} className={i===1?'cwa-teal':'cwa-blue'}/>
-      {label(28,142,name)}{tiny(28,170,hint)}
-    </g>)}
-    {phase==='result'&&<g className="cwa-reveal"><Check x={29} y={244} size={19}/>{tiny(56,259,demo.result)}</g>}
-  </Art>;
-}
-function CaptureArt(f:Frame,upload:boolean){
-  const {phase,demo}=f;
-  const file=field(demo,/^file$|upload a wav file|recording name/i)??'alex-everyday.wav';
-  const text=field(demo,/exact transcript|^transcript$/i)??demo.example;
-  const completed=phase==='result';
-  return <Art frame={f} family={upload?'wav-recording':'microphone-recording'}>
-    <g transform="translate(30 27)">
-      {upload?<g className="cwa-file-slide">
-        <path d="M31 13h130l45 45v127H31Z" className="cwa-paper"/><path d="M160 14v45h45" className="cwa-fold"/>
-        <FileAudio x={58} y={43} size={43} strokeWidth={1.6} className="cwa-blue"/><Wave x={59} y={108} width={114} height={28}/>
-        <Words x={53} y={154} width={145} size={16} text={file}/>
-      </g>:<g transform="translate(33 6)">
-        <rect x="52" y="17" width="78" height="112" rx="39" className="cwa-microphone"/>
-        {[0,1,2,3,4].map(i=><path key={i} d={`M66 ${43+i*10}h48`} className="cwa-grille"/>)}
-        <path d="M38 90v8a53 53 0 0 0 106 0V90m-53 62v27m-39 0h78" className="cwa-mic-stand"/>
-        {phase==='action'&&<path d="M158 55q18 16 0 36m14-48q29 27 0 59" className="cwa-sound-rings"/>}
-      </g>}
-    </g><Route x={272} y={118} w={56}/>
-    <g transform="translate(345 37)">
-      <rect width="709" height="155" rx="16" className="cwa-paper"/>
-      {upload?<Upload x={19} y={15} size={22} className="cwa-blue"/>:<Mic x={19} y={15} size={22} className="cwa-blue"/>}
-      {label(55,33,upload?'WAV recording':'Microphone take')}
-      <Wave x={22} y={91} width={653} height={70}/>{phase!=='result'&&<rect x={22} y={51} width="655" height="79" className="cwa-wave-cover"/>}
-      <path d="M20 139h654" className="cwa-axis"/>
-      <circle cx="674" cy="26" r="7" className={completed?'cwa-green-fill':'cwa-live-indicator'}/>
+function Head({x,y,width,height}:{x:number;y:number;width:number;height:number}){
+  return <g transform={`translate(${x} ${y})`}>
+    <g className="cwa-scan" style={motion({'--distance':width+'px'})}>
+      <path d={`M0 0v${height}`} stroke="var(--guide-signal)" strokeWidth={3}/>
+      <path d="M-6-3h12v7l-6 6-6-6Z" fill="var(--guide-signal)"/>
     </g>
-    <g transform="translate(349 213)">{phase==='input'?<Play x={0} y={0} size={23}/>:phase==='action'?<Pencil x={0} y={0} size={23}/>:<Check x={0} y={0} size={23}/>}
-      <Words x={36} y={20} width={656} size={19} text={completed?text:phase==='action'?demo.action:upload?'Choose one clean WAV file.':'Record one clear sentence.'}/></g>
-    {tiny(55,246,upload?'One speaker · WAV':'One speaker · everyday voice')}
-  </Art>;
+  </g>;
 }
-function MediaArt(f:Frame){
-  const {phase,demo,id}=f;
-  const loc=field(demo,/^range$|source range|passage/i)??'00:20–01:20';
-  const classify=/speakers|groups|speaker group|turn|results|saved voices|cleanup|candidate|unused|profile/i.test(demo.action+' '+demo.result);
-  const url=id.includes('youtube')||/link/i.test(demo.action);
-  return <Art frame={f} family="media-speakers">
-    <g transform="translate(27 37)"><rect width="262" height="167" rx="14" className="cwa-dark"/>
-      <Landscape x={17} y={16}/><path d="m120 57 31 19-31 20z" fill="#fff"/><path d="M16 149h226" className="cwa-video-rule"/>
-    </g>{url?<Link2 x={32} y={221} size={20}/>:<Video x={32} y={221} size={20}/>}
-    <Words x={63} y={238} width={231} size={17} text={url?'YouTube passage':'Local media file'}/>
-    <Route x={297} y={118} w={41}/>
-    <g transform="translate(353 30)">
-      {label(0,24,classify?'Speaking turns':'Selected passage')}
-      {tiny(445,24,loc)}
-      <rect x="0" y="44" width="699" height="50" rx="9" className="cwa-track"/>
-      {[0,1,2,3].map(i=><g key={i} transform={`translate(${9+i*173} 48)`}>
-        <rect width="155" height="41" rx="4" className={i===1||i===3?'cwa-speaker-two':'cwa-speaker-one'}/>
-        <Wave x={7} y={20} width={138} height={26} seed={i*3}/>
+function Monitor({x,y,width,title,seed=0}:{x:number;y:number;width:number;title:string;seed?:number}){
+  return <g transform={`translate(${x} ${y})`} className="cwa-monitor">
+    <rect width={width} height={139} rx={10} className="cwa-dark"/>
+    <Headphones x={19} y={13} size={20}/>
+    <Words x={50} y={30} width={width-98} text={title} size={17}/>
+    <Wave x={20} y={82} width={width-40} height={64} seed={seed} play/>
+    <path d={Array.from({length:41},(_,i)=>`M${20+(width-40)*i/40} 129v${i%5?-4:-9}`).join('')} stroke="#87a6b0"/>
+    <Head x={20} y={49} width={width-40} height={81}/>
+  </g>;
+}
+function Transducer(){
+  return <g transform="translate(130 126)">
+    <path d="M-61-14v21a61 61 0 0 0 122 0v-21M0 69v31m-40 0h80" fill="none" stroke="currentColor" strokeWidth={9} strokeLinecap="round"/>
+    <rect x={-45} y={-93} width={90} height={145} rx={45} className="cwa-dark"/>
+    {Array.from({length:8},(_,i)=><path key={i} d={`M${i===0?-19:-28} ${i*9-77}h${i===0?38:56}`} stroke="#c7e9de" strokeWidth="3" strokeLinecap="round"/>)}
+    <circle cy={21} r={8} fill="var(--guide-signal)"/>
+    {[-1,1].map(sign=><g key={sign} transform={`scale(${sign} 1)`}>
+      {[0,1,2].map(i=><g key={i} transform={`translate(${65+i*16} -42)`}>
+        <path className="cwa-ring" d={`M0 ${-19-i*8}q${16+i*8} ${19+i*8} 0 ${38+i*16}`} style={motion({'--offset':i*.25})}/>
       </g>)}
-      {phase==='action'&&<rect y="40" width="5" height="58" rx="2" className="cwa-scanning-playhead"/>}
-      {phase==='result'&&classify?<g className="cwa-reveal">
-        <path d="M84 99v20h101m71-20v42h193" className="cwa-rail"/>
-        <rect x="46" y="126" width="190" height="53" rx="11" className="cwa-speaker-one"/>
-        <UserRound x={60} y={139} size={21}/>{label(89,158,'Speaker 1')}
-        <rect x="459" y="126" width="191" height="53" rx="11" className="cwa-speaker-two"/>
-        <UserRound x={473} y={139} size={21}/>{label(502,158,'Speaker 2')}
-      </g>:<g><path d="M16 118v9h501v-9" className="cwa-selection"/><Words x={21} y={156} width={640} text={phase==='input'?demo.fields[0].value:phase==='action'?demo.action:demo.result} size={20}/></g>}
+    </g>)}
+  </g>;
+}
+function FileArt({audio=false,x,y,name}:{audio?:boolean;x:number;y:number;name:string}){
+  const Icon=audio?FileAudio:FileJson;
+  return <g transform={`translate(${x} ${y})`}>
+    <path d="M0 0h115l34 34v122H0Z" className="cwa-page"/>
+    <path d="M115 0v34h34" className="cwa-tint"/>
+    <Icon x={15} y={16} size={37} className="cwa-accent"/>
+    {audio?<Wave x={16} y={84} width={116} height={31} seed={6}/>:<path d="M16 71h100M16 83h73M16 95h90" className="cwa-axis"/>}
+    <Words x={15} y={129} width={120} text={name} size={15}/>
+  </g>;
+}
+
+function SourceChoices(f:Frame){
+  const selected=/wav/i.test(f.demo.action)?1:0;
+  const choices=[['Record microphone',Mic,'Speak now'],['Upload WAV',FileAudio,'Use a saved take'],['YouTube / media',Film,'Find a speaker in a video']] as const;
+  return <Art frame={f} family="voice-sources">
+    {choices.map(([name,Icon,hint],i)=><g key={name} transform={`translate(22 ${22+i*83})`}>
+      <rect width={395} height={72} rx={9} className={i!==selected?'cwa-page':'cwa-tint'}/>
+      <Icon x={19} y={19} size={32} className="cwa-accent"/>
+      {label(68,31,name)}{tiny(68,54,hint)}
+      {i===selected&&<Check x={346} y={22} size={26} className="cwa-accent cwa-land"/>}
+    </g>)}
+    {selected?<g className="cwa-arrive"><FileArt x={588} y={57} audio name="Everyday take.wav"/></g>:<g transform="translate(532 7)"><Transducer/></g>}
+    <path d={selected?"M417 141H578":"M417 58H517q18 0 18 18v20"} className="cwa-line" pathLength={1}/>
+    {tiny(578,263,'One clear speaker')}
+  </Art>;
+}
+
+function CaptureArt(f:Frame,upload:boolean){
+  const {demo}=f;
+  const file=field(demo,/^file$|upload a wav file/i)??'alex-morning.wav';
+  const gain=/input level/i.test(demo.action);
+  return <Art frame={f} family={upload?'wav-recording':'microphone-recording'}>
+    {upload?<g className="cwa-arrive"><FileArt audio x={55} y={58} name={file}/></g>:<Transducer/>}
+    <Monitor x={279} y={21} width={658} title={upload?'WAV recording':gain?'Microphone level':'Microphone take'}/>
+    {gain?<g transform="translate(289 200)">
+      {tiny(0,9,'Input level')}<path d="M124 3h418" className="cwa-axis"/>
+      <g className="cwa-adjust"><circle cx={477} cy={3} r={11} className="cwa-button"/></g>
+      {label(558,11,f.phase==='input'?'1.5×':'1.0×')}
+      <g className="cwa-level">{Array.from({length:55},(_,i)=><rect key={i} x={i*11.5} y={41} width={9} height={15} fill={i>43?'var(--guide-signal)':'var(--guide-accent)'}/>)}</g>
+    </g>:<g transform="translate(279 174)">
+      <rect width={658} height={87} rx={8} className="cwa-page"/>
+      {tiny(17,26,'Exact transcript')}
+      <g className="cwa-type"><Words x={17} y={60} width={624} text={field(demo,/exact transcript/i)??demo.example}/></g>
+    </g>}
+  </Art>;
+}
+function Portrait({x,y,alt=false}:{x:number;y:number;alt?:boolean}){
+  return <g transform={`translate(${x} ${y})`}>
+    <circle r={36} fill={alt?'#fce6d6':'#d2f7eb'}/>
+    <path d="M-30 20q6-15 20-15h20q14 0 20 15a36 36 0 0 1-60 0" fill={alt?'#924226':'#145a54'}/>
+    <path d="M-8 1v11q8 6 16 0V1" fill="#b47758"/><ellipse cy={-9} rx={15} ry={18} fill="#dda47f"/>
+    <path d="M-17-9v-7q1-14 17-14 14 0 17 11l-4 10q-3-8-7-10-9 9-23 10Z" fill="#3f3852"/>
+    <circle cx={-5} cy={-7} r={1.4}/><circle cx={6} cy={-7} r={1.4}/><path d="M-3 1q4 3 7-1" fill="none" stroke="#623e38" strokeWidth={2}/>
+  </g>;
+}
+
+function MediaArt(f:Frame){
+  const {demo,id}=f;
+  const loc=field(demo,/^range$|source range|passage/i)??'00:20–01:20';
+  const url=id.includes('youtube')||/link/i.test(demo.action);
+  const split=/speaker|group|turn|results|saved voices|cleanup|candidate|unused|profile|voice samples/i.test(demo.action+' '+demo.result);
+  return <Art frame={f} family="media-speakers">
+    <g transform="translate(22 30)">
+      <rect width={258} height={166} rx={10} className="cwa-dark"/>
+      <Portrait x={76} y={76}/><Portrait x={184} y={76} alt/>
+      <path d="M24 138h210" stroke="#51787f" strokeWidth="4"/>
+      <path d="M24 138h210" pathLength={1} className="cwa-line" style={{stroke:'var(--guide-wash)'}}/>
+      {url?<Link2 x={7} y={189} size={22}/>:<Video x={7} y={189} size={22}/>}
+      {label(40,208,url?'YouTube link':'Local media')}
+    </g>
+    <g transform="translate(318 19)">
+      {label(0,24,split?'Speaking turns':'Selected passage')}
+      <Words x={405} y={23} width={205} size={16} text={loc}/>
+      <rect y={38} width={615} height={60} rx={7} className="cwa-page"/>
+      {[0,1,2,3].map(i=><g key={i} transform={`translate(${7+i*152} 44)`}>
+        <rect width={144} height={48} rx={4} className={i%2?'cwa-warm':'cwa-tint'}/>
+        <Wave x={6} y={24} width={132} height={36} seed={i*3}/>
+      </g>)}
+      <Head x={5} y={36} width={605} height={65}/>
+      {split?[0,1].map(i=><g key={i} transform={`translate(${i*319} 0)`}>
+        <path className="cwa-line" pathLength="1" d={`M${i?218:78} 99v16q0 9 ${i?-10:10} 9h${i?-55:55}v24`}/>
+        <g className={i?'cwa-late':'cwa-land'}>
+          <rect y={148} width={296} height={79} rx={9} className={i?'cwa-warm':'cwa-tint'}/>
+          <UserRound x={12} y={171} size={31}/>{label(57,180,'Speaker '+(i+1))}
+          <Wave x={57} y={202} width={210} height={23} seed={i*7}/>
+        </g>
+      </g>):<>
+        <path d="M8 115v9h600v-9" className="cwa-line" pathLength="1"/>
+        <Words x={9} y={175} width={586} text={demo.example}/>
+      </>}
     </g>
   </Art>;
 }
+
 function ArchiveArt(f:Frame,imports:boolean){
-  const {phase,demo}=f;const name=field(demo,/zip file|package name|save as|^file$/i)??'show-voices.zip';
+  const name=field(f.demo,/zip file|package name|save as|^file$/i)??'show-voices.zip';
   return <Art frame={f} family={imports?'unpack-voice':'pack-voice'}>
-    <g transform="translate(35 42)">
-      <path d="M9 151q-9 0-9-11V26q0-12 15-12h72l20 17h163v120Z" className="cwa-folder"/>
-      <path d="M8 150 20 72h251l-15 78Z" className="cwa-paper"/><Folder x={43} y={84} size={26}/>{label(82,104,'My Voices')}
-      {tiny(44,132,'Profiles & reference takes')}
+    <g transform="translate(30 34)">
+      <path d="M4 161V31q0-12 13-12h72l20 20h174v122Z" className="cwa-tint"/>
+      <path d="M4 162 19 67h275l-14 95Z" className="cwa-page"/>
+      <Portrait x={73} y={114}/>{label(130,114,'My Voices')}{tiny(130,139,'Saved takes')}
     </g>
-    <g transform="translate(360 31)" className="cwa-file-group">
-      {[['Profile','voice.json',FileJson],['Reference','everyday.wav',FileAudio]].map((v,i)=>{const [a,b,Icon]=v as [string,string,typeof FileJson];return <g key={a} transform={`translate(${i*102} ${i*46})`}>
-        <path d="M0 6h123l22 24v101H0Z" className="cwa-paper"/><path d="M123 6v23h21" className="cwa-fold"/>
-        <Icon x={13} y={21} size={28} className={i?'cwa-teal':'cwa-blue'}/>{label(12,79,a)}{tiny(12,104,b)}
-      </g>;})}
+    <path d={imports?'M720 137H340l12-12m-12 12 12 12':'M340 137H720l-12-12m12 12-12 12'} className="cwa-line" pathLength={1}/>
+    <g className={imports?'cwa-unpack':'cwa-pack'}>
+      <FileArt x={389} y={29} name="voice.json"/><FileArt audio x={514} y={98} name="everyday.wav"/>
     </g>
-    <g transform={imports?'translate(338 0) scale(-1 1)':'translate(0 0)'}><Route x={imports?-2:280} y={133} w={52}/></g>
-    <g transform={imports?'translate(1425 0) scale(-1 1)':undefined}><Route x={675} y={133} w={65}/></g>
-    <g transform="translate(792 28)">
-      <path d="M5 16h180l39 37v137H5Z" className="cwa-archive"/><path d="M185 16v38h38" className="cwa-fold"/>
-      {Array.from({length:9},(_,i)=><rect key={i} x={28+i%2*7} y={20+i*9} width="8" height="9" fill="#447482"/>)}
-      <rect x={27} y={99} width={18} height={27} rx={4} className="cwa-paper"/>{label(59,95,'ZIP')}<Words x={21} y={157} width={194} size={19} text={name}/>
+    <g transform="translate(747 41)">
+      <path d="M0 0h134l48 45v144H0Z" className="cwa-tint"/>
+      {Array.from({length:10},(_,i)=><rect key={i} x={25+i%2*7} y={2+i*9} width="8" height="9" className="cwa-button"/>)}
+      <rect x={21} y={91} width={24} height={29} rx={6} className="cwa-page"/>
+      {label(62,99,'ZIP')}<Words x={16} y={158} width={149} size={16} text={name}/>
     </g>
-    <Words x={36} y={259} width={998} size={19} text={phase==='result'?demo.result:phase==='action'?demo.action:imports?'A voice package contains the profile and its audio.':'Choose the voices and takes you want to keep together.'}/>
   </Art>;
 }
 
@@ -145,181 +223,257 @@ const issueIllustrations:Record<string,[string,string,string]>={
   background:['Music beneath speech','00:00.30–00:02.00','music'],reactions:['Two breaths','00:09.10–00:09.85','breath'],
   identity:['Voice changes','00:04.70–00:06.40','identity'],
 };
+
 function ReviewArt(f:Frame){
-  const {demo,phase,id}=f;
-  const [issue,defaultTime,shape]=issueIllustrations[id.replace('voices-review-','')]??['Marked passage','00:09.10–00:09.85','breath'];
+  const {demo,id}=f;
+  const compare=/comparison|compare|trial|proposal|suggest|reference wav|with context|start audio review/i.test(demo.action+' '+id);
+  const [issue,defaultTime,shape]=issueIllustrations[id.replace('voices-review-','')]??
+    (/volume|quiet/i.test(demo.example+' '+demo.result+' '+demo.fields[0]?.value)?['Volume drop','00:02.80–00:03.45','quiet']:['Two breaths','00:09.10–00:09.85','breath']);
   const interval=field(demo,/interval|start \/ end/i)??defaultTime;
-  const listening=field(demo,/listening note|expected words/i);
-  const compare=/comparison|compare|trial|proposal|suggest|reference wav/i.test(demo.action+' '+id);
   return <Art frame={f} family={compare?'compare-readings':'mark-audio'}>
-    <g transform="translate(34 31)">
-      {label(0,28,compare?'Same words, two readings':'Listen to the marked passage')}
-      <rect y={50} width={650} height={145} rx={14} className="cwa-paper"/>
-      {compare?<g>{tiny(12,91,'Original')}<Wave x={117} y={84} width={507} height={42}/>
-        {tiny(12,158,'Trial')}<Wave x={117} y={151} width={507} height={42} seed={3}/>
-        <path d="M9 119h631" className="cwa-axis"/></g>:<g>
-        <Wave x={16} y={113} width={211} height={55}/><Wave x={411} y={113} width={222} height={55} seed={7}/>
-        <rect x={232} y={63} width={177} height={102} rx={6} className="cwa-range"/>
-        {shape==='gap'?<path d="M233 113h175" className="cwa-axis"/>:shape==='spike'?<path d="M233 113h65l4-43 5 83 4-40h97" className="cwa-pitch"/>:shape==='pitch'?<path d="M240 114q16-4 34-1t34 0t34-1t34 1h23" className="cwa-pitch"/>:shape==='music'?<g><Wave x={241} y={105} width={149} height={41}/><Music2 x={305} y={129} size={19} className="cwa-blue"/></g>:shape==='breath'?<g><Wave x={243} y={111} width={57} height={23}/><Wave x={337} y={111} width={53} height={23}/></g>:<Wave x={241} y={112} width={153} height={48} quiet={shape==='quiet'} seed={10}/>}
-        {tiny(239,186,interval)}
-      </g>}
-      {phase==='action'&&<rect x={18} y={57} width={4} height={122} className="cwa-review-cursor"/>}
-    </g><Route x={699} y={136} w={46}/>
-    <g transform="translate(766 47)"><path d="M0 5h242l39 36v138H0Z" className="cwa-note"/><path d="M242 5v35h38" className="cwa-fold"/>
-      {phase==='result'?<Check x={19} y={24} size={30}/>:<Pencil x={19} y={24} size={27}/>}
-      <Words x={20} y={84} width={244} size={20} text={compare?'Listen side by side':issue}/>
-      <Words x={20} y={127} width={240} size={16} text={phase==='result'?demo.result:listening??(compare?'Play the same passage in each take.':interval)} muted/>
-    </g>{tiny(35,252,phase==='action'?demo.action:compare?'Listen before saving a settings change.':'Mark the start and end while the sound is fresh.')}
+    <g transform="translate(21 21)">
+      {label(2,23,compare?'Compare the same words':'Mark the part that sounds wrong')}
+      <rect y={43} width={611} height={180} rx={10} className="cwa-page"/>
+      {compare?<g>
+        {tiny(18,96,'Original')}<Wave x={114} y={90} width={462} height={54} play/>
+        <path d="M18 134h574" className="cwa-axis"/>
+        {tiny(18,183,'Trial')}<Wave x={114} y={178} width={462} height={54} seed={3} play/>
+        <Head x={114} y={56} width={462} height={150}/>
+      </g>:<>
+        <Wave x={16} y={120} width={188} height={73}/><Wave x={394} y={120} width={196} height={73} seed={6}/>
+        <rect x={211} y={64} width={174} height={111} className="cwa-warm cwa-range"/>
+        {shape==='gap'?<path d="M211 120h170" className="cwa-axis"/>:shape==='spike'?<path d="M211 120h66l4-43 5 83 4-40h90" className="cwa-pitch"/>
+          :shape==='pitch'?<path d="M211 120q16-4 34-1t34 0t34-1t34 1h33" className="cwa-pitch"/>
+          :shape==='music'?<g><Wave x={218} y={112} width={147} height={40}/><Music2 x={293} y={138} size={20}/></g>
+          :shape==='breath'?<g><Wave x={223} y={120} width={57} height={24}/><Wave x={310} y={120} width={57} height={24}/></g>
+          :<Wave x={219} y={120} width={151} height={shape==='quiet'?14:61} seed={11}/>}
+        <Head x={15} y={63} width={570} height={110}/>
+        <Words x={196} y={204} width={298} text={interval} size={16}/>
+      </>}
+    </g>
+    <g transform="translate(657 64)">
+      <rect width={275} height={180} rx={10} className="cwa-tint"/>
+      <g className="cwa-arrive">
+        {compare?<Headphones size={24} x={17} y={15}/>:<Pencil size={22} x={17} y={15}/>}
+        {label(53,35,compare?'Listen closely':issue)}
+        <Words x={18} y={100} width={237} size={17}
+          text={field(demo,/listening note|expected words/i)??(compare?'Play both takes before saving a change.':demo.example)}/>
+      </g>
+      <Check x={224} y={140} size={26} className="cwa-accent cwa-late"/>
+    </g>
   </Art>;
-}
-function Portrait({x,y}:{x:number;y:number}){
-  return <g transform={`translate(${x} ${y})`}><circle r={42} fill="#e6efff"/><path d="M-36 26q8-19 23-20h22q19 0 27 20a42 42 0 0 1-72 0" fill="#305b90"/>
-    <path d="M-10 4v9q10 8 20 0V4" fill="#b47758"/><ellipse cy={-8} rx={18} ry={21} fill="#dda47f"/>
-    <path d="M-20-7v-8q1-18 20-18 16 0 20 12l-5 12q-3-8-8-11-12 9-27 10Z" fill="#3f3852"/>
-    <circle cx={-6} cy={-7} r={1.5}/><circle cx={7} cy={-7} r={1.5}/><path d="M-3 2q4 3 8-1" fill="none" stroke="#623e38" strokeWidth={2}/>
-  </g>;
 }
 function ProfileArt(f:Frame){
-  const {demo,phase}=f;
+  const {demo}=f;
   const voice=field(demo,/^voice name$|^voice profile$|^saved voice$|^imported voice$/i)??'Alex · Studio';
-  const second=field(demo,/add a recording|^emotion$/i);
-  const search=/search|find|library|voice card/i.test(demo.action);
+  const search=/search|find|library|test this voice/i.test(demo.action);
+  const speed=/speed|settings/i.test(demo.action);
+  const earlier=/earlier/i.test(demo.action);
+  const takes=earlier?['Excited A','Excited B']:['Everyday',field(demo,/add a recording|^emotion$/i)??'Excited'];
   return <Art frame={f} family="voice-library">
-    <g transform="translate(30 37)">
-      {label(1,25,'Reference recordings')}
-      {['Everyday',second??'Excited'].map((name,i)=><g key={i} transform={`translate(${i*13} ${45+i*72})`}>
-        <rect width="305" height="59" rx="9" className={i?'cwa-paper':'cwa-speaker-one'}/>
-        <FileAudio x={13} y={14} size={30} className="cwa-blue"/><Words x={55} y={34} width={146} size={17} text={name}/>
-        <Wave x={204} y={29} width={84} height={28} seed={4*i}/>
+    <g transform="translate(22 19)">
+      <rect width={394} height={52} rx={8} className="cwa-page"/>
+      {search?<Search x={14} y={13} size={24}/>:<FileAudio x={14} y={13} size={24}/>}
+      <g className={search?'cwa-type':''}>{label(53,33,search?'Alex':'Reference recordings')}</g>
+      {takes.map((take,i)=><g key={i} transform={`translate(0 ${68+i*89})`}>
+        <g className={earlier?i?'cwa-rise':'cwa-drop':i?search?'cwa-dim':'cwa-land':''}>
+          <rect width={394} height={76} rx={8} className={i&&!earlier?'cwa-page':'cwa-tint'}/>
+          <Play x={19} y={27} size={23} className="cwa-accent"/>
+          <Words x={54} y={44} width={163} text={search?i?'Sam':'Alex · Studio':take} size={17}/>
+          <Wave x={225} y={38} width={150} height={40} seed={i*6} play={!i}/>
+        </g>
       </g>)}
-    </g><Route x={378} y={134} w={78}/>
-    <g transform="translate(474 29)"><rect width="571" height="192" rx="19" className="cwa-paper"/>
-      <Portrait x={74} y={72}/><Words x={139} y={71} width={393} text={voice}/>
-      {tiny(139,102,'Saved voice profile')}<path d="M22 126h525" className="cwa-axis"/>
-      {search?<Search x={24} y={146} size={22}/>:<Settings2 x={24} y={146} size={22}/>}
-      <Words x={61} y={165} width={470} size={18} text={phase==='result'?demo.result:demo.action}/>
     </g>
-    {tiny(34,254,phase==='input'?demo.fields[0].label+' · '+demo.fields[0].value:phase==='action'?demo.action:'The reference and voice profile stay together.')}
-  </Art>;
-}
-function ListenArt(f:Frame){
-  const {demo,phase}=f;
-  const title=field(demo,/^recording name$|^recording$|^prepared recording$/i)??'Everyday take.wav';
-  return <Art frame={f} family="listen-to-source">
-    <g transform="translate(34 42)"><path d="M0 0h153l48 49v136H0Z" className="cwa-paper"/><path d="M153 1v48h47" className="cwa-fold"/>
-      <FileAudio x={19} y={21} size={45} className="cwa-teal"/><Words x={18} y={119} width={170} text={title} size={18}/></g>
-    <Route x={254} y={137} w={64}/>
-    <g transform="translate(343 29)"><rect width={710} height={179} rx={16} className="cwa-paper"/>
-      <Headphones x={21} y={17} size={26}/>{label(62,41,'Source recording')}
-      <Wave x={26} y={102} width={650} height={57}/>{phase==='action'&&<rect x={23} y={63} width={4} height={79} className="cwa-review-cursor"/>}
-      {tiny(24,160,field(demo,/recording language|exact transcript/i)??'Listen to the original take.')}
-    </g><Words x={347} y={250} width={696} text={phase==='result'?demo.result:phase==='action'?demo.action:demo.example} size={18}/>
+    <path d="M431 133h51l-10-10m10 10-10 10" className="cwa-line" pathLength={1}/>
+    <g transform="translate(495 28)">
+      <rect width={440} height={225} rx={11} className="cwa-page"/>
+      <Portrait x={63} y={61}/>
+      <Words x={121} y={58} width={291} text={voice} size={22}/>
+      {tiny(121,84,speed?'Generation defaults':'Saved voice profile')}
+      <path d="M20 114h398" className="cwa-axis"/>
+      {speed?<g transform="translate(24 147)">
+        {label(0,0,'Speaking speed')}{tiny(325,0,f.phase==='input'?'1.00×':'0.95×')}
+        <path d="M0 36h389" className="cwa-axis"/>
+        <g className="cwa-speed"><circle cx={199} cy={36} r={11} className="cwa-button"/></g>
+      </g>:<g className="cwa-arrive">
+        <Check x={23} y={137} size={24} className="cwa-accent"/>{label(60,157,'Ready to test')}
+        <Words x={24} y={193} width={390} size={16} muted text={search?'Test voice opens Speech sandbox.':'Everyday is the default recording.'}/>
+      </g>}
+    </g>
   </Art>;
 }
 
-function OBSRehearsalArt(f:Frame){
-  const {demo,phase}=f;
-  return <Art frame={f} family="obs-rehearsal">
-    <g transform="translate(33 37)"><rect width="265" height="174" rx="14" className="cwa-paper"/>
-      <Video x={21} y={16} size={27}/>{label(60,37,'OBS off air')}
-      {tiny(22,82,field(demo,/program scene/i)??'Your program scene')}
-      <Wave x={23} y={118} width={214} height={41}/>{tiny(22,157,'Mic, game and alerts')}
-    </g><Route x={318} y={123} w={56}/>
-    <g transform="translate(394 37)"><rect width="271" height="174" rx="14" className="cwa-paper"/>
-      <LockKeyhole x={21} y={16} size={26}/>{label(60,37,'Private recording')}
-      <Film x={23} y={76} size={35}/>{tiny(70,96,'30 or 60 seconds')}
-      <path d="M23 131h219" className="cwa-axis"/><path d="M23 131h136" pathLength="1" className="cwa-travel"/>
-      {tiny(22,157,'Automatically stops')}
-    </g><Route x={686} y={123} w={56}/>
-    <g transform="translate(763 37)"><rect width="300" height="174" rx="14" className="cwa-paper"/>
-      <Headphones x={21} y={16} size={26}/>{label(60,37,'Review playback')}
-      <Wave x={22} y={85} width={252} height={38}/><Wave x={22} y={127} width={252} height={31} seed={7}/>
-      {tiny(22,157,'Switch recorded audio tracks')}
+function ListenArt(f:Frame){
+  const {demo}=f;
+  const title=field(demo,/^recording name$|^recording$|^prepared recording$/i)??'Everyday take.wav';
+  return <Art frame={f} family="listen-to-source">
+    <FileArt x={36} y={49} audio name={title}/>
+    <g transform="translate(224 21)">
+      <Monitor x={0} y={0} width={711} title="Source recording"/>
+      <g transform="translate(0 151)">
+        <rect width={711} height={88} rx={8} className="cwa-page"/>
+        {tiny(16,26,field(demo,/recording language/i)??(f.id==='menu-voices'?'Saved take':'Words in the recording'))}
+        <Words x={17} y={60} width={682} text={field(demo,/exact transcript/i)??demo.example}/>
+        <path d={`M20 72h${Math.min(demo.example.length*8,646)}`} className="cwa-line" pathLength={1}/>
+      </g>
     </g>
-    <Words x={35} y={257} width={1025} text={phase==='result'?demo.result:phase==='action'?demo.action:demo.example} size={18}/>
+  </Art>;
+}
+
+function StageVideo({x,y,scale=1}:{x:number;y:number;scale?:number}){
+  return <g transform={`translate(${x} ${y}) scale(${scale})`}>
+    <rect width={414} height={230} rx={10} className="cwa-dark"/>
+    <circle cx={326} cy={57} r={30} fill="#f6a472"/>
+    <path d="M2 156 78 70l43 41 79-51 114 100 43-41 55 26v72H2Z" fill="#345c65"/>
+    <path d="M2 183 49 112l65 49 30-38 54 41 79-56 84 79 51-34v64H2Z" fill="#2b776d"/>
+    <path d="M0 206 79 161l73 33 65-26 83 28 37-24 77 35v13q0 10-10 10H10q-10 0-10-10Z" fill="#193e45"/>
+    <rect x={13} y={132} width={103} height={84} rx={5} className="cwa-page"/>
+    <Portrait x={64} y={174}/>
+  </g>;
+}
+
+function OBSRehearsalArt(f:Frame){
+  const play=/play/i.test(f.demo.action);
+  return <Art frame={f} family="obs-rehearsal">
+    <StageVideo x={22} y={23}/>
+    <g transform="translate(41 42)" className="cwa-monitor">
+      <LockKeyhole size={22}/><Words x={32} y={18} width={235} text="OBS off air"/>
+    </g>
+    <g transform="translate(474 18)">
+      {label(0,26,play?'Review playback':'Private recording')}
+      {[['Microphone',Mic],['Game audio',Volume2],['Alerts',AudioLines]].map((pair,i)=>{
+        const [name,Icon]=pair as [string,typeof Mic];
+        return <g key={name} transform={`translate(0 ${64+i*49})`}>
+          <Icon x={0} y={0} size={20}/>{tiny(33,17,name)}
+          <rect x={157} y={-1} width={300} height={20} rx={3} fill="#d5e1e0"/>
+          <g className="cwa-meter" style={motion({'--offset':i*.75})}>
+            {Array.from({length:26},(_,k)=><rect key={k} x={157+k*11.5} y={-1} width={10} height={20} rx={2} className="cwa-button"/>)}
+          </g>
+        </g>;
+      })}
+      <Play x={0} y={211} size={22}/><path d="M41 222h326" className="cwa-axis"/>
+      <path d="M41 222h326" className="cwa-line" pathLength="1"/>
+      {tiny(390,228,play?'Track 1':'30 sec')}
+    </g>
   </Art>;
 }
 
 function RehearsalArt(f:Frame,mode:'speech'|'donation'|'persona'|'reading'|'filter'){
-  const {demo,phase}=f;
+  const {demo}=f;
   const persona=mode==='persona',gift=mode==='donation'||mode==='filter';
-  const input=field(demo,/received text|^question$|lead phrase|^message$|test example|written term|^punctuation$/i)??(persona?'[q] What are we playing?':gift?(/spoiler/.test(field(demo,/banned word/i)??'')?'spoiler Thanks for the stream!':'Thanks for the stream!'):demo.example);
+  const input=field(demo,/received text|^question$|lead phrase|^message$|test example|written term|^punctuation$/i)??
+    (persona?'[q] What are we playing?':gift&&field(demo,/banned word/i)?'spoiler Thanks for the stream!':demo.example);
   const output=field(demo,/prepared words|expected sentence|words sent to speech/i)??demo.example;
   const held=mode==='filter'&&/hold|held|review|block/i.test(demo.action+' '+demo.result);
-  const contributor=field(demo,/sender and amount/i)??((field(demo,/test viewer|^viewer$/i)??'Alex')+' · '+(field(demo,/^amount$/i)??'10 USD'));
+  const amount=field(demo,/^amount$/i)?.split('→').map(v=>v.trim());
+  const contributor=field(demo,/sender and amount/i)??((field(demo,/test viewer|^viewer$/i)??'Alex')+' · '+(amount?.[f.phase==='input'?0:amount.length-1]??'10 USD'));
+  const spoken=mode==='speech'||mode==='donation';
+  const response=held?'Held for review':persona?/^\[/.test(output)?'Back to the game! Who is joining our team?':output:output;
   return <Art frame={f} family={mode+'-rehearsal'}>
-    <g transform="translate(33 39)">
-      {gift?<path d="M2 0h324v172l-14-7-14 7-14-7-14 7-14-7-14 7-14-7-14 7-14-7-14 7-14-7-14 7-14-7-14 7-14-7-14 7-14-7-14 7-14-7-14 7-14-7-14 7-16-7Z" className="cwa-note"/>:<path d="M12 0h307q11 0 11 12v134q0 11-11 11H70l-29 19v-19H12q-12 0-12-11V12Q0 0 12 0Z" className="cwa-paper"/>}
-      {persona?<MessageCircle x={21} y={17} size={25}/>:gift?<FileAudio x={21} y={17} size={25}/>:<Pencil x={21} y={17} size={25}/>}
-      {label(58,38,persona?'Viewer question':gift?'Test donation':mode==='reading'?'Received words':'Private script')}
-      <Words x={23} y={84} width={279} size={20} text={input}/>
-      {gift&&tiny(23,151,contributor)}
-    </g><Route x={385} y={128} w={72}/>
-    <g transform="translate(480 58)"><circle cx={56} cy={63} r={51} className={held?'cwa-note':'cwa-disk'}/>
-      {persona?<MessageCircle x={34} y={40} size={44}/>:held?<ShieldCheck x={33} y={40} size={46}/>:mode==='reading'?<Pencil x={34} y={40} size={44}/>:<Volume2 x={33} y={40} size={45}/>}
-    </g><Route x={610} y={128} w={68}/>
-    <g transform="translate(697 40)"><rect width="358" height="173" rx="16" className="cwa-paper"/>
-      {label(22,37,held?'Review result':persona?'Persona reply':mode==='reading'||mode==='filter'?'Prepared words':'Private audio')}
-      {mode==='speech'||mode==='donation'?<g><Wave x={23} y={89} width={309} height={55}/>{phase!=='result'&&<rect x={21} y={59} width={316} height={63} className="cwa-wave-cover"/>}
-        <Headphones x={20} y={133} size={21}/>{tiny(50,150,phase==='result'?'Ready to listen':'Preview player')}</g>:<g opacity={phase==='input'?.55:1}>
-        {held?<CirclePause x={21} y={60} size={29} className="cwa-amber"/>:null}
-        <Words x={held?61:22} y={83} width={held?274:310} size={19} text={held?(phase==='result'?demo.result:'Check the matched rule'):persona?(/^\[/.test(output)?'Back to the game!':output):output}/>
-      </g>}
+    <g transform="translate(24 31)">
+      {gift?<path d={`M0 0H393V202${'l-13 -8-13 8'.repeat(15)}Z`} className="cwa-warm"/>:
+        <path d="M13 0h367q13 0 13 13v160q0 13-13 13H84l-37 30v-30H13Q0 186 0 173V13Q0 0 13 0Z" className="cwa-page"/>}
+      {persona?<MessageCircle x={19} y={17} size={23}/>:gift?<FileAudio x={19} y={17} size={23}/>:<Pencil x={19} y={17} size={23}/>}
+      {label(55,37,persona?'Viewer question':gift?'Test donation':mode==='reading'?'Received words':'Private script')}
+      <path d="M21 58h351" className="cwa-axis"/>
+      <Words x={21} y={102} width={353} text={input} size={20}/>
+      <Words x={21} y={163} width={348} text={gift?contributor:persona?'Question tag · [q]':mode==='reading'?'Before processing':field(demo,/voice profile/i)??'Text to speech'} size={16} muted/>
     </g>
-    <LockKeyhole x={34} y={249} size={17}/><Words x={59} y={264} size={16} width={992} text={phase==='input'?'Private sandbox test':phase==='action'?demo.action:demo.result}/>
+    <g transform="translate(437 54)">
+      <path d="M0 77h63l-12-12m12 12-12 12" pathLength="1" className="cwa-line"/>
+      {held?<ShieldCheck x={16} y={30} size={28}/>:<LockKeyhole x={19} y={32} size={23}/>}
+    </g>
+    {mode==='donation'&&demo.kind==='overlay'?<g transform="translate(523 23)">
+      <StageVideo x={0} y={0}/>
+      <g className="cwa-arrive">
+        <rect x="24" y="22" width="366" height="90" rx="9" className="cwa-page"/>
+        <Wave x={40} y={66} width={74} height={42} play/>
+        {tiny(130,54,contributor)}
+        <g className="cwa-response"><Words x={130} y={84} width={246} text={demo.example.split(' · ').at(-1)??demo.example}/></g>
+      </g>
+    </g>:spoken?<>
+      <Monitor x={522} y={37} width={413} title={gift?'Donation preview':'Private preview'}/>
+      <g transform="translate(532 203)"><g className="cwa-land">
+        <Headphones size={22}/><Words x={33} y={18} width={350} size={17} text="Only you can hear this test."/>
+      </g></g>
+    </>:<g transform="translate(521 53)">
+      <g className="cwa-arrive">
+        <rect width={412} height={172} rx={10} className={held?'cwa-warm':'cwa-tint'}/>
+        {held?<CirclePause x={17} y={16} size={26}/>:<Check x={17} y={16} size={26}/>}
+        {label(55,37,held?'Review result':persona?'Persona reply':'Prepared words')}
+        <g className="cwa-response"><Words x={21} y={98} width={370} text={response} size={20}/></g>
+        {held&&tiny(22,149,'Check the matched rule before playing.')}
+      </g>
+    </g>}
   </Art>;
 }
+
 function OverlayArt(f:Frame){
-  const {phase,demo}=f;
+  const {demo}=f;
   const bars=/bars/i.test(demo.action+' '+demo.fields.map(v=>v.value).join(' '));
   return <Art frame={f} family="overlay-preview">
-    <g transform="translate(37 29)">{label(0,27,'Preview appearance')}
-      <path d="M14 61h210m-210 52h210m-210 52h210" className="cwa-slider"/>
-      {[59,155,111].map((cx,i)=><circle key={i} cx={cx} cy={61+i*52} r={9} className="cwa-knob"/>)}
-      {tiny(4,204,field(demo,/typography|text animation|visualizer|display duration/i)??'Private browser preview')}
-    </g><Route x={298} y={126} w={70}/>
-    <g transform="translate(391 19)"><rect width={662} height={200} rx={15} className="cwa-dark"/><circle cx={25} cy={14} r={3} fill="#91a8b3"/>
-      <path d="M3 25h656" className="cwa-video-rule"/>
-      <path d="M5 147 97 76l71 46 79-65 116 87 84-51 69 36 137-58v120H5Z" fill="#34475c"/>
-      <g className="cwa-overlay-bubble"><rect x="61" y="64" width="543" height="95" rx="17" fill="#f7fbff"/>
-        {bars?<Wave x={83} y={112} width={76} height={44}/>:<Portrait x={125} y={111}/>}
-        {tiny(188,99,(field(demo,/test viewer|^viewer$/i)??'Alex')+' · '+(field(demo,/amount/i)??'10 USD'))}
-        <Words x={188} y={134} width={397} size={21} text={demo.example}/>
-      </g></g>
-    {tiny(397,255,phase==='result'?demo.result:phase==='action'?demo.action:'Watch the entrance, message and exit in the private preview.')}
+    <g transform="translate(22 19)">
+      <StageVideo x={0} y={0} scale={1.05}/>
+      <g className="cwa-arrive">
+        <rect x={39} y={27} width={366} height={95} rx={11} className="cwa-page"/>
+        {bars?<Wave x={51} y={76} width={73} height={36} play/>:<Portrait x={92} y={75}/>}
+        {tiny(142,58,(field(demo,/test viewer|^viewer$/i)??'Lena')+' · '+(field(demo,/amount/i)??'50 USD'))}
+        <g className="cwa-response"><Words x={142} y={88} width={245} size={16} text={demo.example}/></g>
+      </g>
+    </g>
+    <g transform="translate(491 21)">
+      {label(0,27,'Overlay preview')}
+      {demo.fields.slice(0,2).map(({label:name,value},i)=><g key={name} transform={`translate(0 ${60+i*69})`}>
+        {tiny(0,13,name)}
+        <Words x={1} y={40} width={416} text={value}/>
+      </g>)}
+      <path d="M3 214h410" className="cwa-axis"/>
+      <Head x={3} y={203} width={410} height={22}/>
+    </g>
   </Art>;
 }
+
 function ChantArt(f:Frame){
-  const {id,demo,phase}=f;
+  const {id,demo}=f;
   const response=id.endsWith('response'),repeat=id.endsWith('repeat'),double=id.endsWith('double');
-  const offsets=response?[0,300,300]:repeat?[0,290]:double?[0,12,22]:[0,2,0];
-  const labels=response?['Lead call','Answer 1','Answer 2']:repeat?['Original phrase','Next beat']:double?['Centred lead','Left double','Right double']:['Lead','Backing 1','Backing 2'];
+  const offsets=response?[0,290,290]:repeat?[0,280]:double?[0,12,22]:[0,2,0];
+  const names=response?['Lead call','Answer 1','Answer 2']:repeat?['Original phrase','Next beat']:double?['Centred lead','Left double','Right double']:['Lead','Backing 1','Backing 2'];
   return <Art frame={f} family="chant-arrangement">
-    {label(33,38,demo.activeTab)}
-    {[0,1,2,3,4,5,6,7,8].map(i=><path key={i} d={`M${234+i*96} 57v151`} className="cwa-grid"/>)}
-    {offsets.map((offset,i)=><g key={i} transform={`translate(35 ${65+i*49})`}>
-      {label(0,29,labels[i])}
-      <path d="M200 22h786" className="cwa-axis"/><g transform={`translate(${200+offset} 0)`} opacity={phase==='input'&&i?.28:1}>
-        <rect width={i===0&&response?255:repeat?250:335} height={42} rx={6} className={i?'cwa-speaker-two':'cwa-speaker-one'}/>
-        <Wave x={8} y={21} width={i===0&&response?235:repeat?230:315} height={31} seed={i*2}/>
-      </g></g>)}
-    {phase==='action'&&<rect x={236} y={55} width={3} height={152} className="cwa-review-cursor"/>}
-    <Music2 x={31} y={234} size={23}/><Words x={67} y={253} width={970} size={18} text={phase==='result'?demo.result+' · '+demo.example:phase==='action'?demo.action:demo.example}/>
+    <Music2 x={24} y={18} size={22}/>{label(61,37,demo.activeTab)}
+    <Words x={411} y={37} width={510} size={17} text={demo.example} muted/>
+    {Array.from({length:10},(_,i)=><path key={i} d={`M${194+i*80} 61v189`} className="cwa-grid"/>)}
+    {offsets.map((offset,i)=><g key={i} transform={`translate(24 ${61+i*63})`}>
+      {label(0,32,names[i])}
+      <g transform={`translate(${173+offset} 0)`}>
+        <g className={i?'cwa-land':''}>
+          <rect width={i===0&&response?260:repeat?245:357} height={50} rx={5} className={i?'cwa-tint':'cwa-page'}/>
+          <Wave x={9} y={25} width={i===0&&response?239:repeat?225:337} height={36} seed={i*2}/>
+        </g>
+      </g>
+    </g>)}
+    <Head x={195} y={57} width={718} height={194}/>
   </Art>;
 }
+
 function PresetArt(f:Frame){
-  const {demo,phase}=f;
-  const name=field(demo,/preset name|selected preset|current name|new name/i)??'Game night';
-  return <Art frame={f} family="preset-folder"><g transform="translate(47 54)">
-    <path d="M0 12h88l21 26h156v132H0Z" className="cwa-fold"/><path d="M0 46h265l-13 124H6Z" className="cwa-speaker-one"/>
-    <Folder x={20} y={71} size={29}/><Words x={26} y={134} width={208} text={name}/>
-  </g><Route x={347} y={138} w={91}/>
-  <g transform="translate(473 24)">{['Voice & delivery','Text & pronunciation','Overlay delivery'].map((name,i)=><g key={name} transform={`translate(0 ${i*65})`}>
-    <rect width="559" height="50" rx="8" className="cwa-paper"/>{tiny(20,32,name)}<path d="M310 25h202" className="cwa-slider"/>
-    <circle cx={342+i*49} cy={25} r={8} className="cwa-knob"/></g>)}</g>
-    {tiny(47,262,phase==='result'?demo.result:phase==='action'?demo.action:'One named preset keeps related test options together.')}
+  const name=field(f.demo,/preset name|selected preset|current name|new name|processing presets/i)??'Game night';
+  return <Art frame={f} family="preset-folder">
+    <g transform="translate(27 35)">
+      <path d="M0 12h88l21 26h180v140H0Z" className="cwa-tint"/>
+      <path d="M0 46h294l-13 132H6Z" className="cwa-page"/>
+      <Settings2 x={24} y={72} size={30}/><Words x={25} y={140} width={239} text={name}/>
+    </g>
+    <path d="M344 133h71l-10-10m10 10-10 10" className="cwa-line" pathLength="1"/>
+    {['Voice & delivery','Text & pronunciation','Overlay delivery'].map((name,i)=><g key={name} transform={`translate(439 ${29+i*81})`}>
+      <rect width={492} height={63} rx={8} className="cwa-page"/>{tiny(17,38,name)}
+      <path d="M237 32h230" className="cwa-axis"/>
+      <g className="cwa-knob" style={motion({'--distance':[-70,50,108][i]+'px'})}>
+        <circle cx={331} cy={32} r={9} className="cwa-button"/>
+      </g>
+    </g>)}
   </Art>;
 }
+
 export function renderCreationWorkspaceArt(id:string,demo:ScreenDemo,step:TourStep,phase:WorkspaceArtPhase):ReactElement|null{
   if(!/^(voices-|sandbox-|greenroom-rehearsal$|processing-preset-|menu-voices$|menu-sandbox$)/.test(id))return null;
   const f={id,demo,step,phase};
@@ -328,7 +482,7 @@ export function renderCreationWorkspaceArt(id:string,demo:ScreenDemo,step:TourSt
     if(demo.activeTab==='Add a voice')return SourceChoices(f);
     if(demo.activeTab==='Recordings')return ListenArt(f);
     if(demo.activeTab==='Review generated audio')return ReviewArt(f);
-    return RehearsalArt(f,'speech');
+    return ProfileArt(f);
   }
   if(id==='menu-sandbox'){
     if(demo.activeTab==='Personas')return RehearsalArt(f,'persona');

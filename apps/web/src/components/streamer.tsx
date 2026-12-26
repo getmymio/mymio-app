@@ -1,7 +1,8 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, LayoutDashboard, Link2, LoaderCircle, Mic2, Palette, Radio, Save, ShieldCheck,MessageSquare,ListChecks,Sparkles,Settings2,Layers } from 'lucide-react';
+import { Camera, LayoutDashboard, Link2, LoaderCircle, Mic2, Palette, Radio, Save, ShieldCheck,MessageSquare,ListChecks,ScanText,Settings2,Layers } from 'lucide-react';
 import { application } from '@/lib/application';
 import { StreamerProvider, useStreamer } from '@/lib/streamer-context';
 import { useHeart } from './workspace';
@@ -21,7 +22,10 @@ import {LiveProcessingPresets} from './processing-presets';
 import {ChatDialog} from './chat-dialog';
 import {StreamerFacecast} from './streamer-facecast';
 import './streamer-declutter.css';
+import './streamer-console.css';
 
+// Older desktop builds can still serve saved shows. Only load the reader for a bookmarked recap.
+const SavedRecap = dynamic(() => import('./show-recap').then(module => module.ShowRecap));
 export type StreamerTab = 'dashboard' | 'facecast' | 'overlay' | 'voices' | 'analysis' | 'moderation' | 'connections'|'queue'|'chat';
 const tabs = [
   { id: 'dashboard', name: 'Dashboard', group:'operate', icon: LayoutDashboard, summary: 'Follow donations and goals, check readiness and test a live alert.' },
@@ -30,7 +34,7 @@ const tabs = [
   { id: 'connections', name: 'Connections', group:'setup', icon: Link2, summary: 'Connect your donation providers and OBS.' },
   { id: 'voices', name: 'Voice Rules', group:'setup', icon: Mic2, summary: 'Choose a saved voice for alerts and optionally map different voices to donation rules.' },
   {id:'chat',name:'Chat persona',group:'setup',icon:MessageSquare,summary:'Shape your persona and choose how it reads, comments on or answers donations.'},
-  { id: 'analysis', name: 'Donation analysis', group:'setup', icon: Sparkles, summary: 'Repair compressed text, restore language characters and choose how emotes are spoken.' },
+  { id: 'analysis', name: 'Donation analysis', group:'setup', icon: ScanText, summary: 'Repair compressed text, restore language characters and choose how emotes are spoken.' },
   { id: 'moderation', name: 'Moderation', group:'setup', icon: ShieldCheck, summary: 'Choose which words and symbols to filter. Held alerts appear in the review queue.' },
   { id: 'overlay', name: 'Overlay & OBS', group:'setup', icon: Palette, summary: 'Set up the spoken alert overlay and its OBS Browser Source.' },
 ] as const;
@@ -41,6 +45,7 @@ const validTab = (value: string | null): value is StreamerTab => availableTabs.s
 function StreamerContent({ initialTab,queuePanelOpen }: { initialTab: StreamerTab;queuePanelOpen:boolean }) {
   const {advanced}=useInterfaceMode();
   const [tab, setTab] = useState<StreamerTab>(initialTab);
+  const [recapBookmark,setRecapBookmark]=useState(false);
   const [sectionLink,setSectionLink]=useState(0);
   const [utility,setUtility]=useState<'setup'|'presets'|null>(null);
   const [discardOpen,setDiscardOpen]=useState(false);
@@ -56,8 +61,16 @@ function StreamerContent({ initialTab,queuePanelOpen }: { initialTab: StreamerTa
   const retrySettings = async () => { setRetrying(true); try { await reloadSettings(); } finally { setRetrying(false); } };
   useEffect(() => {
     const read = () => { const next = new URL(window.location.href).searchParams.get('tab'); setTab(validTab(next) ? next : initialTab);setSectionLink(current=>current+1); };
-    read(); setNavigationReady(true); window.addEventListener('popstate', read);
-    return () => window.removeEventListener('popstate', read);
+    const readBookmark = () => setRecapBookmark(location.hash === '#show-recap');
+    read(); readBookmark(); setNavigationReady(true);
+    window.addEventListener('popstate', read);
+    window.addEventListener('hashchange', readBookmark);
+    window.addEventListener('popstate', readBookmark);
+    return () => {
+      window.removeEventListener('popstate', read);
+      window.removeEventListener('hashchange', readBookmark);
+      window.removeEventListener('popstate', readBookmark);
+    };
   }, [initialTab]);
   useEffect(() => {
     if(!navigationReady)return;
@@ -84,6 +97,7 @@ function StreamerContent({ initialTab,queuePanelOpen }: { initialTab: StreamerTa
     url.searchParams.set('tab', next);
     url.searchParams.delete('setup');
     url.hash='';
+    setRecapBookmark(false);
     // Next copies its router state for native history calls. Passing its __NA
     // state back would bypass the search-parameter notification.
     window.history[replace ? 'replaceState' : 'pushState'](null, '', `${url.pathname}${url.search}${url.hash}`);
@@ -98,11 +112,11 @@ function StreamerContent({ initialTab,queuePanelOpen }: { initialTab: StreamerTa
   if(inOverlay){
     saveTitle=saving?'Saving changes…':designDirty?(otherSettingsDirty?'Unsaved design and alert settings':'Unsaved overlay design'):'Unsaved alert settings';
     saveHelp=health&&loaded?(designDirty&&otherSettingsDirty?'Save all pending design and alert settings together.':designDirty?'Save to make this design available for future alerts.':'Save to apply your alert settings to future alerts.'):
-      health?'Your draft is here. Load the saved settings before saving.':'Reconnect to Mymio to save your draft.';
+      health?'Your draft is here. Load the saved settings before saving.':'Reconnect to Yap! to save your draft.';
   }
   if(overlayRestartNeeded){
-    saveTitle='Restart Mymio to publish this design';
-    saveHelp='Keep this tab open. Between streams, quit Mymio from the tray, reopen Mymio Live, then check again. Your edits stay in this tab.';
+    saveTitle='Restart Yap! to publish this design';
+    saveHelp='Keep this tab open. Between streams, choose Quit MyMio Core in the tray, reopen Yap!, then check again. Your edits stay in this tab.';
   }
   return <div className={`streamer-workspace${inOverlay?' is-editing-overlay':''}`} onClickCapture={event=>{
     if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
@@ -112,11 +126,13 @@ function StreamerContent({ initialTab,queuePanelOpen }: { initialTab: StreamerTa
     if(nextUrl.origin!==currentUrl.origin||nextUrl.pathname!==currentUrl.pathname||!validTab(next))return;
     // Next can retain this page while changing only its query. Keep its tab and
     // setup handoff in the same navigation transaction, preserving local drafts.
+    setRecapBookmark(nextUrl.hash==='#show-recap');
     event.preventDefault();setUtility(null);focusContent.current=true;setTab(next);setSectionLink(current=>current+1);
     window.history.pushState(null,'',`${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
     if(next===tab&&nextUrl.hash)window.dispatchEvent(new HashChangeEvent('hashchange',{oldURL:currentUrl.href,newURL:nextUrl.href}));
   }}>
-    <div className="streamer-page-heading"><div><h1>Streamer</h1></div><div className="streamer-utility-actions"><button type="button" className="button small" onClick={()=>setUtility('setup')}><Settings2 size={15}/>Setup checklist</button><button type="button" className="button small" onClick={()=>{setPresetsVisited(true);setUtility('presets');}}><Layers size={15}/>Processing presets</button></div></div>
+    <div className="streamer-page-heading"><div className="streamer-title"><h1>Streamer</h1><span className={`streamer-feed-state ${connected ? 'is-connected' : ''}`}><span className={`status-dot ${connected ? 'online' : ''}`}/>{connected ? 'Alert feed connected' : 'Alert feed offline'}</span></div><div className="streamer-utility-actions"><button type="button" className="button small" onClick={()=>setUtility('setup')}><Settings2 size={15}/>Setup checklist</button><button type="button" className="button small" onClick={()=>{setPresetsVisited(true);setUtility('presets');}}><Layers size={15}/>Processing presets</button></div></div>
+    {recapBookmark&&tab==='dashboard'&&<SavedRecap/>}
     {loadError && <div className="workspace-feedback is-error" role="alert"><ShieldCheck size={18}/><p><strong>Saved Streamer settings could not load.</strong>{loadError} Your draft is kept here until the connection recovers.</p><button className="button small" disabled={!health || retrying || saving} onClick={() => void retrySettings()}>{retrying ? 'Retrying...' : 'Retry loading settings'}</button></div>}
     {draftNotice && <div className="workspace-feedback" role="status"><Save size={18}/><p>{draftNotice}</p></div>}
     {setup.notice&&utility!=='setup'&&<p className="workspace-feedback" role="status">{setup.notice}</p>}
@@ -125,7 +141,7 @@ function StreamerContent({ initialTab,queuePanelOpen }: { initialTab: StreamerTa
       const next = event.key === 'Home' ? visibleTabs[0] : event.key === 'End' ? visibleTabs[visibleTabs.length - 1] : offset ? visibleTabs[(index + offset + visibleTabs.length) % visibleTabs.length] : null;
       if (next) { event.preventDefault(); navigate(next.id, false, true); document.getElementById(`streamer-tab-${next.id}`)?.focus(); }
     }}><item.icon size={16}/>{item.name}</button>;})}</div></div>)}</div><NavigationOverflow target="streamer-sections" label="Streamer sections"/>
-    <div className="streamer-section-heading"><div><h2 ref={sectionHeading} tabIndex={-1}>{current.name}</h2>{tab!=='dashboard'&&<p>{current.summary}</p>}</div><span className={`streamer-feed-state ${connected ? 'is-connected' : ''}`}><span className={`status-dot ${connected ? 'online' : ''}`}/>{connected ? 'Alert feed connected' : 'Alert feed offline'}</span></div>
+    <div className="streamer-section-heading"><div><h2 ref={sectionHeading} tabIndex={-1}>{current.name}</h2>{tab!=='dashboard'&&<p>{current.summary}</p>}</div></div>
     {player.blocked && <div className="streamer-audio-permission" role="status"><Radio size={18}/><p>Your browser needs permission to play alert audio.</p><button className="button" onClick={player.resume}>Enable preview audio</button></div>}
     <section id="streamer-section" role="tabpanel" aria-labelledby={`streamer-tab-${tab}`}>
       {tab === 'dashboard' && <StreamerDashboard onNavigate={next => navigate(next, true)}/>}

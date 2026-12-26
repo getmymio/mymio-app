@@ -2,7 +2,7 @@
 
 import Link from '@/components/app-link';
 import { useEffect, useState, type FormEvent } from 'react';
-import { AudioLines, Check, Download, FolderOpen } from 'lucide-react';
+import { Check, Download, FolderOpen } from 'lucide-react';
 import { api, type Job } from '@/lib/api';
 import { FISH_DRAMA3_CHECKPOINT } from '@/lib/voice-checkpoint';
 import { useHeart } from './heart-context';
@@ -97,25 +97,41 @@ export function FishDrama3Setup({job, onJob}: {job?: FishSetupJob; onJob: (job: 
   const needsMemoryCheck = status?.can_start === false || status?.can_start === null;
   const downloadSize = status?.download_bytes ? `about ${(status.download_bytes / 1e9).toFixed(1)} GB` : 'about 17.1 GB';
 
-  return <section id="fish-drama3" className="panel" aria-label="Fish Audio Drama 3 setup">
-    <div className="panel-header"><h2>Fish Audio Drama 3</h2><AudioLines size={18}/></div>
-    <div className="panel-content">
-      <p>Optional local speech for expressive dialogue and voice cloning. It uses your saved recordings and can take longer to generate speech, especially on CPU.</p>
-      {!online && <p className="muted" role="status">Start Mymio Heart to check this model.</p>}
-      {online && checking && <p className="muted" role="status">Checking the local model…</p>}
-      {error && <div className="notice" role="alert"><p>{error}</p><button type="button" className="button small" onClick={() => setRetry(value => value + 1)}>Check status</button></div>}
-      {online && !checking && status?.available && <div className="section-row">
-        <span className="tag success"><Check size={14}/> {needsMemoryCheck?'Installed':'Ready'}{device && ` · ${device}`}{device === 'Vulkan' && status.device_name && ` · ${status.device_name}`}</span>
-        <Link className="button small" href={`/voices/?checkpoint=${FISH_DRAMA3_CHECKPOINT}&section=create#create-voice-profile`}>Use this model in My Voices</Link>
-      </div>}
-      {online && !checking && status?.available && status.device_message && <p className="muted">{status.device_message}</p>}
-      {online && !checking && status?.available && needsMemoryCheck && status.memory_message &&
-        <div className="notice" role="status"><p>{status.memory_message}</p><button type="button" className="button small" onClick={() => setRetry(value => value + 1)}>Check memory again</button></div>}
-      {online && !checking && status && !status.available && !busy && <>
-        {status.message && <p className="muted" role="status">{status.message}</p>}
-        {status.supported_platform && status.can_install && <>
-          <button type="button" className="button" disabled={!canInstall} onClick={() => void install()}><Download size={15}/> {job?.status === 'cancelled' && job.setup_source !== 'existing' ? 'Resume Fish Audio setup' : 'Download Fish Audio Drama 3'}</button>
-          <p className="muted">The download is {downloadSize}. Speech is generated on this device.</p>
+  const verified = online && !checking && !error && !busy;
+  const ready = verified && status?.available && !needsMemoryCheck;
+  const setupOffered = verified && status && !status.available && status.supported_platform && status.can_install;
+  const phase = !online ? 'Offline' : busy ? 'Setting up…' : error ? 'Check failed' : checking || !status ? 'Checking…'
+    : ready ? 'Ready' : status.available ? 'Installed' : setupOffered ? 'Not installed' : 'Unavailable';
+
+  return <section id="fish-drama3" className="speech-engine" aria-label="Fish Audio Drama 3 setup">
+    <div className="engine-copy">
+      <div className="engine-heading">
+        <h2>Fish Audio Drama 3</h2>
+        <span className="engine-state" role="status" data-ready={!!ready}>
+          {ready&&<Check size={15}/>}{phase}
+          {verified && status?.available && device && ` · ${device}`}
+          {verified && status?.available && device === 'Vulkan' && status.device_name && ` · ${status.device_name}`}
+        </span>
+      </div>
+      <p>Optional for expressive dialogue. Uses your saved recordings and can run slowly on CPU.
+        {' '}<a href="https://huggingface.co/fishaudio/drama-3/blob/main/LICENSE" target="_blank" rel="noreferrer">Model license</a>
+      </p>
+      {setupOffered && <p>Local download, {downloadSize}.</p>}
+      {verified && status?.available && status.device_message && <p>{status.device_message}</p>}
+      {verified && status && !status.available && status.message && <p role="status">{status.message}</p>}
+    </div>
+    <div className="engine-actions">
+      {error && online && <button type="button" className="button small" onClick={() => setRetry(value => value + 1)}>Check status</button>}
+      {verified && status?.available && <Link className="button" href={`/voices/?checkpoint=${FISH_DRAMA3_CHECKPOINT}&section=create#create-voice-profile`}>Use this model in My Voices</Link>}
+      {setupOffered && <button type="button" className="button" disabled={!canInstall} onClick={() => void install()}>
+        <Download size={15}/> {job?.status === 'cancelled' && job.setup_source !== 'existing' ? 'Resume Fish Audio setup' : 'Download Fish Audio Drama 3'}
+      </button>}
+    </div>
+    <div className="engine-progress">
+      {error && online && <div className="notice" role="alert">{error}</div>}
+      {verified && status?.available && needsMemoryCheck &&
+        <div className="notice" role="status"><p>{status.memory_message || 'Check available memory before generating speech.'}</p><button type="button" className="button small" onClick={() => setRetry(value => value + 1)}>Check memory again</button></div>}
+      {setupOffered &&
           <details className="spaced">
             <summary>Use an existing model file</summary>
             <form onSubmit={useLocalFile}>
@@ -124,8 +140,7 @@ export function FishDrama3Setup({job, onJob}: {job?: FishSetupJob; onJob: (job: 
               <button type="submit" className="button small" disabled={!canInstall || !path.trim()}><FolderOpen size={15}/> Use model file</button>
             </form>
           </details>
-        </>}
-      </>}
+      }
       {installing && <p role="status">Starting Fish Audio setup…</p>}
       {job && (!status?.available || active(job)) && <div className={`job-progress ${job.status}`} role="status">
         <strong>{active(job) ? 'Preparing Fish Audio Drama 3' : job.status === 'complete' ? 'Setup complete' : 'Setup stopped'}</strong>
@@ -135,7 +150,6 @@ export function FishDrama3Setup({job, onJob}: {job?: FishSetupJob; onJob: (job: 
           <button type="button" className="button small" disabled={!online || stopping || job.stage === 'stopping'} onClick={() => void stopInstall()}>{stopping || job.stage === 'stopping' ? 'Stopping setup…' : 'Stop Fish Audio setup'}</button>
         </>}
       </div>}
-      <p className="muted">Built with Fish Audio. <a href="https://huggingface.co/fishaudio/drama-3/blob/main/LICENSE" target="_blank" rel="noreferrer">Model license</a></p>
     </div>
   </section>;
 }

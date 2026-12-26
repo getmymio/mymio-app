@@ -62,8 +62,34 @@ def processing_preference(metadata: Path | None = None) -> str | None:
         return None
 
 
+def live_available(root: Path) -> bool:
+    """Studio comes from Add-ons. A core installation only needs Live."""
+    return (root / "apps/live/out/voices/index.html").is_file()
+
+
+def installation_ready(root: Path, python: Path) -> bool:
+    if not python.is_file() or not live_available(root):
+        return False
+    try:
+        installed = json.loads((root / ".runtime/installed.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(installed, dict) and (
+        installed.get("engine") is False or
+        (installed.get("engine") is True and installed.get("engine_id") == SPEECH_ENGINE)
+    )
+
+
+def npm_cli_for(node: Path) -> Path:
+    return node.parent / ("node_modules/npm/bin/npm-cli.js" if os.name == "nt" else "../lib/node_modules/npm/bin/npm-cli.js")
+
+
 def runtime_env() -> dict[str, str]:
     env = os.environ.copy()
+    # A desktop shortcut can inherit another Python project from the calling
+    # terminal. Keep its modules and pip install destinations out of this copy.
+    for key in ("PYTHONHOME", "PYTHONPATH", "PIP_TARGET", "PIP_PREFIX", "PIP_USER"):
+        env.pop(key, None)
     env["HF_HOME"] = str(ROOT / "data" / "huggingface")
     env["MYMIO_DATA_DIR"] = str(ROOT / "data")
     env["PYTHONUNBUFFERED"] = "1"
@@ -194,7 +220,7 @@ def acquire_install_guard(control_port: int = 18765, api_port: int = 8765) -> so
         guard.listen(1)
     except OSError as error:
         guard.close()
-        raise RuntimeError("Yap! is running, starting, or another installation is active. Quit Yap! from its tray icon and wait for it to stop before installing or repairing.") from error
+        raise RuntimeError("MyMio Core is running, starting, or another installation is active. Select Quit MyMio Core in the tray menu and wait for it to stop before installing or repairing.") from error
     try:
         try:
             occupied = local_port_in_use(api_port)
@@ -313,7 +339,7 @@ class Installer:
         footer.pack(side="bottom", fill="x")
         ttk.Label(outer, text="Yap!", font=("Segoe UI", 30, "bold"), foreground="#ef957f").pack(anchor="w")
         ttk.Label(outer, text="Your voice. Your workspace.", font=("Segoe UI", 18)).pack(anchor="w", pady=(4, 10))
-        ttk.Label(outer, text="Set up Studio, Live, and the local Heart engine.\nEverything stays in this project folder.", wraplength=580).pack(anchor="w")
+        ttk.Label(outer, text="Set up Live and your local voice library.\nYou can install Studio later from Add-ons.", wraplength=580).pack(anchor="w")
         self.engine_supported = not (platform.system() == "Darwin" and platform.machine().lower() not in {"arm64", "aarch64"})
         saved_engine, saved_device = installation_preferences(self.engine_supported)
         self.engine = tk.BooleanVar(value=saved_engine)
@@ -351,10 +377,13 @@ class Installer:
         if engine_upgrade_required():
             self.status.set("Update the speech engine to OmniVoice. Your recordings, profiles and workspace are kept.")
             self.action.configure(text="Update to OmniVoice and open Yap!")
-        elif (RUNTIME / "installed.json").exists() and PYTHON.exists():
+        elif installation_ready(ROOT, PYTHON):
             self.action.configure(text="Open Yap!", command=self.launch)
             self.status.set("Your saved installation choice is kept. Hardware processing is managed in Yap! Settings.")
             ttk.Button(footer, text="Repair or change installation", command=lambda: self.action.configure(text="Apply choices and open Yap!", command=self.start)).pack(fill="x", pady=(6, 0))
+        elif (RUNTIME / "installed.json").exists():
+            self.action.configure(text="Repair and open Yap!")
+            self.status.set("Some setup files are missing or incomplete. Repair keeps your voice library.")
 
     def toggle_advanced(self) -> None:
         if self.advanced_frame.winfo_manager():
@@ -473,8 +502,12 @@ class Installer:
 
     def node(self) -> Path:
         node = shutil.which("node")
-        if node:
-            version = self.run([node, "-v"]).strip()
+        if node and npm_cli_for(Path(node)).is_file():
+            try:
+                version = self.run([node, "-v"]).strip()
+            except (OSError, RuntimeError):
+                self.log("The installed Node.js could not start. Using the private runtime.")
+                version = ""
             match = re.fullmatch(r"v(\d+)\.(\d+)\.\d+", version)
             if match and (int(match[1]), int(match[2])) >= (20, 9):
                 return Path(node)
@@ -489,7 +522,7 @@ class Installer:
         archive = RUNTIME / "downloads" / filename
         target = RUNTIME / "node"
         executable = target / f"node-v{NODE_VERSION}-{system}-{architecture}" / ("node.exe" if os.name == "nt" else "bin/node")
-        if not executable.exists():
+        if not executable.is_file() or not npm_cli_for(executable).is_file():
             self.download(f"https://nodejs.org/dist/v{NODE_VERSION}/{filename}", archive, NODE_HASHES[suffix])
             target.mkdir(parents=True, exist_ok=True)
             if os.name == "nt":
@@ -609,6 +642,38 @@ class Installer:
                 self.log(f"Speech recovery with {TORCH_DEVICE_NAMES[fallback]} failed. {error}")
         raise RuntimeError(f"{name} could not be set up and CPU speech could not be repaired. Choose CPU in Advanced installation and retry. Check the setup log for details.")
 
+    def _prepare_workspace(self) -> None:
+        if __package__:
+            from .release_ui import STAMP, packaged_ui_ready
+        else:
+            from release_ui import STAMP, packaged_ui_ready
+
+        if (ROOT / STAMP).is_file():
+            self.stage("Checking the included Yap! interface…")
+            if packaged_ui_ready(ROOT):
+                self.log("The included workspace is ready. Skipping the Node.js download and build.")
+                return
+            self.log("The included workspace is incomplete or out of date. Rebuilding it from source.")
+        node = self.node()
+        npm_cli = npm_cli_for(node)
+        if not npm_cli.exists():
+            raise RuntimeError("Node.js is installed without npm. Install Node.js 22 LTS with npm, then retry.")
+        env = runtime_env()
+        # The source build needs TypeScript and the CSS toolchain even if a
+        # developer shell normally installs production dependencies only.
+        env.pop("NODE_ENV", None)
+        env["NEXT_TELEMETRY_DISABLED"] = "1"
+        env["PATH"] = str(node.parent) + os.pathsep + env["PATH"]
+        self.stage("Installing the Yap! workspace…")
+        self.run([node, npm_cli, "ci" if (ROOT / "package-lock.json").exists() else "install", "--include=dev", "--no-audit", "--no-fund"], env)
+        self.stage("Building your local workspace…")
+        # Users with an earlier desktop build can keep their copies until
+        # they install the corresponding releases in the Extensions manager.
+        previous_live = ROOT / "apps" / "live" / "out"
+        legacy = any((previous_live / name / "index.html").is_file()
+                     for name in ("facecast", "facecast-v2", "launchpad"))
+        self.run([node, npm_cli, "run", "build" if legacy else "build:desktop"], env)
+
     def install(self) -> None:
         try:
             # This is an actual cross-process exclusion, not a stale health
@@ -624,25 +689,9 @@ class Installer:
                 self.run([sys.executable, "-m", "venv", VENV])
             self.run([PYTHON, "-c", "import sys; assert sys.version_info[:2] == (3, 11), 'The existing .venv uses another Python version. Rename it to .venv-backup in your file manager, then retry setup.'"])
             self.run([PYTHON, "-m", "pip", "install", "--upgrade", "pip"])
-            self.stage("Installing the local Heart server and tray controls…")
+            self.stage("Installing the local Heart server and MyMio Core tray controls…")
             self.run([PYTHON, "-m", "pip", "install", "-e", str(ROOT / "core") + "[integrations]", "pystray==0.19.5", "pillow>=11,<13"])
-            git = shutil.which("git")
-            self.log("Git detected." if git else "Git is not installed; packaged inference does not require Git. Source development may need it.")
-            node = self.node()
-            npm_cli = node.parent / ("node_modules/npm/bin/npm-cli.js" if os.name == "nt" else "../lib/node_modules/npm/bin/npm-cli.js")
-            if not npm_cli.exists():
-                raise RuntimeError("Node.js is installed without npm. Install Node.js 22 LTS with npm, then retry.")
-            env = runtime_env()
-            env["PATH"] = str(node.parent) + os.pathsep + env["PATH"]
-            self.stage("Installing the Yap! workspace…")
-            self.run([node, npm_cli, "ci" if (ROOT / "package-lock.json").exists() else "install", "--no-audit", "--no-fund"], env)
-            self.stage("Building your local workspace…")
-            # Users with an earlier desktop build can keep their copies until
-            # they install the corresponding releases in the Extensions manager.
-            previous_live = ROOT / "apps" / "live" / "out"
-            legacy = any((previous_live / name / "index.html").is_file()
-                         for name in ("facecast", "facecast-v2", "launchpad"))
-            self.run([node, npm_cli, "run", "build" if legacy else "build:desktop"], env)
+            self._prepare_workspace()
             self.stage("Preparing audio tools…")
             ffmpeg = Path(self.run([PYTHON, "-c", "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"]).strip())
             bindir = RUNTIME / "bin"

@@ -5,7 +5,8 @@ import json
 MODE = "studio-clips"
 MAX_PICKS = 3
 MAX_LINES = 64
-MAX_TOKENS = 224
+MAX_TOKENS = 384
+TITLE_LIMIT = 84
 SEMANTIC_CATEGORIES = {
     "joke": "Jokes", "fun": "Funny moments", "excitement": "Excitement", "sadness": "Sadness",
     "anger": "Anger", "ragequit": "Rage quit", "bait": "Bait and trolling", "jumpscare": "Jump scares",
@@ -31,7 +32,8 @@ def clip_schema(messages):
     row = {"type": "integer", "enum": list(range(1, len(rows)+1))}
     fields = {"category": {"type": "string", "enum": kinds},
               "first": row, "peak": row, "last": row,
-              "score": {"type": "integer", "enum": list(range(101))}}
+              "score": {"type": "integer", "enum": list(range(101))},
+              "title": {"type": "string", "maxLength": TITLE_LIMIT}}
     clip = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
     count = payload["limit"]
     if type(count) is not int or not 1 <= count <= MAX_PICKS:

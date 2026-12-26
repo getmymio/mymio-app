@@ -4,7 +4,6 @@ import Link from '@/components/app-link';
 import { useEffect, useRef } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import {MYMIO_RELEASE_URL,MYMIO_SOURCE_ZIP_URL} from '@/lib/release';
-import {application} from '@/lib/application';
 import {runnableVoiceCheckpoints} from '@/lib/voice-checkpoint';
 import {useInterfaceMode} from './interface-mode';
 import {keepDialogTabInside,keepWorkspaceDialogFocus,lockWorkspaceScroll,restoreWorkspaceDialogFocus} from './workspace-dialog-focus';
@@ -12,6 +11,7 @@ import {SetupContinuation} from './setup-continuation';
 import {FirstVoiceIllustration} from './first-voice-illustration';
 import {useHeart} from './heart-context';
 import './getting-started.css';
+import './help-dialog.css';
 
 function DownloadGuide({onClose}:{onClose:()=>void}) {
   return <details className="help-destinations help-downloads">
@@ -71,12 +71,13 @@ export function HelpDialog({ onClose, onSetup }: { onClose: () => void; onSetup:
     const box = element.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose();
   }}>
-    <button className="icon-button modal-close" onClick={onClose} aria-label="Close help"><X size={18}/></button>
-    <h2 id="help-heading">Getting started</h2>
-    <DownloadGuide onClose={onClose}/>
+    <header className="help-header">
+      <h2 id="help-heading">Getting started</h2>
+      <button className="icon-button modal-close" onClick={onClose} aria-label="Close help"><X size={18}/></button>
+    </header>
     <FirstVoiceIllustration/>
     {ready?<SetupContinuation compact onContinue={onClose}/>:refreshing&&(!health||!checkpoints.length)?<p role="status">Checking the local speech tools…</p>:<div className="setup-continuation is-compact" aria-label="Your next step">
-      <p>{!health?'Open the Mymio shortcut on Windows or setup.command on Mac, then check the connection.':resourceError?'Mymio could not confirm which speech tools are installed. Open setup to check again.':'Prepare the speech tools on this computer before generating a preview.'}</p>
+      <p>{!health?'Open the Yap! launcher on Windows or setup.command on Mac, then check the connection.':resourceError?'Yap! could not confirm which speech tools are installed. Open setup to check again.':'Prepare the speech tools on this computer before generating a preview.'}</p>
       <button type="button" className="button primary" onClick={onSetup}>Open setup wizard <ArrowRight size={15}/></button>
     </div>}
     <details className="help-destinations"><summary>Where do I do each step?</summary><dl>
@@ -86,10 +87,11 @@ export function HelpDialog({ onClose, onSetup }: { onClose: () => void; onSetup:
       <div><dt><Link href="/addons/" onClick={onClose}>Add-ons</Link></dt><dd>Find optional tools for music, dubbing, video editing and avatars.</dd></div>
       <div><dt><Link href="/streamer/?tab=queue" onClick={onClose}>Review queue</Link></dt><dd>Review held messages and manage playback.</dd></div>
       <div><dt><Link href="/settings/#workspace-status" onClick={onClose}>Status &amp; setup</Link></dt><dd>Check the local connection and repair missing tools.</dd></div>
-      <div><dt><Link href="/settings/#processing" onClick={onClose}>Performance</Link></dt><dd>Choose how Mymio uses your computer.</dd></div>
+      <div><dt><Link href="/settings/#processing" onClick={onClose}>Performance</Link></dt><dd>Choose how Yap! uses your computer.</dd></div>
       <div><dt><Link href="/settings/#voice-expression" onClick={onClose}>Speech defaults</Link></dt><dd>Adjust how messages are read.</dd></div>
     </dl></details>
+    <DownloadGuide onClose={onClose}/>
     {advanced&&<p><Link href="/fine-tuning/" onClick={onClose}>Fine-tuning</Link> lets you train a voice with a larger set of recordings.</p>}
-    <button className="button" onClick={onClose}>Got it <ArrowRight size={16}/></button>
+    <footer className="help-footer"><button className="button" onClick={onClose}>Got it</button></footer>
   </dialog>;
 }

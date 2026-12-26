@@ -37,7 +37,7 @@ test('first-run setup finishes with the correct automatic guide and reduced-moti
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.route(HEART+'/api/references',route=>route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:[]}));
   await page.goto(app+'/voices/');
-  const wizard=page.getByRole('dialog',{name:'Set up Mymio'});
+  const wizard=page.getByRole('dialog',{name:'Set up Yap!'});
   await expect(wizard).toBeVisible();
   await expectQuiet(page);
   await wizard.getByRole('button',{name:'Close dialog',exact:true}).click();

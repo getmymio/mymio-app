@@ -4,9 +4,11 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
+from contextlib import contextmanager, suppress
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -17,6 +19,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .audio_hardware import threads_for
+from .owned_native_process import spawn_owned
 from .request_receipts import RequestReceipt, fingerprint, owned_thread, request_identifier
 from .storage import new_id
 from .studio import join_owned, saved_export_receipt
@@ -24,9 +27,9 @@ from .studio_auto_edit import plan_auto_edit
 from .studio_episode_media import EpisodeEdit, render_episode, resolve_tracks
 from .studio_highlights import plan_clips, scan
 from .studio_room_tone import ToneUnavailable, preview_tone
-from .studio_video_media import CONTAINERS, LOCAL_INPUT, inspect_source, make_srt, render, suggestions
+from .studio_video_media import AUDIO_CLOCK, CONTAINERS, LOCAL_INPUT, inspect_source, make_srt, render, suggestions
 from .voice_import_files import atomic_json
-from .voice_import_models import import_language, model_directory, model_ready
+from .voice_import_models import MODELS, import_language, model_directory, model_ready
 from .voice_import_runtime import runtime_installed, runtime_python
 from .voice_import_source import ImportCancelled, MediaToolError, ffmpeg_tool, run_process
 
@@ -140,9 +143,9 @@ def get_source(store, identifier, *, include_tracks=False):
         meta = json.loads((folder / "source.json").read_text("utf-8"))
         if not (folder / "source.media").is_file():
             raise FileNotFoundError()
-        if include_tracks and meta.get("has_audio") and "audio_tracks" not in meta:
+        if include_tracks and ("video_codec" not in meta or (meta.get("has_audio") and "audio_tracks" not in meta)):
             try:
-                meta = {**meta, "audio_tracks": legacy_audio_tracks(folder)}
+                meta = {**meta, **legacy_stream_info(folder)}
             except (OSError, MediaToolError, TimeoutError, ValueError):
                 pass  # Opening remains possible while media tools are unavailable.
         return folder, meta
@@ -150,10 +153,45 @@ def get_source(store, identifier, *, include_tracks=False):
         raise HTTPException(404, "This recording is no longer in Studio. Add the source file again.")
 
 
+@contextmanager
+def recording_output(media, name):
+    """Write a seekable recording once, including large Clip Farm uploads."""
+    if Path(name).suffix.lower() != ".ts":
+        with media.open("wb") as output:
+            yield output
+        return
+
+    # Seeking an unindexed TS can skip the preceding keyframe and leave a short
+    # cut completely blank. Build the index while copying the original streams.
+    command = [ffmpeg_tool("ffmpeg"), "-hide_banner", "-nostdin", "-v", "error",
+               "-protocol_whitelist", "pipe", "-format_whitelist", "mpegts",
+               "-fflags", "+genpts", "-i", "pipe:0", "-map", "0:V:0", "-map", "0:a?",
+               "-c", "copy", "-abort_on", "empty_output_stream", "-f", "mp4", str(media)]
+    process, job = spawn_owned(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+    try:
+        yield process.stdin
+        process.stdin.close()
+        if process.wait(timeout=60):
+            raise BrokenPipeError()
+    except (BrokenPipeError, subprocess.TimeoutExpired) as error:
+        raise HTTPException(400, "Could not index this TS recording. Choose a finished MPEG transport stream "
+                                 "with video, or convert it to H.264/AAC MP4 and try again.") from error
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        if job is not None:
+            job.close()
+        # On Windows flushing a pipe after killing FFmpeg can also raise EINVAL.
+        with suppress(OSError):
+            process.stdin.close()
+
+
 def import_source(store, upload, name, *, origin=None):
     extension = Path(name).suffix.lower()
     if extension not in CONTAINERS:
-        raise HTTPException(400, "Choose an MP4, M4V, MOV, MKV or WebM recording.")
+        raise HTTPException(400, "Choose an MP4, M4V, MOV, MKV, WebM or TS recording.")
     identifier = new_id()
     folder = directory(store, "sources", identifier)
     folder.mkdir(parents=True)
@@ -168,7 +206,7 @@ def import_source(store, upload, name, *, origin=None):
         if shutil.disk_usage(folder).free < total + 32 * 1024 ** 2:
             raise HTTPException(507, "Studio needs more local disk space to keep this recording.")
         media = folder / "source.media"
-        with media.open("wb") as output:
+        with recording_output(media, name) as output:
             remaining = total
             while remaining:
                 chunk = upload.read(min(remaining, 1024 * 1024))
@@ -182,7 +220,7 @@ def import_source(store, upload, name, *, origin=None):
             data = inspect_source(media)
         except (MediaToolError, TimeoutError):
             raise HTTPException(400, "Studio could not read this recording. Try an MP4 or WebM exported by your recorder.")
-        meta = {"id": identifier, "name": name, **data, "size_bytes": total,
+        meta = {"id": identifier, "name": name, **data, "size_bytes": media.stat().st_size,
                 "created_at": datetime.now(timezone.utc).isoformat(), "media_url": f"{BASE}/sources/{identifier}/media"}
         if origin:
             meta["origin"] = origin
@@ -225,10 +263,11 @@ def source_metadata(identifier: str, request: Request):
 
 
 @lru_cache(maxsize=64)
-def legacy_audio_tracks(folder):
+def legacy_stream_info(folder):
     # The managed source ID is immutable. Opening an old recording inspects just
     # that file and never rewrites a user's import or probes the whole library.
-    return inspect_source(folder / "source.media").get("audio_tracks", [])
+    info = inspect_source(folder / "source.media")
+    return {key: info[key] for key in ("audio_tracks", "video_codec", "timing_warning") if key in info}
 
 
 async def validate_audio_track(folder, meta, track):
@@ -237,7 +276,7 @@ async def validate_audio_track(folder, meta, track):
     tracks = meta.get("audio_tracks")
     if tracks is None:
         try:
-            tracks = await asyncio.to_thread(legacy_audio_tracks, folder)
+            tracks = (await asyncio.to_thread(legacy_stream_info, folder)).get("audio_tracks", [])
         except (OSError, MediaToolError, TimeoutError, ValueError):
             raise HTTPException(409, "Studio could not check the audio tracks. Reopen the recording or choose track 1.")
     if not any(t["index"] == track for t in tracks):
@@ -259,7 +298,7 @@ async def audio_preview(identifier: str, request: Request, track: int = Query(ge
             wav = Path(scratch) / "preview.wav"
             run_process([ffmpeg_tool("ffmpeg"), "-hide_banner", "-v", "error", "-nostdin", *LOCAL_INPUT,
                          "-ss", str(start), "-threads", "1", "-i", folder / "source.media", "-map", f"0:a:{track}",
-                         "-t", "6", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav], timeout=15)
+                         "-t", "6", "-af", AUDIO_CLOCK, "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav], timeout=15)
             return wav.read_bytes()
 
     state.studio_audio_preview_active = True
@@ -326,6 +365,14 @@ async def delete_source(identifier: str, request: Request):
     folder, _ = get_source(state.store, identifier)
     if any(source == identifier for source, _ in controls(state).values()):
         raise HTTPException(409, "Wait for the current Studio job or stop it before removing this recording.")
+    if (folder / 'clip-farm').is_dir():
+        from .studio_clip_archive import recover_legacy
+        try:
+            await owned_thread(recover_legacy, state.store, identifier)
+        except OSError as exc:
+            raise HTTPException(409, 'Could not preserve your exported clips. Check free space and retry.') from exc
+        if any(source == identifier for source, _ in controls(state).values()):
+            raise HTTPException(409, "Wait for the current Studio job or stop it before removing this recording.")
     # Invalidate the public ID before an asynchronous filesystem operation can race a new edit.
     trash = folder.with_name(".remove-" + new_id())
     try:
@@ -343,14 +390,14 @@ async def delete_source(identifier: str, request: Request):
 
 def recognize_model(store):
     if runtime_installed(store):
-        for candidate in ("whisper-base", "whisper-small", "whisper-tiny"):
+        for candidate in ("whisper-large-v3", "whisper-large-v3-turbo", "whisper-small", "whisper-base", "whisper-tiny"):
             if model_ready(store.root, candidate, verify_hash=True):
                 return candidate
     raise HTTPException(409, detail={"code": "studio_whisper_setup", "message": "Speech recognition needs a local Whisper model and the shared media tools. Choose Set up speech analysis in Studio. Your manual cuts and exports are available."})
 
 
-def analyze(store, folder, model, start, end, language, cancel, report, audio_track=0):
-    key = [3, model, start, end, language, audio_track]
+def analyze(store, folder, model, start, end, language, cancel, report, audio_track=0, clip_farm=False):
+    key = [5, model, start, end, language, audio_track, clip_farm]
     cache = folder / ("analysis-" + fingerprint(key) + ".json")
     for path in (cache, folder / "analysis.json"):
         try:
@@ -364,16 +411,22 @@ def analyze(store, folder, model, start, end, language, cancel, report, audio_tr
         report(3, "Preparing audio from the selected part of the recording.")
         run_process([ffmpeg_tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", *LOCAL_INPUT,
                      "-ss", str(start), "-i", folder / "source.media", "-t", str(end-start), "-map", f"0:a:{audio_track}",
-                     "-vn", "-ar", "16000", "-ac", "1", "-af", "aresample=async=1:first_pts=0", "-c:a", "pcm_s16le", wav],
+                     "-vn", "-ar", "16000", "-ac", "1", "-af", AUDIO_CLOCK, "-c:a", "pcm_s16le", wav],
                     cancel=cancel, timeout=max(60, end-start))
-        report(10, "Listening for speech with your local Whisper model.")
+        label = MODELS.get(model, {}).get("name", "Whisper")
+        report(10, f"Listening for speech with {label}.")
         result_file = Path(scratch) / "captions.json"
+        budget = max(600, (end-start) * 16) if model.startswith("whisper-large-") else max(240, (end-start) * 8)
         run_process([runtime_python(store), "-I", "-u", Path(__file__).with_name("studio_video_asr.py"),
                      model_directory(store.root, model), wav, result_file, language or "", str(threads_for(store)),
-                     str(start), str(end-start)], cancel=cancel, timeout=max(240, (end-start) * 8),
-                    progress=lambda p: report(10 + .85 * p["percent"], "Transcribing the selected passage."))
+                     str(start), str(end-start), *(["clip-farm"] if clip_farm else [])],
+                    cancel=cancel, timeout=budget,
+                    progress=lambda p: report(10 + .85 * p["percent"], "Checking for missed speech."
+                                              if p.get("recovery") else f"Transcribing with {label}."))
         result = json.loads(result_file.read_text("utf-8"))
     result.update(start=start, end=end, suggestions=suggestions(result["cues"]))
+    if result.get("gap_check_failed"):
+        return result
     try:
         atomic_json(cache, {"key": key, "result": result})
         previous = sorted(folder.glob("analysis-*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
@@ -475,6 +528,10 @@ def submit(state, source_id, kind, operation, receipt, signature):
             update(status="running", progress=int(percent), message=message, eta_seconds=eta)
             last_write = now
 
+    stopped = ("Import stopped. Completed recordings and drafts are still available."
+               if kind in ("studio_video_twitch", "studio_video_youtube", "studio_video_watch")
+               else "Studio stopped this job. Your recording is still available.")
+
     async def work():
         worker = asyncio.create_task(asyncio.to_thread(operation, identifier, stop, report))
         try:
@@ -486,7 +543,8 @@ def submit(state, source_id, kind, operation, receipt, signature):
                 message = "Your transcript and suggested cuts are ready." if result["cues"] else "No speech was found in this passage. Try another range or make a manual cut."
             elif kind == "studio_video_prepare":
                 message = "Review your suggested cuts and captions." if result["clips"] else "No suitable cuts were found in this range."
-            elif kind == "studio_video_farm":
+            elif kind in ("studio_video_farm", "studio_video_twitch", "studio_video_youtube",
+                          "studio_video_week", "studio_video_watch"):
                 message = result["message"]
             elif kind == "studio_episode_package":
                 message = "Your episode package is ready to download."
@@ -501,14 +559,20 @@ def submit(state, source_id, kind, operation, receipt, signature):
                 await join_owned(worker)
             except Exception:
                 pass
-            update(status="cancelled", eta_seconds=None, message="Studio stopped this job. Your recording is still available.")
+            update(status="cancelled", eta_seconds=None, message=stopped)
             raise
         except ImportCancelled:
-            update(status="cancelled", eta_seconds=None, message="Studio stopped this job. Your recording is still available.")
+            update(status="cancelled", eta_seconds=None, message=stopped)
         except (ValueError, OSError, TimeoutError, RuntimeError) as error:
             if isinstance(error, OSError) and error.errno == 28:
                 message = "The disk is full. Free space and retry this edit."
-            elif kind == "studio_video_farm":
+            elif kind == "studio_video_youtube":
+                message = (str(error) if getattr(error, 'public_clip_error', False) else
+                           "YouTube import stopped. Check the link and available storage, then retry.")
+            elif kind in ("studio_video_twitch", "studio_video_watch"):
+                message = (str(error) if getattr(error, 'public_clip_error', False) else
+                           "Twitch import stopped. Check your connection and disk space, then retry a shorter range.")
+            elif kind in ("studio_video_farm", "studio_video_week"):
                 message = job['message'].rstrip('.') + ' stopped. ' + (
                     str(error) if getattr(error, 'public_clip_error', False) else
                     'Check the recording and retry. Completed passes and saved decisions are kept.')
@@ -657,7 +721,7 @@ async def export_video(identifier: str, payload: VideoEdit, request: Request, re
         try:
             with tempfile.TemporaryDirectory(dir=output, prefix="encoding-") as scratch:
                 work = Path(scratch)
-                settings = {"renderer": 1, "format": payload.format, "ranges": [r.model_dump() for r in payload.ranges]}
+                settings = {"renderer": 2, "format": payload.format, "ranges": [r.model_dump() for r in payload.ranges]}
                 if payload.audio_track:
                     settings["audio_track"] = payload.audio_track
                 if payload.room_tone:
@@ -707,7 +771,7 @@ async def export_video(identifier: str, payload: VideoEdit, request: Request, re
 async def cancel_job(identifier: str, request: Request):
     state = request.app.state
     job = state.store.find("jobs", identifier)
-    if not job or job.get("kind") not in ("studio_video_export", "studio_video_transcription", "studio_video_scout", "studio_video_prepare", "studio_video_finish", "studio_video_farm"):
+    if not job or job.get("kind") not in ("studio_video_export", "studio_video_transcription", "studio_video_scout", "studio_video_prepare", "studio_video_finish", "studio_video_farm", "studio_video_twitch", "studio_video_week", "studio_video_youtube", "studio_video_watch"):
         raise HTTPException(404, "Studio job not found.")
     if entry := controls(state).get(identifier):
         entry[1].set()

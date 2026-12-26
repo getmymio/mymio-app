@@ -288,7 +288,7 @@ export function VoiceCapture({source,onUploadInstead,onSaved,styleRequest,hasDef
         <div id="voice-source-panel-record" role="tabpanel" aria-labelledby="voice-source-tab-record" hidden={source!=='record'}>
         <section id="voice-record-source" className="voice-source-choice" aria-label="Record with microphone">
           <Mic size={28}/><h3>Record with microphone</h3>
-          <p>Use your microphone to make a new recording here.</p>
+          <p>Speak naturally for 3–10 seconds in a quiet room. Use just one voice.</p>
           <button type="button" disabled={!ready||capturePending||saving||checkingSave||unconfirmedSave||discarding} className={'record-button '+(recording?'is-recording':'')} onClick={()=>void capture()}>{recording?<Square size={15} fill="currentColor"/>:<Mic size={16}/>} {recording?'Stop recording':'Record your voice'}<span className="record-light"/></button>
           <small>Your browser asks for microphone access when you start.</small>
           <details className="voice-mic-level" open={advanced||captureActive||undefined}>

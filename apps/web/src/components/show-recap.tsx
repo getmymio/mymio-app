@@ -34,6 +34,7 @@ const validMedia=(source:Source)=>validStudioId(source.id)&&source.media_url===`
 export function ShowRecap(){
   useProducerAnchor('show-recap');
   const [open,setOpen]=useState(false);
+  const [moved,setMoved]=useState(false);
   const [shows,setShows]=useState<Show[]|null>(null);
   const [selected,setSelected]=useState('');
   const [reload,setReload]=useState(0);
@@ -46,12 +47,20 @@ export function ShowRecap(){
       if(controller.signal.aborted)return;
       setShows(value.shows);
       setSelected(current=>value.shows.some(row=>row.id===current)?current:value.shows.find(row=>row.ended_at)?.id??value.shows[0]?.id??'');
-    }).catch(failure=>{if(!controller.signal.aborted)setError(message(failure));});
+    }).catch(failure=>{
+      if(controller.signal.aborted)return;
+      if(failure?.status===404||failure?.status===410){setMoved(true);return;}
+      setError(message(failure));
+    });
     return()=>controller.abort();
   },[open,reload]);
   return <details id="show-recap" className="panel show-recap" onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary><Film size={17}/>Show recap</summary>
-    {open&&<div className="show-recap-content">
+    {open&&moved&&<div className="show-recap-content">
+      <p>Show recaps are now in Lyv! Open Live desk and look for Show recap.</p>
+      <a className="button small" href="http://mymio.localhost:8780/?mode=live#livedesk">Open Live desk in Lyv!</a>
+    </div>}
+    {open&&!moved&&<div className="show-recap-content">
       <div className="show-recap-controls">
         {shows&&shows.length>0&&<label>Show<select aria-label="Show" value={selected} onChange={event=>setSelected(event.target.value)}>
           {shows.map(show=><option key={show.id} value={show.id}>{show.title} · {new Date(show.started_at).toLocaleDateString()}{!show.ended_at?' · In progress':''}</option>)}

@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 
 from .request_receipts import RequestReceipt, fingerprint, request_identifier, upload_digest
 from .storage import new_id, safe_id
+from .voice_import_source import ffmpeg_tool
 
 router = APIRouter(prefix="/api/studio", tags=["studio"])
 MAX_VIDEO_BYTES = 250 * 1024 * 1024
@@ -172,8 +173,9 @@ async def start_export(request, video, audio_id, trim_start, trim_end, original_
         raise HTTPException(404, "The generated voiceover is no longer available. Generate it again.")
     if burn_captions and not captions.is_file():
         raise HTTPException(400, "Compile the timeline before adding captions to the video.")
-    if not shutil.which("ffmpeg"):
-        raise HTTPException(503, "Video export needs FFmpeg. Open Mymio Setup / repair to install audio and video tools.")
+    ffmpeg = ffmpeg_tool("ffmpeg", required=False)
+    if not ffmpeg:
+        raise HTTPException(503, "Video export needs FFmpeg. Open Yap! Setup / repair to install audio and video tools.")
     if getattr(request.app.state, "video_export_active", False) or any(job["kind"] == "video_export" and job["status"] in ("queued", "running") for job in store.data["jobs"]):
         raise HTTPException(409, "A video is already exporting. Wait for it to finish.")
     # Reserve admission before the first upload await. The queued job takes over
@@ -224,7 +226,7 @@ async def start_export(request, video, audio_id, trim_start, trim_end, original_
         try:
             job.update(status="running", message="Encoding your video. Longer videos take more time.")
             store.save()
-            command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-ss", str(trim_start)]
+            command = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-ss", str(trim_start)]
             if trim_end is not None:
                 command += ["-t", str(trim_end - trim_start)]
             command += ["-i", str(source), "-i", str(audio)]

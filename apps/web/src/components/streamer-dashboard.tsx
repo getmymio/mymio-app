@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from '@/components/app-link';
-import { ArrowRight, ArrowUpRight, Check, CircleCheck, Clock3, Coins, Edit3, Link2, LoaderCircle, Mic2, Pause, Play, Plus, Radio, RefreshCw, ShieldCheck, Sparkles, Target, Trash2, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, CircleCheck, Clock3, Coins, Edit3, Link2, LoaderCircle, Mic2, Pause, Play, Plus, Radio, RefreshCw, ShieldCheck, FlaskConical, PanelsTopLeft, Send, Target, Trash2, X } from 'lucide-react';
 import { api, type Donation, type StreamGoal, type StreamerDashboard as DashboardSnapshot } from '@/lib/api';
 import {pollWhileVisible} from '@/lib/visible-polling';
 import {readDonationWebhooks,readyDonationWebhooks} from '@/lib/donation-webhook-status';
@@ -17,6 +17,7 @@ import {money,when} from '@/lib/streamer-format';
 import {GoalSource} from './goal-source';
 import {StreamSources} from './stream-sources';
 import {LiveCaptionsPanel} from './live-captions';
+import {ActivityWidgetTools} from './stream-widget-tools';
 import './streamer-dashboard.css';
 
 type StreamerDestination = 'dashboard' | 'overlay' | 'voices' | 'moderation' | 'connections' | 'queue';
@@ -38,6 +39,11 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
   const [goalFormOpen, setGoalFormOpen] = useState(false), [editingGoal, setEditingGoal] = useState<StreamGoal | null>(null);
   const [guideDestinations,setGuideDestinations]=useState<Array<HTMLDetailsElement|'goal'>>([]);
   const dashboard=useRef<HTMLDivElement>(null);
+  const recentHeading=useRef<HTMLHeadingElement>(null);
+  const showSection=(heading:HTMLHeadingElement|null)=>{
+    heading?.scrollIntoView({block:'start'});
+    heading?.focus({preventScroll:true});
+  };
   useEffect(()=>{
     const root=dashboard.current;
     function selectGuide(event:Event){
@@ -136,7 +142,9 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
   const goals = snapshot?.goals ?? [];
   const firstAlert=setup.ready&&voiceReadiness!==null&&!speaking&&!setup.obsAdded&&!setup.filtersReviewed&&!setup.visualOnly&&
     !error&&snapshot?.donation_count===0&&!goals.length&&providerCount===0&&
-    Boolean(connections?.every(item=>item.status==='disconnected'&&!item.token_configured));
+    Boolean(connections?.every(item=>item.status==='disconnected'&&!item.token_configured))&&
+    Boolean(online&&queue&&!queueError&&!queue.settings.paused&&!queue.scene?.paused&&!queue.active&&
+      !queue.message&&!queue.voice_failure_count&&Object.values(queue.counts).every(count=>count===0));
   const viewIncludesTests = snapshot?.include_test ?? includeTests;
   const updateGoal = (goal: StreamGoal) => setSnapshot(current => current ? { ...current, goals: [...current.goals.filter(item => item.id !== goal.id), goal] } : current);
   const beginGoal = (goal?: StreamGoal) => {
@@ -209,23 +217,42 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
     {!online && <div className="sd-alert" role="status"><Radio size={18}/><p>Heart is offline. Start Yap! to receive live alerts.{snapshot ? ' Your last loaded snapshot is shown below.' : ''}</p></div>}
     {error && <div className="sd-alert is-error" role="alert"><ShieldCheck size={18}/><p>{error}{snapshot ? ' Showing the last loaded snapshot.' : ' Your statistics have not loaded yet.'}</p><button className="button small" disabled={!online || loading} onClick={() => void refresh()}>Retry dashboard</button></div>}
     <StreamerQueueSummary queue={queue} error={queueError} online={online} onOpen={()=>onNavigate('queue')} firstAlert={firstAlert}/>
-    <div className="sd-toolbar"><div className="sd-toolbar-actions"><button type="button" className="button" onClick={openTest}><Sparkles size={14}/>Set up test alert</button><button className="button" disabled={!online || loading} onClick={() => void refresh()}><RefreshCw size={14} className={loading ? 'spin' : ''}/>Refresh</button></div></div>
-
-    <div className="sd-stat-grid">
-      <section className="sd-stat"><div><span>{viewIncludesTests ? 'Alerts today' : 'Contributions today'}</span><Coins size={17}/></div><strong>{todayCount ?? '—'}</strong><small>Recorded today · {snapshot?.today_timezone ?? 'UTC'}{viewIncludesTests ? ' · includes tests' : ''}</small></section>
-      <section className="sd-stat"><div><span>Active goals</span><Target size={17}/></div><strong>{snapshot ? goals.filter(goal => goal.active).length : '—'}</strong><small>Future matching contributions count</small></section>
-      <section className="sd-stat"><div><span>Connected providers</span><Link2 size={17}/></div><strong>{providerCount ?? '—'}</strong><small>{providerError ? 'Status unavailable · open Connections' : recovering ? 'Alert delivery is recovering' : providerCount ? 'Your community is connected' : 'Connect an account to receive tips'}</small></section>
+    <div className="sd-glance">
+      <div className="sd-stat-grid">
+        <button type="button" className="sd-stat" onClick={()=>showSection(recentHeading.current)}>
+          <span>{viewIncludesTests?'Alerts today':'Contributions today'}</span>
+          <strong>{todayCount??'—'}</strong>
+          <small>View activity · {snapshot?.today_timezone??'UTC'}{viewIncludesTests?' · includes tests':''}</small>
+        </button>
+        <button type="button" className="sd-stat" onClick={()=>showSection(goalHeading.current)}>
+          <span>Active goals</span>
+          <strong>{snapshot?goals.filter(goal=>goal.active).length:'—'}</strong>
+          <small>{goals.length?'Manage goals':'Set a goal'}</small>
+        </button>
+        <button type="button" className="sd-stat" onClick={()=>onNavigate('connections')}>
+          <span>Connected providers</span>
+          <strong>{providerCount??'—'}</strong>
+          <small>{providerError?'Check connections':recovering?'Recovering delivery':providerCount===0?'Connect an account':'View connections'}</small>
+        </button>
+      </div>
+      <div className="sd-toolbar">
+        <div className="sd-toolbar-actions">
+          {!firstAlert&&<Link className="button" href="/sandbox/?tab=donation"><FlaskConical size={15}/>Private preview</Link>}
+          <button type="button" className="button" onClick={openTest} aria-description="Opens a test form for your live queue and OBS."><Radio size={15}/><span>Set up test alert<span aria-hidden="true"> for OBS</span></span></button>
+          <button type="button" className="button" disabled={!online||loading} onClick={()=>void refresh()}><RefreshCw size={15} className={loading?'spin':''}/>Refresh</button>
+        </div>
+      </div>
     </div>
     <div className="sd-layout">
-      <section className="panel sd-recent"><div className="panel-header"><h2><Clock3 size={17}/>Latest donations</h2><span className="sd-history-caption">{viewIncludesTests ? 'Real tips + tests' : 'Real contributions'}</span></div><div className="panel-content">
-        {recent.length ? <><ul className="sd-recent-list">{recent.slice(0, expandedHistory ? 50 : 5).map(donation => <li key={donation.id}><span className="sd-supporter-avatar">{donation.user.slice(0, 1).toUpperCase()}</span><div className="sd-supporter"><div><strong>{donation.user}</strong>{donation.is_test && <span className="sd-test-label">TEST</span>}</div><p>{donation.text}</p><time dateTime={donation.created_at}>{when(donation.created_at)}</time></div><div className="sd-support-amount"><strong>{money(donation.amount, donation.currency ?? 'USD')}</strong><span>{donation.currency ?? 'USD'}</span></div></li>)}</ul>{recent.length > 5 && <button className="text-button sd-history-more" onClick={() => setExpandedHistory(value => !value)}>{expandedHistory ? 'Show fewer' : `Show all ${recent.length} recent alerts`}</button>}</> : <p className="sd-quiet-state">{snapshot ? 'When your next contribution arrives, it will have a place right here.' : 'Waiting to load your recent activity.'}</p>}
+      <section className="panel sd-recent"><div className="panel-header"><h2 ref={recentHeading} tabIndex={-1}><Clock3 size={17}/>Latest donations</h2><span className="sd-history-caption">{viewIncludesTests ? 'Real tips + tests' : 'Real contributions'}</span></div><div className="panel-content">
+        {recent.length ? <><ul className="sd-recent-list">{recent.slice(0, expandedHistory ? 50 : 5).map(donation => <li key={donation.id}><span className="sd-supporter-avatar">{donation.user.slice(0, 1).toUpperCase()}</span><div className="sd-supporter"><div><strong>{donation.user}</strong>{donation.is_test && <span className="sd-test-label">TEST</span>}</div><p>{donation.text}</p><time dateTime={donation.created_at}>{when(donation.created_at)}</time></div><div className="sd-support-amount"><strong>{money(donation.amount, donation.currency ?? 'USD')}</strong><span>{donation.currency ?? 'USD'}</span></div></li>)}</ul>{recent.length > 5 && <button className="text-button sd-history-more" onClick={() => setExpandedHistory(value => !value)}>{expandedHistory ? 'Show fewer' : `Show all ${recent.length} recent alerts`}</button>}</> : <p className="sd-quiet-state">{snapshot ? 'No donations yet. Your next contribution will appear here.' : 'Waiting to load your recent activity.'}</p>}
       </div></section>
 
       <details className="sd-setup-shortcuts" open={providerCount === 0 || Boolean(voiceReadiness && ((!speaking && !setup.visualOnly) || voiceReadiness.issues.length))}><summary>Stream setup shortcuts <span>Choose a voice, check your alert in OBS, then connect real donations</span></summary>
     <nav className="sd-setup-path" aria-label="Stream setup shortcuts">
       <button type="button" onClick={()=>onNavigate('voices')}><Mic2 size={18}/><span><strong>Choose a voice</strong><small>{speaking||!voiceReadiness?voiceLabel:'Optional for visual alerts'}</small></span><ArrowRight size={15}/></button>
       <button type="button" onClick={()=>onNavigate('moderation')}><ShieldCheck size={18}/><span><strong>Check allowed words</strong><small>Set your word and character filters</small></span><ArrowRight size={15}/></button>
-      <button type="button" onClick={()=>onNavigate('overlay')}><Sparkles size={18}/><span><strong>Set up OBS overlay</strong><small>Design and copy your Browser Source</small></span><ArrowRight size={15}/></button>
+      <button type="button" onClick={()=>onNavigate('overlay')}><PanelsTopLeft size={18}/><span><strong>Set up OBS overlay</strong><small>Design and copy your Browser Source</small></span><ArrowRight size={15}/></button>
       <button type="button" onClick={()=>onNavigate('connections')}><Link2 size={18}/><span><strong>Connect donations</strong><small>{!online?'Heart is offline':providerError?'Connection status unavailable':providerCount===null?'Checking providers…':providerCount?`${providerCount} ${providerCount===1?'provider connected':'providers connected'}`:'No donation provider connected'}</small></span><ArrowRight size={15}/></button>
     </nav>
       </details>
@@ -249,10 +276,10 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
       </div></section>
 
 
-      <section className="panel sd-readiness"><div className="panel-header"><h2><Radio size={17}/>Connection and voice status</h2><span className={`sd-connection-badge ${online && connected ? 'is-online' : ''}`}><span className={`status-dot ${online && connected ? 'online' : ''}`}/>{online && connected ? 'Feed connected' : 'Feed offline'}</span></div><div className="panel-content"><div className="sd-readiness-row"><span className="sd-readiness-icon"><Radio size={16}/></span><div><strong>Live alert feed</strong><small>{online ? connected ? 'Receiving events from Heart' : 'Waiting for the alert connection' : 'Start Mymio Heart to connect'}</small></div></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Mic2 size={16}/></span><div><strong>{voiceLabel}</strong><small>{voiceHelp}</small>{recheckVoiceMemory&&<button type="button" className="text-button" onClick={refreshVoiceReadiness}>Check memory again</button>}</div><button className="icon-button" aria-label="Choose Streamer voice rules" onClick={() => onNavigate('voices')}><ArrowRight size={15}/></button></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Link2 size={16}/></span><div><strong>{providerError ? 'Provider status unavailable' : providerCount ? `${providerCount} provider${providerCount === 1 ? '' : 's'} connected` : 'Connect your community'}</strong><small>{recovering ? 'Alert delivery needs attention' : 'Donation connections'}</small></div><button className="icon-button" aria-label="Open provider connections" onClick={() => onNavigate('connections')}><ArrowRight size={15}/></button></div><div className="sd-quick-actions"><button onClick={() => onNavigate('overlay')}><Sparkles size={15}/><span>Design your overlay</span><ArrowUpRight size={14}/></button><button onClick={() => onNavigate('moderation')}><ShieldCheck size={15}/><span>Review moderation</span><ArrowUpRight size={14}/></button></div></div></section>
+      <section className="panel sd-readiness"><div className="panel-header"><h2><Radio size={17}/>Connection and voice status</h2><span className={`sd-connection-badge ${online && connected ? 'is-online' : ''}`}><span className={`status-dot ${online && connected ? 'online' : ''}`}/>{online && connected ? 'Feed connected' : 'Feed offline'}</span></div><div className="panel-content"><div className="sd-readiness-row"><span className="sd-readiness-icon"><Radio size={16}/></span><div><strong>Live alert feed</strong><small>{online ? connected ? 'Receiving events from Heart' : 'Waiting for the alert connection' : 'Start Mymio Heart to connect'}</small></div></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Mic2 size={16}/></span><div><strong>{voiceLabel}</strong><small>{voiceHelp}</small>{recheckVoiceMemory&&<button type="button" className="text-button" onClick={refreshVoiceReadiness}>Check memory again</button>}</div><button className="icon-button" aria-label="Choose Streamer voice rules" onClick={() => onNavigate('voices')}><ArrowRight size={15}/></button></div><div className="sd-readiness-row"><span className="sd-readiness-icon"><Link2 size={16}/></span><div><strong>{providerError ? 'Provider status unavailable' : providerCount ? `${providerCount} provider${providerCount === 1 ? '' : 's'} connected` : 'Connect your community'}</strong><small>{recovering ? 'Alert delivery needs attention' : 'Donation connections'}</small></div><button className="icon-button" aria-label="Open provider connections" onClick={() => onNavigate('connections')}><ArrowRight size={15}/></button></div><div className="sd-quick-actions"><button onClick={() => onNavigate('overlay')}><PanelsTopLeft size={15}/><span>Design your overlay</span><ArrowUpRight size={14}/></button><button onClick={() => onNavigate('moderation')}><ShieldCheck size={15}/><span>Review moderation</span><ArrowUpRight size={14}/></button></div></div></section>
       <div className="sd-alert-monitor"><OverlayPreview/></div>
-      <details ref={sandbox} open={testDraft.open} onToggle={event=>setTestOpen(event.currentTarget.open)} className="panel sd-sandbox" data-guide-destination="obs-test"><summary><span className="sd-sandbox-icon"><Sparkles size={19}/></span><span><strong>Send a test alert</strong><small>Runs through your live queue and OBS</small></span><Plus size={16}/></summary><form className="panel-content" onSubmit={event => void sendTest(event)}>
-        <p className="sd-data-note">These tests enter your live queue and can appear in OBS. For a private donation test, use the <Link href="/sandbox/?tab=donation">Greenroom</Link>.</p>
+      <details ref={sandbox} open={testDraft.open} onToggle={event=>setTestOpen(event.currentTarget.open)} className="panel sd-sandbox" data-guide-destination="obs-test"><summary><span className="sd-sandbox-icon"><Radio size={19}/></span><span><strong>Send a test alert</strong><small>Runs through your live queue and OBS</small></span><Plus size={16}/></summary><form className="panel-content" onSubmit={event => void sendTest(event)}>
+        <p className="sd-data-note">These tests enter your live queue and can appear in OBS. For a private donation test, use the <Link href="/sandbox/?tab=donation">Speech sandbox</Link>.</p>
         <div className="form-grid">
           <label>From<input ref={testSender} required maxLength={80} value={testUser} onChange={event => setTestUser(event.target.value)}/></label>
           <label>Amount<input aria-label="Test donation amount" required type="number" min="0" max="1000000" step="0.01" value={testAmount} onChange={event => setTestAmount(event.target.value)}/></label>
@@ -263,7 +290,7 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
           <label>Voice profile<select aria-label="Test voice profile" value={testVoice} onChange={event => setTestVoice(event.target.value)}><option value="">Use saved voice rules</option>{profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select></label>
           <label>User tier<input maxLength={50} value={testTier} placeholder="Optional" onChange={event => setTestTier(event.target.value)}/></label>
         </div></details>
-        <button className="button primary full spaced" disabled={!online || sendingTest || !testUser.trim() || !testText.trim()}>{sendingTest ? <LoaderCircle className="spin" size={15}/> : <Sparkles size={15}/>}Trigger test alert</button>{!online && <p className="sd-data-note">Start Heart to send your test.</p>}
+        <button className="button primary full spaced" disabled={!online || sendingTest || !testUser.trim() || !testText.trim()}>{sendingTest ? <LoaderCircle className="spin" size={15}/> : <Send size={15}/>}Trigger test alert</button>{!online && <p className="sd-data-note">Start Heart to send your test.</p>}
         {testFeedback&&<div id="streamer-test-feedback" className="notice sd-test-feedback" role={testFeedback.kind==='sent'?'status':'alert'}>
           <strong>{testFeedback.kind==='sent'?'Last test submitted':testFeedback.kind==='rejected'?'Test could not play':'Last test needs checking'}</strong>
           <p>{testFeedback.message}</p><p>Message: {testFeedback.submittedText.length>160?`${testFeedback.submittedText.slice(0,160)}…`:testFeedback.submittedText}</p>
@@ -277,5 +304,6 @@ export function StreamerDashboard({ onNavigate }: { onNavigate: (tab: StreamerDe
       </form></details>
     </div>
     <LiveCaptionsPanel/>
+    <ActivityWidgetTools/>
   </div>;
 }

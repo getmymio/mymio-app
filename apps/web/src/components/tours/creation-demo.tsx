@@ -25,12 +25,12 @@ const recordings: Place = ['My Voices',voiceTabs,'Recordings'];
 const review: Place = ['My Voices',voiceTabs,'Review generated audio'];
 const sourceTabs=['Record microphone','Upload WAV','YouTube / media'];
 const media: Place = ['Add a voice',sourceTabs,'YouTube / media'];
-const rehearsal: Place = ['Greenroom',sandboxTabs,'Rehearsal'];
-const sandbox: Place = ['Greenroom',sandboxTabs,'Voices'];
-const personas: Place = ['Greenroom',sandboxTabs,'Personas'];
+const rehearsal: Place = ['Speech sandbox',sandboxTabs,'Rehearsal'];
+const sandbox: Place = ['Speech sandbox',sandboxTabs,'Voices'];
+const personas: Place = ['Speech sandbox',sandboxTabs,'Personas'];
 const design: Place = ['Sandbox overlay preview',sandboxTabs,'Voices'];
-const editor: Place = ['Mymio Studio',studioTabs,'Edit project'];
-const output: Place = ['Mymio Studio',studioTabs,'Preview & export'];
+const editor: Place = ['Studio',studioTabs,'Edit project'];
+const output: Place = ['Studio',studioTabs,'Preview & export'];
 const known = new Set([
   'voices-first','voices-saved-recording','voices-library','voices-capture','voices-profile','voices-edit',
   'voices-recordings','voices-audio-review','voices-media','voices-media-review','voices-media-saved',

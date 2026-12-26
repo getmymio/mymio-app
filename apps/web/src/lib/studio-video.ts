@@ -8,11 +8,12 @@ export type VideoRange={start:number;end:number};
 export type VideoWord=VideoRange & {text:string};
 export type VideoCue=VideoWord & {words?:VideoWord[];editedFrom?:string;savedBeforeWordTiming?:boolean};
 export type VideoSuggestion=VideoRange & {title:string;reason:string};
-export type AudioTrack={index:number;title:string;language:string};
+export type AudioTrack={index:number;title:string;language:string;codec?:string;sample_rate?:number};
 export type EpisodeTrack={source_id:string;name:string;kind:'camera'|'screen'|'audio';offset_seconds:number;duration:number;participant_id?:string;accuracy_seconds?:number|null;has_audio?:boolean;request_type?:'pickup'|'live'|'later';pickup_range?:[number,number]|null};
 export type EpisodeMix={gain_db:number;muted:boolean;cleanup:'off'|'light'|'room';include_pickup?:boolean};
 export type EpisodeEdit={layout:'program'|'grid'|'speaker'|'presentation';featured:string|null;switch_pace:'calm'|'natural'|'quick';smart_mute:boolean;mix:Record<string,EpisodeMix>};
-export type VideoSource={id:string;name:string;duration:number;width:number;height:number;has_audio:boolean;audio_tracks?:AudioTrack[];media_url:string;origin?:'obs_replay'|'obs_recording'|'episode_track'|'episode_preview';created_at?:string;episode_id?:string;episode_title?:string;episode_duration?:number;episode_tracks?:EpisodeTrack[]};
+export type TwitchSource = {vod_id:string;group:string;start:number;end:number;chat_version:string;message_count:number;emote_count:number;notice:string};
+export type VideoSource={twitch?:TwitchSource;id:string;name:string;duration:number;width:number;height:number;has_audio:boolean;audio_tracks?:AudioTrack[];video_codec?:string;timing_warning?:string;media_url:string;origin?:'obs_replay'|'obs_recording'|'episode_track'|'episode_preview';created_at?:string;episode_id?:string;episode_title?:string;episode_duration?:number;episode_tracks?:EpisodeTrack[]};
 export type VideoAnalysis={start:number;end:number;language:string|null;cues:VideoCue[];suggestions:VideoSuggestion[];portrait_focus?:'left'|'center'|'right'|null};
 export type HighlightScan=VideoRange & {methods:string[];notice:string;moments:{time:number;evidence:string[]}[]};
 export function validHighlightScan(value:unknown):value is HighlightScan{
@@ -59,7 +60,7 @@ const storagePrefix='mymio:studio-video:v1:'+API+':';
 export const validStudioId=(id:unknown):id is string=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id);
 export const MAX_STUDIO_CUTS=180;
 export const MAX_STUDIO_CAPTIONS=6000;
-export const VIDEO_ACCEPT='.mp4,.mov,.m4v,.mkv,.webm';
+export const VIDEO_ACCEPT='.mp4,.mov,.m4v,.mkv,.webm,.ts';
 
 export function switchAnalysisTrack(draft:VideoDraft,index:number):VideoDraft{
   const current=draft.analysisTrack??0;

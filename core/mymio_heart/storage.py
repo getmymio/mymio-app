@@ -23,7 +23,7 @@ def safe_id(value: str) -> str:
 
 class Store:
     def __init__(self, root: Path | None = None):
-        self.root = (root or Path(os.getenv("MYMIO_DATA_DIR", DEFAULT_DATA))).resolve()
+        self.root = (root or Path(os.getenv("MYMIO_DATA_DIR") or DEFAULT_DATA)).resolve()
         self.lock = threading.RLock()
         for name in ("references", "audio", "checkpoints", "training"):
             (self.root / name).mkdir(parents=True, exist_ok=True)

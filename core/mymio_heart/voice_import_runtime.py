@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -303,6 +304,12 @@ def download_models(store, identifiers, cancelled=None, progress=lambda *args, *
                     progress(f'{MODELS[identifier]["name"]}: verified', done / total * 100, done, total)
                     continue
             partial = path.with_name(path.name + '.part')
+            # A Studio speech model may be several GB and live on a separate volume.
+            # Check that volume only when an asset actually needs downloading.
+            required = asset['size_bytes'] + 128 * 1024**2
+            if shutil.disk_usage(folder.resolve()).free < required:
+                raise ValueError(f'{MODELS[identifier]["name"]} needs {required / 1024**3:.2f} GiB of free space '
+                                 'on the model drive. Free space and retry. Verified files were kept.')
             try:
                 digest, written = hashlib.sha256(), 0
                 request = urllib.request.Request(asset['url'], headers={'User-Agent': 'Mymio-local-voice-import/1'})

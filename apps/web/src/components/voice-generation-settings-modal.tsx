@@ -24,7 +24,7 @@ const choices=(value:VoiceGenerationSettingsProposal)=>{
 const stable=(value:unknown):unknown=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).filter(([,item])=>item!==undefined).sort(([left],[right])=>left.localeCompare(right)).map(([key,item])=>[key,stable(item)])):value;
 const same=(left:VoiceGenerationSettingsProposal,right:VoiceGenerationSettingsProposal)=>JSON.stringify(stable(choices(left)))===JSON.stringify(stable(choices(right)));
 const problem=(failure:unknown)=>{
-  if((failure as {status?:number})?.status===404&&failure instanceof Error&&(/^(not found|mymio could not complete this request \(404\)\. please try again\.)$/i.test(failure.message.trim())))return 'The running Mymio backend has not loaded the new voice settings yet. Quit Mymio from its system tray, open it again, then retry. Your saved voices and recordings are kept.';
+  if((failure as {status?:number})?.status===404&&failure instanceof Error&&(/^(not found|mymio could not complete this request \(404\)\. please try again\.)$/i.test(failure.message.trim())))return 'The running Mymio backend has not loaded the new voice settings yet. Choose Quit MyMio Core in the tray, reopen Yap!, then retry. Your saved voices and recordings are kept.';
   return failure instanceof Error?failure.message:'These voice settings could not be confirmed. Your draft is kept.';
 };
 

@@ -1,5 +1,5 @@
 .settings-workspace{max-width:1080px}
-.settings-card-links a[aria-current=location]{background:#382c24;border-color:var(--accent);color:#f7d4bc}
+.settings-card-links a[aria-current=location]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .settings-advanced-destination{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:16px;border:1px solid var(--border);border-radius:8px}
 .settings-category-heading{margin-bottom:16px}
 [data-performance-panel][hidden]{display:none!important}
@@ -7,16 +7,16 @@
 .settings-workspace .settings-section .panel-content>p{max-width:78ch}
 .settings-category-heading{margin:0 0 20px;max-width:78ch}
 .settings-category-heading h2{font-size:19px;font-weight:600;line-height:1.5}
-.settings-category-heading p{font-size:13px;line-height:1.8;color:#b4bec6;margin-top:6px}
+.settings-category-heading p{font-size:13px;line-height:1.8;color:var(--muted);margin-top:6px}
 .settings-category-heading h2:focus{outline:none}
 .settings-category-heading h2:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
 .settings-card-links{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 18px;font-size:13px}
-.settings-card-links a{display:inline-flex;align-items:center;min-height:36px;padding:7px 12px;border:1px solid var(--border);border-radius:7px;color:#e4d7d0}
+.settings-card-links a{display:inline-flex;align-items:center;min-height:36px;padding:7px 12px;border:1px solid var(--border);border-radius:7px;color:var(--text)}
 .settings-card-links a:hover{border-color:var(--accent)}
 .settings-section>section.panel+section.panel{margin-top:22px}
-.settings-ownership-guide{padding:14px 18px;margin-bottom:20px;border:1px solid #435259;border-radius:8px;background:#20292c;font-size:13px;line-height:1.8;max-width:980px}
+.settings-ownership-guide{padding:14px 18px;margin-bottom:20px;border:1px solid var(--border);border-radius:8px;background:var(--panel-raised);font-size:13px;line-height:1.8;max-width:980px}
 .settings-ownership-guide p+p{margin-top:6px}
-.settings-ownership-guide a{text-decoration:underline;text-underline-offset:3px;color:#f2b39c}
+.settings-ownership-guide a{text-decoration:underline;text-underline-offset:3px;color:var(--accent)}
 .settings-word-timing{margin-top:22px;padding:18px;border:1px solid var(--border);border-radius:8px;font-size:13px;line-height:1.8}
 .settings-word-timing h3{font-size:15px}
 .settings-word-timing p{max-width:76ch;margin:10px 0}
@@ -38,6 +38,24 @@
 @media(max-width:380px){.settings-workspace .settings-navigation a{min-height:44px}.settings-workspace .settings-list>div{flex-direction:column;gap:6px}.settings-workspace .settings-list dd{max-width:100%;text-align:left}}
 @media(max-width:700px){.workspace .settings-workspace .settings-navigation{display:flex;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}.workspace .settings-workspace .settings-navigation a{flex:0 0 auto;white-space:nowrap}}
 .settings-more-controls{margin-top:18px;border:1px solid var(--border);border-radius:8px;padding:12px 16px}
-.settings-more-controls>summary{cursor:pointer;min-height:40px;padding:8px 0;font-size:14px;color:#ead5c8}
+.settings-more-controls>summary{cursor:pointer;min-height:40px;padding:8px 0;font-size:14px;color:var(--text)}
 .settings-more-controls>summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .settings-more-controls .settings-word-timing{border:0;margin-top:0;padding:10px 0}
+
+/* Keep workspace settings in the same navigation rhythm as Voices and Studio. */
+.workspace main .settings-workspace {max-width:none}
+.workspace main .settings-workspace .settings-section {max-width:none}
+.workspace main .settings-workspace .settings-navigation {gap:4px; padding-block:0; margin-bottom:20px}
+.workspace main .settings-workspace .settings-navigation a {
+  display:inline-flex; align-items:center; padding:9px 14px; font-size:14px;
+  border:0; border-bottom:2px solid transparent; border-radius:6px 6px 0 0; min-height:44px;
+  color:var(--muted); background:transparent; font-weight:500; box-shadow:none;
+}
+.workspace main .settings-workspace .settings-navigation a:hover {background:var(--ui-hover); color:var(--text)}
+.workspace main .settings-workspace .settings-navigation a[aria-current=location] {
+  color:var(--accent); border-color:var(--accent); background:var(--accent-soft); box-shadow:none
+}
+.workspace .settings-workspace .settings-list > div {padding:10px 0}
+.workspace .settings-category-heading {max-width:none; margin-bottom:16px}
+.workspace .settings-category-heading p {margin-top:3px}
+.workspace .settings-workspace .tag {font-size:12px; text-transform:none; font-weight:500}

@@ -1,3 +1,3 @@
 import {Workspace} from '@/components/workspace';
-export const metadata={title:'Greenroom - Yap! by Mymio'};
+export const metadata={title:'Speech sandbox - Yap! by Mymio'};
 export default function Page(){return <Workspace view="sandbox"/>;}

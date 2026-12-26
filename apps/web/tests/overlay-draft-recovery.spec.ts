@@ -60,7 +60,7 @@ for(const target of ['base','preset'] as const){
     if(target==='preset')await gallery.getByRole('combobox',{name:'Apply design to'}).selectOption('new');
     await gallery.getByRole('button',{name:target==='preset'?'Create preset':'Use this design'}).click();
     const footer=page.getByRole('complementary',{name:'Save shared alert settings'});
-    await expect(footer.getByText('Restart Mymio to publish this design')).toBeVisible();
+    await expect(footer.getByText('Restart Yap! to publish this design')).toBeVisible();
     await expect(footer.getByRole('button',{name:'Save changes'})).toHaveCount(0);
     await footer.getByRole('button',{name:'Check again'}).click();
     await expect(footer.getByRole('button',{name:'Check again'})).toBeEnabled();
@@ -99,7 +99,7 @@ test('adding a new block with its default settings keeps the draft until the eng
   await dialog.getByRole('button',{name:'Add Amount badge',exact:true}).click();
   await dialog.getByRole('button',{name:'Done',exact:true}).click();
   const footer=page.getByRole('complementary',{name:'Save shared alert settings'});
-  await expect(footer.getByText('Restart Mymio to publish this design')).toBeVisible();
+  await expect(footer.getByText('Restart Yap! to publish this design')).toBeVisible();
   expect(heart.requests.filter(request=>request.path==='/api/live/appearance')).toHaveLength(0);
   upgraded=true;
   await footer.getByRole('button',{name:'Check again'}).click();

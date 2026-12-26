@@ -5,6 +5,7 @@ const dialogs:Record<string,string>={
   'catalog-model-link':'models-add-link',
   'catalog-tools':'models-catalog-tools',
   'catalog-model-details':'models-weight-details',
+  'studio-clip-farm':'studio-clip-farm',
   'studio-project-settings':'studio-project-settings',
   'studio-speaking-styles':'studio-speaking-styles',
 };

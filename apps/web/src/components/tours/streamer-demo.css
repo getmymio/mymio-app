@@ -1,0 +1,58 @@
+/* The guide playhead owns every moving part, including the gameplay behind the alert. */
+.streamer-story-stage {
+  --shot: var(--guide-progress, var(--story-phase, 0));
+  --cue: var(--guide-beat, var(--story-phase, 0));
+  --approach: clamp(0, calc((var(--cue) - .03) * 3.3), 1);
+  --remaining: calc((1 - var(--approach)) * (1 - var(--approach)));
+  --click: clamp(0, calc((var(--cue) - .34) * 4.4), 1);
+  --press: clamp(0, min((var(--cue) - .32) * 20, (.45 - var(--cue)) * 13), 1);
+}
+.stream-shot-clouds {transform: translateX(calc((var(--shot) - .5) * 58px))}
+.stream-shot-water {transform: translateX(calc(sin(var(--shot) * 1440deg) * 11px))}
+.stream-shot-player {
+  transform: translate(calc((var(--shot) * 270 - 120) * 1px), calc((cos(var(--shot) * 3240deg) - 1) * 3px));
+}
+.stream-shot-coin {
+  --picked: clamp(0, calc((var(--shot) - var(--contact)) * 25), 1);
+  opacity: calc(1 - var(--picked));
+  transform: translateY(calc(-16px * var(--picked)));
+}
+
+.streamer-story-stage .live-process-art.stream-demo-desk {
+  color: var(--guide-ink, #162839);
+  max-height: min(49vh, 395px);
+  --journey: clamp(0, calc((var(--cue) - .02) * 1.55), 1);
+}
+.stream-demo-arrival {
+  transform: translateY(calc(16px * var(--remaining)));
+  opacity: calc(1 - .7 * var(--remaining));
+}
+.stream-demo-press, .stream-demo-click {transform-box: fill-box; transform-origin: center}
+.stream-demo-press {transform: scale(calc(1 - .025 * var(--press)))}
+.stream-demo-click {
+  transform: scale(calc(.3 + .8 * var(--click)));
+  opacity: min(calc(var(--click) * 8), calc(1 - var(--click)));
+}
+.stream-demo-pointer {
+  transform: translate(calc(var(--remaining) * 105px), calc(var(--remaining) * -66px)) scale(calc(1 - .15 * var(--press)));
+  opacity: clamp(0, calc((.88 - var(--cue)) * 5), 1);
+}
+.stream-demo-wire {stroke-dashoffset: calc(-50px * var(--cue))}
+.stream-demo-alert {
+  --enter: clamp(0, calc((var(--cue) - .32) * 3.2), 1);
+  opacity: var(--enter);
+  transform: translateY(calc(-85px * (1 - var(--enter)) * (1 - var(--enter))));
+}
+.stream-demo-desk[data-delivery-state="ready"] .stream-demo-alert {--enter: clamp(0, calc((var(--cue) - .47) * 3), 1)}
+.stream-demo-sound[data-active="true"] [data-ink] {color: #8af4d7}
+.stream-demo-sound[data-active="false"] [data-ink] {color: #c6d7da}
+.stream-demo-sound[data-active="false"] path:not(:first-child) {visibility: hidden}
+.stream-demo-route {
+  transform-box: fill-box;
+  transform-origin: left;
+  transform: scaleX(clamp(0, calc((var(--route-start) + var(--journey) * var(--route-distance)) / 836), 1));
+}
+@media (prefers-reduced-motion: reduce) {
+  .streamer-story-stage {--shot: .47; --cue: 1}
+  .streamer-story-stage .live-process-art.stream-demo-desk {--journey: 1}
+}

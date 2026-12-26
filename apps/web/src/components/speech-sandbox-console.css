@@ -1,0 +1,162 @@
+/* Keep the writing surface and speech controls in one view. */
+.workspace main .speech-sandbox-workspace .sandbox-heading { margin-bottom: 16px; }
+.workspace main .speech-sandbox-workspace .sandbox-heading > div > p { margin-top: 5px; color: var(--muted); }
+.speech-sandbox-workspace .sandbox-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  border-block: 1px solid var(--border);
+  padding: 8px 0;
+  margin-bottom: 18px;
+}
+.sandbox-mode-bar .sandbox-task-tabs,
+.sandbox-mode-bar .sandbox-test-selector {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  min-width: 0;
+}
+.sandbox-mode-bar .sandbox-task-tabs { overflow: visible; }
+.workspace .sandbox-mode-bar .sandbox-task-tabs > button {
+  padding: 7px 14px;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  min-height: 40px;
+  min-width: 90px;
+  font-size: 14px;
+}
+.workspace .sandbox-mode-bar .sandbox-task-tabs > button:hover:not(:disabled) { background: var(--panel-raised); color: var(--text); }
+.workspace .sandbox-mode-bar .sandbox-task-tabs > button[aria-selected=true] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.sandbox-declutter .sandbox-mode-bar .sandbox-test-selector { padding: 0; align-items: center; gap: 8px 12px; }
+.sandbox-mode-bar .sandbox-test-selector > label { color: var(--muted); font-weight: 500; }
+.sandbox-mode-bar .sandbox-test-selector > :is(select,.button) { min-height: 40px; }
+.speech-sandbox-workspace #sandbox-message { container: sandbox-input / inline-size; }
+.speech-sandbox-workspace #sandbox-test-form {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-items: start;
+  gap: 16px 24px;
+}
+#sandbox-test-form > * { min-width: 0; grid-column: 1 / -1; }
+#sandbox-test-form :is(.sandbox-output,.sandbox-compose) {
+  display: grid;
+  gap: 10px;
+  align-items: start;
+  grid-template-columns: minmax(0,1fr);
+}
+#sandbox-test-form .sandbox-output > .sandbox-form-grid { gap: 12px; }
+#sandbox-test-form :is(.sandbox-output,.sandbox-compose) select { width: 100%; max-width: 100%; min-height: 40px; }
+#sandbox-test-form #sandbox-message-input {
+  resize: vertical;
+  width: 100%;
+  padding: 16px;
+  min-height: 150px;
+  border-radius: 7px;
+  font-size: 17px;
+  line-height: 1.65;
+}
+#sandbox-test-form #sandbox-message-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#sandbox-test-form #sandbox-input-help {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 0;
+  gap: 6px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-run-key kbd {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: inherit;
+  line-height: 1.4;
+  padding: 2px 5px;
+  background: var(--ui-field);
+}
+#sandbox-test-form .sandbox-output .sandbox-run-actions {
+  padding: 2px 0;
+  border: 0;
+  gap: 8px;
+}
+#sandbox-test-form .sandbox-output .sandbox-run-actions > .button.primary { flex: 1 1 100%; min-width: 0; padding-inline: 12px; }
+#sandbox-test-form .sandbox-output .sandbox-field-help { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+#sandbox-test-form .sandbox-output .sandbox-field-help:not(.error-text) { color: var(--muted); }
+#sandbox-test-form .sandbox-output > p[role=status]:not(.error-text) {
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+  color: var(--text);
+}
+#sandbox-test-form > .sandbox-task-tools {
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+#sandbox-test-form .sandbox-extra-tools:not([open]) { flex: 0 1 auto; }
+#sandbox-test-form .sandbox-extra-tools > summary { padding: 9px; color: var(--muted); }
+#sandbox-test-form .sandbox-extra-tools > summary:hover { color: var(--text); }
+#sandbox-test-form .sandbox-donor-summary {
+  padding: 12px 0 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+  gap: 6px 12px;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+#sandbox-test-form .sandbox-persona-compact { background: var(--ui-field); border-color: var(--border); flex-wrap: wrap; align-items: flex-end; }
+#sandbox-test-form .sandbox-persona-compact > label { flex-basis: 180px; }
+#sandbox-test-form .sandbox-persona-compact > .button { min-height: 40px; }
+#sandbox-test-form .sandbox-reply-controls { margin: 0; align-items: end; }
+#sandbox-test-form .sandbox-reply-model-summary { gap: 10px; padding: 16px; background: var(--ui-field); }
+#sandbox-test-form .sandbox-reply-model-summary .sandbox-recommendations li { background: var(--panel); border-color: var(--border); }
+@container sandbox-input (min-width: 790px) {
+  .speech-sandbox-workspace #sandbox-test-form { grid-template-columns: minmax(0,1fr) minmax(290px,32%); }
+  #sandbox-test-form > .sandbox-compose { grid-column: 1; }
+  #sandbox-test-form > .sandbox-output { grid-column: 2; }
+  #sandbox-test-form .sandbox-output > .sandbox-form-grid { grid-template-columns: minmax(0,1fr); }
+  #sandbox-test-form #sandbox-message-input { min-height: 198px; }
+}
+
+/* Reserve the preview's own column so an open overlay never masks Run or Stop. */
+.speech-sandbox-workspace #sandbox-overlay-panel:not([hidden]) {
+  position: static;
+  width: 100%;
+  max-height: none;
+  min-width: 0;
+  margin-top: 16px;
+  box-shadow: none;
+}
+@media (min-width: 1000px) {
+  .speech-sandbox-workspace:has(> #sandbox-overlay-panel:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(328px, 34%, 440px);
+    align-items: start;
+    column-gap: 18px;
+  }
+  .speech-sandbox-workspace:has(> #sandbox-overlay-panel:not([hidden])) > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .speech-sandbox-workspace #sandbox-task-panel:has(+ #sandbox-overlay-panel:not([hidden])) {
+    grid-column: 1;
+  }
+  .speech-sandbox-workspace #sandbox-overlay-panel:not([hidden]) {
+    grid-column: 2;
+    position: sticky;
+    inset: 76px auto auto;
+    margin-top: 0;
+    max-height: calc(100dvh - 150px);
+    z-index: auto;
+  }
+}

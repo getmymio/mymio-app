@@ -2,7 +2,7 @@
 
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import dynamic from 'next/dynamic';
-import {Presentation} from 'lucide-react';
+import {ChevronRight,Presentation} from 'lucide-react';
 import {ArrowDown,ArrowDownToLine,ArrowUp,Captions,Check,Clapperboard,Download,FileVideo,FolderOpen,LoaderCircle,Mic,Pause,Pencil,Play,Plus,Redo2,RefreshCw,Scissors,SlidersHorizontal,Trash2,Undo2,Upload,X} from 'lucide-react';
 import {api,mediaUrl,type Job} from '@/lib/api';
 import {forgetWork, progressProblem, saveProblem, useWorkSnapshot} from '@/lib/studio-progress';
@@ -64,7 +64,22 @@ const taskLabels={
 };
 
 function ImportGraphic(){
-  return <svg className="sve-import-art" viewBox="0 0 270 100" fill="none" aria-hidden="true"><rect x="1" y="14" width="268" height="72" rx="6" stroke="currentColor"/><path d="M1 34h268M1 67h268" stroke="currentColor"/>{Array.from({length:19},(_,i)=><path key={i} d={'M'+(11+i*14)+' 21v6m0 47v5'} stroke="currentColor" strokeWidth="4"/>)}<rect x="58" y="35" width="72" height="31" fill="var(--accent)" opacity=".24"/><rect x="162" y="35" width="45" height="31" fill="var(--accent)" opacity=".15"/><path d="M59 31v39m70-39v39m33-39v39m45-39v39" stroke="var(--accent)" strokeWidth="2"/><path d="M10 51h22l4-8 5 15 5-12 5 5h16l4-9 4 17 6-13 5 5h16l5-7 5 12 5-14 6 10h32l8-10 4 17 5-13 4 4h23l6-6 4 12 4-9 5 5h35" stroke="currentColor"/></svg>;
+  // A small, deterministic edit timeline. No media decoding or animation on startup.
+  return <svg className="sve-import-art" viewBox="0 0 360 88" fill="none" aria-hidden="true">
+    <path d="M0 13h360M0 79h360" stroke="var(--border)"/>
+    {Array.from({length:45},(_,i)=><path key={i} d={'M'+(4+8*i)+' 13v-'+(i%5?3:8)} stroke="currentColor" opacity=".6"/>)}
+    {[[0,90],[94,158],[256,104]].map(([x,w],i)=>
+      <g key={x}>
+        <rect x={x} y="20" width={w} height="24" rx="3" fill={i===1?'var(--accent)':'currentColor'} opacity={i===1 ? .28 : .15}/>
+        <path d={'M'+(x+8)+' 27v10l8-5z'} fill={i===1?'var(--accent)':'currentColor'}/>
+      </g>)}
+    {Array.from({length:119},(_,i)=>{
+      const h=1+Math.round(12*Math.abs(Math.sin(i*.11)*Math.cos(i*.76)*Math.sin(i*1.4)));
+      return <path key={i} d={'M'+(3+3*i)+' '+(62-h)+'v'+(2*h)} stroke={i>=31&&i<84?'var(--accent)':'currentColor'} strokeWidth="2"/>;
+    })}
+    <path d="M199 2h12v7l-6 6-6-6z" fill="var(--accent)"/>
+    <path d="M205 12v74" stroke="var(--accent)" strokeWidth="1.5"/>
+  </svg>;
 }
 
 export function StudioVideoEditor({sourceCue,onDismissCue,incomingFile,onIncomingFileHandled,replay,onReplayHandled,onOpenObs,onWriteVoiceover,onNarrateEdit,renderEditAssistant,active=true,demoRequested,onDemoHandled,captionSetupRequested,onCaptionSetupHandled}:Props){
@@ -289,8 +304,8 @@ export function StudioVideoEditor({sourceCue,onDismissCue,incomingFile,onIncomin
 
   async function importFile(file:File){
     if(busy||jobId)return false;
-    if(restartNeeded){setError('Reopen Mymio and check the connection before adding this recording.');return false;}
-    if(!VIDEO_ACCEPT.split(',').some(ext=>file.name.toLowerCase().endsWith(ext))){setError('Choose an MP4, MOV, M4V, MKV or WebM recording.');return false;}
+    if(restartNeeded){setError('Reopen Yap! and check the connection before adding this recording.');return false;}
+    if(!VIDEO_ACCEPT.split(',').some(ext=>file.name.toLowerCase().endsWith(ext))){setError('Choose an MP4, MOV, M4V, MKV, WebM or TS recording.');return false;}
     if(!file.size||file.size>2*1024**3){setError('Choose a non-empty recording up to 2 GiB.');return false;}
     request.current?.abort();const ctl=new AbortController();request.current=ctl;
     setBusy('Importing and checking the recording…');setError('');setNote('');setDrag(false);
@@ -336,7 +351,7 @@ export function StudioVideoEditor({sourceCue,onDismissCue,incomingFile,onIncomin
         if(missingWhisper)setSpeechSetup(true);
         const detail=errorText(failure);
         const needsUpdate=kind==='prepare'&&status===404&&/^(not found|mymio could not complete this request \(404\))/i.test(detail);
-        setError(missingWhisper?'':needsUpdate?'Quit Mymio from the system tray and reopen Mymio Live to begin making automatic drafts.':detail);
+        setError(missingWhisper?'':needsUpdate?'Choose Quit MyMio Core in the tray and reopen Yap! to begin making automatic drafts.':detail);
       }
     }
     finally{if(!ctl.signal.aborted){busyRef.current='';setBusy('');}}
@@ -369,7 +384,7 @@ export function StudioVideoEditor({sourceCue,onDismissCue,incomingFile,onIncomin
       }catch(e){
         if(ctl.signal.aborted)return;
         if(statusCode(e)===404||statusCode(e)===405){
-          setRecovery('unsupported');setConnectionIssue('Reopen Mymio to check the original request. Check your activity log before starting another task.');return;
+          setRecovery('unsupported');setConnectionIssue('Reopen Yap! to check the original request. Check your activity log before starting another task.');return;
         }
         setConnectionIssue('Waiting for Studio to reconnect and check the original request…');
       }
@@ -735,12 +750,19 @@ export function StudioVideoEditor({sourceCue,onDismissCue,incomingFile,onIncomin
     }
     playingMedia.current=player;
   }}>
-    {restartNeeded&&<aside className="sve-cue-note" role="status"><Clapperboard size={18}/><div><strong>Reopen Mymio to finish updating Studio</strong><p>Quit Mymio from its system tray icon, then open Mymio Live again. Your saved voices and edits stay on this computer.</p></div><button className="button" onClick={()=>setServiceCheck(n=>n+1)}>Check connection</button></aside>}
+    {restartNeeded&&<aside className="sve-cue-note" role="status"><Clapperboard size={18}/><div><strong>Reopen Yap! to finish updating Studio</strong><p>Save your work, choose Quit MyMio Core in the tray, then open Yap! again. Your saved voices and edits stay on this computer.</p></div><button className="button" onClick={()=>setServiceCheck(n=>n+1)}>Check connection</button></aside>}
     <input ref={fileInput} type="file" accept={VIDEO_ACCEPT} aria-label="Import recording" className="sr-only" tabIndex={-1} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void importFile(f);}}/>
     {showDemo&&active&&<StudioDemo key={source?.id??'standalone'} mixRequired={!!draft?.exportTrack||!!draft?.episode||!!draft?.cuts.some(c=>c.roomTone?.length)} finalEdit={currentExport} cuts={draft?.cuts} source={source} position={position} range={markedRange} cues={draft?.cues??[]} language={draft?.language}
       onClose={()=>setShowDemo(false)} onImport={importFile} onNarrate={onNarrateEdit}/>}
     {showFarm&&active&&<StudioClipFarm source={source} track={draft?.analysisTrack??0} language={draft?.language} cues={draft?.cues??[]}
-      onOpen={s=>openSource(s,newVideoDraft(s.id))} onClose={()=>setShowFarm(false)} onSetup={()=>{setShowFarm(false);setSpeechSetup(true)}}/>}
+      onOpen={(s,parts)=>{
+        if(parts?.length){
+          const known=new Set(libraryRef.current.map(item=>item.id));
+          const extra=parts.filter(p=>safeSource(p)&&!known.has(p.id)&&p.id!==s.id).map(({id,name})=>({id,name}));
+          updateLibrary([...extra,...libraryRef.current],draftRef.current?.sourceId??null);
+        }
+        openSource(s,newVideoDraft(s.id));
+      }} onClose={()=>setShowFarm(false)} onSetup={()=>{setShowFarm(false);setSpeechSetup(true)}}/>}
     {replay&&(locked||waitingReplay.current===replay.id)&&<aside className="sve-cue-note"><FileVideo size={18}/><div><strong>{replay.name} is saved</strong><p role="status">{locked?'You can open this recording when Studio is ready.':'Open the saved recording when you are ready to leave this edit.'}</p></div>
       <button type="button" className="button" disabled={locked} onClick={()=>openReplay(replay)}>Open saved recording</button><button className="sve-text-button" onClick={onReplayHandled}>Stay in this edit</button></aside>}
     {!source&&sourceCue&&markerTools}
@@ -765,8 +787,25 @@ export function StudioVideoEditor({sourceCue,onDismissCue,incomingFile,onIncomin
     </div>}
     {!source&&note&&<p className="sve-note" role="status"><Check size={14}/>{note}</p>}
     {!source||!draft?<section className={'sve-empty'+(drag?' dragging':'')} onDragOver={e=>{e.preventDefault();if(!locked)setDrag(true);}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setDrag(false);}} onDrop={e=>{e.preventDefault();setDrag(false);const f=e.dataTransfer.files[0];if(f&&!locked)void importFile(f);}}>
-      <ImportGraphic/><h2>Edit a recording</h2><p>Drop a recording to edit, turn a stream into clips, or build a product demo.</p><div className="sve-actions"><button className="button primary" disabled={locked} onClick={()=>fileInput.current?.click()}><Upload size={16}/>Choose recording</button>{demoButton}{onOpenObs&&<button className="button" onClick={onOpenObs}><Clapperboard size={16}/>Capture from OBS</button>}</div><small>MP4, MOV, M4V, MKV or WebM · Up to 2 GiB and 4 hours · Clip Farm accepts 32 GiB</small>
-      {library.length===0&&!restartNeeded&&<button className="sve-text-button" disabled={checkingLibrary} onClick={refreshRecordings}>{checkingLibrary?'Checking recordings…':'Check for saved replays'}</button>}
+      <div className="sve-import-main">
+        <ImportGraphic/>
+        <h2>{drag?'Drop to import':'Edit a recording'}</h2>
+        <p>Drop a video here to trim it, add captions or record a voiceover.</p>
+        <button type="button" className="button primary" disabled={locked} onClick={()=>fileInput.current?.click()}><Upload size={16}/>Choose recording</button>
+        <small>MP4, MOV, M4V, MKV, WebM or TS · Up to 2 GiB and 4 hours</small>
+      </div>
+      <div className="sve-import-tools" role="group" aria-label="More ways to start">
+        <button type="button" aria-label="Clip Farm" disabled={locked} onClick={()=>setShowFarm(true)}>
+          <Scissors size={20}/><span>Clip Farm<small>Find highlights in a Twitch VOD or a stream recording up to 32 GiB.</small></span><ChevronRight size={16}/>
+        </button>
+        <button type="button" aria-label="Product demo" disabled={locked} onClick={()=>setShowDemo(true)}>
+          <Presentation size={20}/><span>Product demo<small>Turn a screen recording into a guided walkthrough.</small></span><ChevronRight size={16}/>
+        </button>
+        {onOpenObs&&<button type="button" aria-label="Capture from OBS" disabled={locked} onClick={onOpenObs}>
+          <Clapperboard size={20}/><span>Capture from OBS<small>Save a replay or start a new recording.</small></span><ChevronRight size={16}/>
+        </button>}
+        {library.length===0&&!restartNeeded&&<button type="button" className="sve-text-button" disabled={checkingLibrary||locked} onClick={refreshRecordings}><RefreshCw size={14}/>{checkingLibrary?'Checking recordings…':'Check for saved replays'}</button>}
+      </div>
     </section>:<div className="sve-editor-deck" onKeyDown={event=>{
       if(!active)return;
       const focused=event.target instanceof Element?event.target.closest<HTMLElement>('[data-studio-cut-key]')?.dataset.studioCutKey:undefined;

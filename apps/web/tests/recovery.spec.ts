@@ -163,10 +163,10 @@ test('training links to general processing settings and restores saved setup cho
 test('Settings displays the actual engine repair reason while the workspace remains reachable', async ({ page }) => {
   await mockHeart(page);
   await page.route(`${HEART}/api/health`, route => route.fulfill({ headers, contentType: 'application/json', body: JSON.stringify({ status: 'ok', version: '0.1.0', engine_available: false, training_available: false, device: 'cuda', message: 'NVIDIA GPU was selected, but CUDA is unavailable.', ffmpeg_available: true }) }));
-  await page.goto('/settings/');
+  await page.goto((process.env.MYMIO_LIVE_TEST_PREFIX??'')+'/settings/#workspace-status');
   await expect(page.getByText('Workspace connected', { exact: true })).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'NVIDIA GPU was selected, but CUDA is unavailable.' })).toBeVisible();
-  await expect(page.getByText('To repair speech:', { exact: false })).toContainText('quit Mymio from its tray icon');
+  await expect(page.locator('#workspace-status')).toContainText('Quit MyMio Core');
 });
 
 test('profile and model link forms lock submitted fields until their requests finish', async ({ page }) => {

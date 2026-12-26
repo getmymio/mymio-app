@@ -109,10 +109,10 @@ function Get-MymioReadyMessage {
     param($Report)
     if (-not $Report.engine_available) {
         $reason = if ($Report.message -is [string] -and $Report.message.Trim()) { $Report.message.Trim() } else { 'The speech engine is not installed.' }
-        return 'Workspace connected; speech needs setup. ' + $reason + ' Quit Yap! from its tray icon, then choose Setup / repair.'
+        return 'Workspace connected; speech needs setup. ' + $reason + ' Select Quit MyMio Core in the tray menu, then choose Setup / repair.'
     }
     if ($null -ne $Report.ffmpeg_available -and -not $Report.ffmpeg_available) {
-        return 'Workspace connected; speech audio tools need repair. Quit Yap! from its tray icon, then choose Setup / repair.'
+        return 'Workspace connected; speech audio tools need repair. Select Quit MyMio Core in the tray menu, then choose Setup / repair.'
     }
     return 'Workspace ready. Open My Voices to choose your voice, or Streamer to set up your stream.'
 }
@@ -192,6 +192,9 @@ function Request-MymioStart {
     if ($State.Ready) { return $false }
     if ($State.Bootstrap -and -not $State.Bootstrap.HasExited) { return $false }
     $State.Bootstrap = Start-MymioBootstrap -Repair:$Repair
+    # The setup request is now being handled. Show the quit reminder only
+    # when setup found an existing service and never opened the installer.
+    $State.RepairRequested = $false
     $State.Started = $true
     $State.StartRequested = $true
     $State.StartedAt = [DateTime]::UtcNow
@@ -226,7 +229,7 @@ $brand.Text = 'Yap!'; $brand.AutoSize = $true
 $brand.Font = New-Object Drawing.Font('Segoe UI', 26, [Drawing.FontStyle]::Bold)
 $layout.Controls.Add($brand, 0, 0)
 $intro = New-Object Windows.Forms.Label
-$intro.Text = 'Your voices and models are available in Live and Studio.'; $intro.AutoSize = $true
+$intro.Text = 'Start with My Voices. Add Studio from Manage add-ons when you need it.'; $intro.AutoSize = $true
 $intro.Margin = New-Object Windows.Forms.Padding(0, 4, 0, 18)
 $layout.Controls.Add($intro, 0, 1)
 $status = New-Object Windows.Forms.Label
@@ -314,7 +317,7 @@ $stopAll = Add-MymioButton 'Stop all Yap! instances' {
 $repair = Add-MymioButton 'Setup / &repair' {
     try {
         if ($MymioState.Ready) {
-            [Windows.Forms.MessageBox]::Show($form, 'Quit Yap! from its tray icon before changing the installation. Then choose Setup / repair here.', 'Yap! setup', 'OK', 'Information') | Out-Null
+            [Windows.Forms.MessageBox]::Show($form, 'Select Quit MyMio Core in the tray menu before changing the installation. Then choose Setup / repair here.', 'Yap! setup', 'OK', 'Information') | Out-Null
             return
         }
         if (Request-MymioStart -State $MymioState -Repair) {
@@ -339,7 +342,7 @@ $logs = Add-MymioButton 'Open l&ogs' {
 }
 $close = Add-MymioButton '&Close launcher' { $form.Close() }
 $footer = New-Object Windows.Forms.Label
-$footer.Text = "Close this window to keep Yap! running in the system tray.`r`n`r`nLaunch source: Start Mymio.ps1. Setup source: bootstrap\windows.ps1."
+$footer.Text = "You can close this window. MyMio Core keeps running in the system tray.`r`n`r`nLaunch source: Start Mymio.ps1. Setup source: bootstrap\windows.ps1."
 $footer.AutoSize = $true; $footer.MaximumSize = New-Object Drawing.Size(590, 0)
 $footer.Margin = New-Object Windows.Forms.Padding(0, 10, 0, 0)
 $layout.Controls.Add($footer, 0, 5)
@@ -371,7 +374,7 @@ $timer.Add_Tick({
                 }
                 if ($MymioState.RepairRequested -and -not $SmokeTest) {
                     $MymioState.RepairRequested = $false
-                    [Windows.Forms.MessageBox]::Show($form, 'Quit Yap! from its tray icon before changing the installation. Then choose Setup / repair here.', 'Yap! setup', 'OK', 'Information') | Out-Null
+                    [Windows.Forms.MessageBox]::Show($form, 'Select Quit MyMio Core in the tray menu before changing the installation. Then choose Setup / repair here.', 'Yap! setup', 'OK', 'Information') | Out-Null
                 }
                 if ($SmokeTest) {
                     $verification = Join-Path $MymioRoot '.runtime\verification'

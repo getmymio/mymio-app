@@ -1,7 +1,9 @@
 import type {CSSProperties, ReactNode} from 'react';
 import {AudioLines, Check, CirclePause, Coins, Eye, Flag, KeyRound, ListChecks, LockKeyhole, MessageSquare, Monitor, Send, ShieldCheck, SlidersHorizontal, Unplug, UserRound, Volume2, X} from 'lucide-react';
 import type {StreamerScene, StreamerBeat} from '@/lib/tours/streamer-story';
+import {GamePicture} from './streamer-game-picture';
 import './streamer-live-illustration.css';
+import './streamer-demo.css';
 
 type Props = {scene: StreamerScene; beat: StreamerBeat};
 type Point = readonly [number, number];
@@ -53,25 +55,32 @@ function PulseWave({x, y, width, height = 34, active = true, tone = 'blue'}: {x:
   </g>;
 }
 
-function BroadcastScreen({x, y, width = 156, height = 85, label, sub, on, privatePreview = false}: {
-  x: number; y: number; width?: number; height?: number; label: string; sub?: string; on: boolean; privatePreview?: boolean;
-}) {
-  return <g transform={`translate(${x} ${y})`}>
-    <rect className="lp-monitor-border" width={width} height={height} rx="9"/>
-    <svg x="5" y="5" width={width-10} height={height-10} viewBox="0 0 180 88" preserveAspectRatio="none" aria-hidden="true">
-      <rect width="180" height="88" fill="#233c54"/>
-      <circle cx="148" cy="21" r="9" fill="#bce5e0"/>
-      <path d="M0 58 37 28 55 47 91 15 153 67 180 39V88H0Z" fill="#36586b"/>
-      <path d="M0 74 45 46 78 67 123 40 180 60V88H0Z" fill="#548a8d"/>
-      <path d="M0 76q36-7 79 0t101-1v13H0Z" fill="#82b6ae"/>
-    </svg>
-    <path d={`M${width/2} ${height}v7m-15 2h30`} stroke="#667e8e" strokeWidth="3" strokeLinecap="round"/>
-    {on&&<g className="lp-monitor-alert">
-      <rect x="10" y={height-38} width={width-20} height="30" rx="5" fill="#fff"/>
-      <rect x="10" y={height-38} width="4" height="30" rx="2" fill={privatePreview?'#7454b5':'#16826b'}/>
-      <text x="19" y={height-25} className="lp-monitor-name">{label}</text>
-      {sub&&<text x="19" y={height-14} className="lp-monitor-sub">{sub}</text>}
-    </g>}
+// One pointer per user action. Automatic events show the queue state instead.
+const demoActions: Record<string, readonly (string|null)[]> = {
+  'incoming-tip':[null,null,'Open review queue','Approve alert'],
+  'first-private-tip':['Try a private donation','Test donation','Open overlay preview'],
+  'live-obs-test':['Set up test alert','Trigger test alert',null,'I checked this test alert in OBS'],
+  'trace-test':['Open review queue',null,'Voice errors'],
+  'review-alert':['Messages under review',null,'Approve alert','Reject alert'],
+  'queue-delivery':['All pending alerts',null,null,'Recent queue activity'],
+  'pause-delivery':['Pause upcoming alerts',null,'Resume upcoming alerts'],
+  'review-policy':['Review mode',null,'Save queue settings'],
+  'silent-alert':['Voice errors','Speech sandbox'],
+  'prepared-scene-wait':[null,'OBS scene rules'],
+  'clear-pending':['Clear pending alerts','Reject all pending alerts'],
+};
+
+function DemoAction({text,destructive}: {text:string;destructive:boolean}) {
+  return <g transform="translate(36 205)">
+    <g className="stream-demo-press" color={destructive?'#a13940':'var(--guide-accent, #006e61)'}>
+      <rect width="360" height="45" rx="8" fill="currentColor"/>
+      <text x="17" y="29" fill="white" fontSize="17" fontWeight="640">{text}</text>
+      <path d="M324 23h17m-7-7 7 7-7 7" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round"/>
+    </g>
+    <g transform="translate(306 28)">
+      <circle className="stream-demo-click" r="27" fill="none" stroke="white" strokeWidth="2"/>
+      <path className="stream-demo-pointer" d="M0 0 4 32l7-8 8 13 6-4-8-13 11-2z" fill="#152636" stroke="#fff" strokeWidth="2" strokeLinejoin="round"/>
+    </g>
   </g>;
 }
 
@@ -113,7 +122,7 @@ const states: Record<DeliveryState,{label:string;point:Point;tone:Ink}> = {
 function Delivery({id, frame}: {id:string;frame:number}) {
   const sequence=deliveryFrames[id], state=sequence[frame], current=states[state];
   const isPrivate=id==='first-private-tip', test=isPrivate||id==='live-obs-test'||id==='trace-test';
-  const robin=state==='rejected'||state==='cleared'||id==='silent-alert'&&frame===2||id==='pause-delivery'&&frame>0;
+  const robin=id==='review-policy'||state==='rejected'||state==='cleared'||id==='silent-alert'&&frame===2||id==='pause-delivery'&&frame>0;
   const name=robin?'Robin':'Casey', amount=test?'TEST':robin?'£5':'£10';
   const prior=frame?states[sequence[frame-1]].point:[35,161] as Point;
   const from=state==='rejected'||state==='cleared'?[343,161] as Point:id==='pause-delivery'&&frame===1?[452,161] as Point:prior;
@@ -122,44 +131,86 @@ function Delivery({id, frame}: {id:string;frame:number}) {
   const air=['playing','ready','delivered','preview','playback-error','voice-error'].includes(state);
   const keepsCurrent=id==='clear-pending';
   const message=isPrivate?'Nice save!':test?'Checking the microphone.':id==='review-alert'?'Great final round!':'Great stream!';
-  const queueLabel=isPrivate?'Private test':held?'Waiting for a decision':stopped?'Rejected':state==='arrival'?'Received':'Passed review';
-  const voiceLabel=isPrivate?'Prepared wording':state==='voice-error'?'Speech failed':wait?'Ready but waiting':state==='preparing'?'Generating audio':air?'Audio ready':'Waiting for speech';
-  const label=isPrivate?'Private donation rehearsal':test?'OBS test delivery':'Donation delivery';
-  return <Board family="delivery" state={state} label={`${label}. ${name} · ${amount}. ${current.label}.`}>
-    <text className="lp-title" x="58" y="38">{label}</text>
-    <Tag x={710} y={20} width={194} tone={current.tone} text={current.label}/>
-    <path className="lp-rail" d="M40 161H899"/>
-    <path className="lp-rail-inner" d="M40 161H899"/>
-    {stopped&&<path className="lp-reject-route" d="M344 162 436 223h103"/>}
-    <g transform="translate(62 75)">
-      <rect className="lp-paper" x="0" y="4" width="107" height="64" rx="7" transform="rotate(-5 51 34)"/>
-      <rect className="lp-paper-front" width="107" height="66" rx="7"/>
-      <circle cx="19" cy="18" r="10" fill="#dae8fa"/><Symbol icon={UserRound} x={12} y={11} size={14}/>
-      <text x="36" y="22" className="lp-ticket-name">{name}</text>
-      <text x="12" y="46" className="lp-ticket-amount">{amount}</text><path d="M56 39h36m-36 8h25" className="lp-muted-line"/>
+  const action=demoActions[id]?.[frame];
+  const breakScene=state==='scene-hold';
+  const audible=keepsCurrent||state==='playing'||state==='ready';
+  const visible=keepsCurrent||air&&state!=='delivered';
+  const caption=keepsCurrent?'Active alert continues':isPrivate?(visible?'On this computer':'Local only'):
+    state==='voice-error'?'Visual alert only':state==='playback-error'?'Check audio mixer':
+    state==='delivered'?'Finished':audible?'Playing alert':'No alert on screen';
+  const detail=stopped?'Kept off stream':keepsCurrent?'2 pending alerts':id==='review-policy'?(frame?'Human decision needed':'Local AI review, with human fallback'):
+    state==='inspect'?'Human review requested':state==='paused'?'Casey finished · Robin waits':
+    breakScene?'Break scene · Audio ready':state==='playback-error'?'Speech ready · Check source and volume':
+    id==='queue-delivery'&&state==='playing'?'Next alert waits for cooldown':current.label;
+  const heading=isPrivate?(frame?'Speech sandbox':'Dashboard'):id==='review-policy'?'Queue settings':
+    id==='review-alert'?'Review queue':keepsCurrent?'Pending alerts':id==='silent-alert'?'Voice errors':
+    id==='live-obs-test'?'Test alert':state==='arrival'?'Latest donations':'Alert queue';
+  const label=heading+'. '+name+' · '+amount+'. '+detail+'. '+(action?action+'. ':'')+caption;
+  const destination=stopped?320:current.point[0];
+  const transfer=visible||state==='delivered';
+  const icon=stopped?X:wait?CirclePause:transfer?Volume2:held?ShieldCheck:MessageSquare;
+  return <svg className="live-process-art stream-demo-desk" data-live-illustration="delivery"
+    data-delivery-state={state} role="img" aria-label={label} viewBox="0 0 960 360">
+    <title>{label}</title>
+    <rect x="16" y="14" width="400" height="258" rx="13" fill="white" stroke="#bbcfce" strokeWidth="1.5"/>
+    <text x="36" y="53" className="lp-title">{heading}</text>
+    <path d="M16 70H416" stroke="#d6e3e2"/>
+    <g className={state==='arrival'?'stream-demo-arrival':undefined}>
+      <circle cx="61" cy="116" r="25" fill="var(--guide-wash, #d2f7eb)"/>
+      <Symbol icon={UserRound} x={47} y={102} size={28}/>
+      <text x="100" y="109" fontSize="20" fontWeight="720" fill="currentColor">{name}</text>
+      <text x="394" y="109" fontSize="19" textAnchor="end" fontWeight="720" fill="currentColor">{amount}</text>
+      <text x="100" y="137" fontSize="17" fill="#415963">{message}</text>
     </g>
-    <g transform="translate(269 70)" data-ink={held?'amber':stopped?'red':'green'}>
-      <path className="lp-tint-shape" d="M51 0 93 15v28q-6 25-42 39Q16 69 10 43V15Z"/>
-      <Symbol icon={isPrivate?MessageSquare:stopped?X:held?ListChecks:ShieldCheck} x={33} y={23} size={35}/>
+    <g data-ink={current.tone}>
+      <circle cx="44" cy="173" r="5" fill="currentColor"/>
+      <text x="61" y="179" fill="currentColor" fontSize="16" fontWeight="630">{detail}</text>
     </g>
-    <g transform="translate(511 82)" data-ink={state==='voice-error'?'red':'violet'}>
-      <rect className="lp-tint-shape" width="125" height="56" rx="12"/>
-      {isPrivate?<><Symbol icon={MessageSquare} x={9} y={16} size={22}/><text x="38" y="33" className="lp-body-small">Nice save!</text></>:
-        <PulseWave x={12} y={28} width={101} height={38} tone={state==='voice-error'?'red':'violet'} active={state==='preparing'||state==='playing'}/>}
+    {action?<DemoAction text={action} destructive={action.startsWith('Reject')}/>:
+      state==='preparing'||audible?<PulseWave x={40} y={226} width={350} height={42} tone="green"/>:
+      <g transform="translate(36 202)">
+        <rect width="360" height="48" rx="7" fill="#eff4f3"/>
+        <Symbol icon={held||wait?CirclePause:stopped?X:ListChecks} x={12} y={12} size={24}/>
+        <text x="48" y="30" fill="currentColor" fontSize="16">{stopped?current.label:held?'Waiting for a decision':wait?'Delivery paused':state==='queued'?'Approved · Waiting for playback':'Check delivery status'}</text>
+      </g>}
+    <g data-ink={stopped?'red':transfer?'green':wait||held?'amber':'gray'}>
+      <path className={transfer?'stream-demo-wire':undefined} d="M416 139H526" stroke="currentColor" strokeWidth="2.5" strokeDasharray="5 5"/>
+      <circle cx="471" cy="139" r="24" className="lp-tint-shape"/>
+      <Symbol icon={icon} x={458} y={126} size={26}/>
     </g>
-    <BroadcastScreen x={752} y={58} width={149} height={85} label={keepsCurrent?'Jules · On air':name+' · '+amount}
-      sub={keepsCurrent?'Current alert can finish':message} on={keepsCurrent||air&&state!=='delivered'} privatePreview={isPrivate}/>
-    <g className="lp-station-captions"><text x="112" y="196">{isPrivate?'Sample donation':'Incoming tip'}</text>
-      <text x="320" y="196">{isPrivate?'Speech sandbox':'Review queue'}</text>
-      <text x="571" y="196">{isPrivate?'Text analysis':'Voice engine'}</text><text x="825" y="196">{isPrivate?'Private preview':'OBS Browser Source'}</text></g>
-    {!stopped&&<g className="lp-station-notes"><text x="320" y="217">{queueLabel}</text><text x="571" y="217">{voiceLabel}</text>
-      <text x="825" y="217">{keepsCurrent?'Active alert continues':air?(isPrivate?'On this computer':state==='voice-error'?'Visual alert only':state==='playback-error'?'Check audio mixer':state==='delivered'?'Finished':'Showing alert'):isPrivate?'Local only':'No alert on screen'}</text></g>}
-    {(held||stopped||wait)&&<g className="lp-gate" data-ink={stopped?'red':'amber'} transform={`translate(${wait?704:388} 160)`}>
-      <rect x="-7" y="-17" width="14" height="34" rx="5" fill="currentColor"/><path d="m-5-9 10-5M-5 0l10-5m-10 14 10-5" stroke="white" strokeWidth="2"/>
-    </g>}
-    {stopped&&<><text className="lp-stop-note" x="553" y="228">Kept off stream</text><Symbol icon={X} x={528} y={212} size={22}/></>}
-    <Packet from={from} to={current.point} text={amount} tone={current.tone}/>
-  </Board>;
+    <rect x="526" y="14" width="418" height="258" rx="13" fill="var(--guide-ink, #162839)"/>
+    <g color="#fff"><Symbol icon={isPrivate?Eye:Monitor} x={543} y={26} size={20}/></g>
+    <text x="574" y="42" fill="#fff" fontSize="16" fontWeight="620">{isPrivate?'Private preview':'OBS preview'}</text>
+    <text x="925" y="42" fill="#cce2e0" textAnchor="end" fontSize="14">{isPrivate?'Local only':breakScene?'Break':'Gameplay'}</text>
+    <svg aria-hidden="true" x="535" y="59" width="400" height="160" viewBox="0 0 400 160" overflow="hidden">
+      <GamePicture className="stream-demo-scene"/>
+      {breakScene&&<g>
+        <rect width="400" height="160" fill="#102d37" opacity=".78"/>
+        <text x="200" y="88" textAnchor="middle" fill="white" fontSize="26" fontWeight="680">Back soon</text>
+      </g>}
+      {visible&&<g className={keepsCurrent?'':'stream-demo-alert'}>
+        <rect x="42" y="12" width="316" height="66" fill="#fff" rx="8"/>
+        <circle cx="75" cy="45" r="19" fill="var(--guide-wash, #d2f7eb)"/>
+        <Symbol icon={Coins} x={64} y={34} size={22}/>
+        <text x="105" y="39" fill="currentColor" fontSize="17" fontWeight="720">{keepsCurrent?'Jules · £3':name+' · '+amount}</text>
+        <text x="105" y="61" fill="#405561" fontSize="15">{keepsCurrent?'Good luck with the final!':message}</text>
+      </g>}
+    </svg>
+    <text x="546" y="251" fill="white" fontWeight="600" fontSize="15">{caption}</text>
+    <g className="stream-demo-sound" data-active={audible}>
+      <PulseWave x={775} y={246} width={140} height={30} active={audible} tone={audible?'green':'gray'}/>
+    </g>
+    <path d="M50 309H886" fill="none" stroke="#cddad8" strokeWidth="4" strokeLinecap="round"/>
+    <path className="stream-demo-route" d="M50 309h836" fill="none" stroke="currentColor" strokeWidth="3"
+      style={{'--route-start':from[0]-50,'--route-distance':destination-from[0]} as SvgStyle}/>
+    {[114,320,571,828].map(x=><circle key={x} cx={x} cy={309} r="6" fill={destination>=x?'var(--guide-accent, #006e61)':'#91a7ab'} stroke="white" strokeWidth="2"/>)}
+    <Packet from={[from[0],309]} to={[destination,309]} text={amount} tone={current.tone}/>
+    <g className="lp-station-captions"><text x="114" y="348">{isPrivate?'Sample donation':'Incoming tip'}</text>
+      <text x="320" y="348">{isPrivate?'Speech sandbox':'Review queue'}</text>
+      <text x="571" y="348">{isPrivate?'Text analysis':'Voice engine'}</text>
+      <text x="828" y="348">{isPrivate?'Private preview':'OBS Browser Source'}</text>
+    </g>
+  </svg>;
 }
 
 const timingScenes=new Set(['queue-timing','rule-timing','prepare-next','intro-sound','voice-styles','queue-recordings']);

@@ -155,7 +155,7 @@ test('an older running Heart explains how to restore the background library and 
   await page.route(HEART+'/api/live/background-sounds',route=>route.fulfill({headers,status:updated?200:404,json:updated?[]:{detail:'Not Found'}}));
   await page.goto(editor);await page.getByRole('button',{name:'Sound mix',exact:true}).click();
   const dialog=page.getByRole('dialog');
-  await expect(dialog.getByRole('alert')).toContainText('quit Mymio from its tray icon');
+  await expect(dialog.getByRole('alert')).toContainText('Quit MyMio Core');
   await expect(dialog.getByRole('combobox',{name:'Intro sound file'})).toBeEnabled();
   updated=true;await dialog.getByRole('button',{name:'Retry'}).click();
   await expect(dialog.getByRole('combobox',{name:'Background track file'})).toBeEnabled();

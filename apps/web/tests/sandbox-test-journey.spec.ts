@@ -140,6 +140,29 @@ test('overlay preview keeps the test in place and returns focus to its opener',a
   expect(fixture.liveRequests).toEqual([]);
 });
 
+test('overlay leaves donation controls reachable and Ctrl+Enter starts one private test',async({page})=>{
+  const fixture=await mockSpeechSandbox(page);
+  await page.goto(sandbox+'?tab=donation');
+  await page.getByRole('button',{name:'Open overlay preview',exact:true}).click();
+  const preview=page.getByRole('complementary',{name:'Overlay preview',exact:true});
+  const run=page.getByRole('button',{name:'Test donation',exact:true});
+  for(const width of [1000,1280,1512]){
+    await page.setViewportSize({width,height:820});
+    await expect(preview).toBeVisible();
+    await run.click({trial:true});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  }
+  const draft=page.getByRole('textbox',{name:'Sandbox message'});
+  fixture.control.prepareError='Check the failed preview.';
+  await draft.fill('This test stays private.');
+  await draft.press('Enter');
+  await expect(draft).toHaveValue('This test stays private.\n');
+  await draft.press('Control+Enter');
+  await expect(page.getByRole('alert').filter({hasText:fixture.control.prepareError})).toBeVisible();
+  expect(fixture.requests.map(request=>request.path)).toEqual(['/api/sandbox/prepare']);
+  expect(fixture.liveRequests).toEqual([]);
+});
+
 test('a failed speech render retries the same prepared donation on a phone', async ({page}) => {
   await page.setViewportSize({width:375,height:760});
   await page.addInitScript(()=>localStorage.setItem('mymio-interface-mode','simple'));

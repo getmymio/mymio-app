@@ -41,6 +41,21 @@ def test_health_no_engine_is_honest(client):
     assert isinstance(result.json()["engine_available"], bool)
 
 
+def test_live_can_import_flac_with_only_packaged_ffmpeg(client, monkeypatch, tmp_path):
+    import soundfile
+
+    # Developer starts and shortcuts can run without the launcher's PATH.
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setattr("mymio_heart.voice_import_source.__file__", str(tmp_path / "core/mymio_heart/voice_import_source.py"))
+    signal, rate = soundfile.read(io.BytesIO(wav_bytes()))
+    flac = io.BytesIO()
+    soundfile.write(flac, signal, rate, format="FLAC")
+    assert client.get("/api/health").json()["ffmpeg_available"]
+    response = client.post("/api/references", files={"file": ("voice.flac", flac.getvalue(), "audio/flac")})
+    assert response.status_code == 201, response.text
+    assert response.json()["duration"] == pytest.approx(1)
+
+
 def test_reference_roundtrip_and_path_privacy(client):
     reference = upload(client)
     assert reference["duration"] == 1
@@ -50,7 +65,7 @@ def test_reference_roundtrip_and_path_privacy(client):
 
 
 def test_invalid_audio_does_not_persist(client, monkeypatch):
-    monkeypatch.setattr("mymio_heart.app.shutil.which", lambda name: None)
+    monkeypatch.setattr("mymio_heart.app.ffmpeg_tool", lambda name, *, required: None)
     response = client.post("/api/references", files={"file": ("bad.wav", b"not audio", "audio/wav")})
     assert response.status_code == 400
     assert client.get("/api/references").json() == []

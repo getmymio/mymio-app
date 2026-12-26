@@ -8,6 +8,8 @@ process.env.MYMIO_TEST_PACKAGED_LIVE='1';
 export default defineConfig({
   ...base,
   testMatch: [
+    '**/production-handoff.spec.ts',
+    '**/workspace-appearance.spec.ts',
     '**/{setup-wizard,add-voice-sources,voice-live-journey,voice-import-live-target,sandbox-test-journey,greenroom-rehearsal,cue-cards,chat-lens,fish-drama3,review-voice-audition,revoice}.spec.ts',
     '**/{donation-webhook-connections,streamer-dashboard-journey,streamer-recovery,streamer-overlay-workflow}.spec.ts',
     '**/guest-and-broadcast-outputs.spec.ts',

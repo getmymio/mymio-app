@@ -18,7 +18,7 @@ const actionHeaders = { 'X-Mymio-Launchpad': '1' };
 
 function failureText(error: unknown) {
   if ((error as {status?: number})?.status === 404) {
-    return 'Quit Mymio from its tray icon and reopen Mymio Live to use recording intake.';
+    return 'Quit MyMio Core from the tray and reopen Yap! to use recording intake.';
   }
   return error instanceof Error ? error.message : 'Studio could not check for finished recordings.';
 }
@@ -39,7 +39,7 @@ export function StudioObsRecordings({ active, recordings, opening, onEdit }:
     try {
       const next = await api<RecordingStatus>(endpoint, { cache: 'no-store', signal: controller.signal });
       if (!controller.signal.aborted) {
-        if (typeof next.enabled !== 'boolean') throw new Error('Reopen Mymio Live to use recording intake.');
+        if (typeof next.enabled !== 'boolean') throw new Error('Reopen Yap! to use recording intake.');
         setStatus(next);
         setLoadError('');
       }

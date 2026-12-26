@@ -1,6 +1,5 @@
 import io
 import asyncio
-import shutil
 import subprocess
 import time
 import wave
@@ -45,12 +44,8 @@ def test_real_video_export_adds_voiceover_and_does_not_replace_source(tmp_path, 
     video = tmp_path / "original.mp4"
     subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=320x240:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(video)], check=True, capture_output=True)
     original = video.read_bytes()
-    # Production uses bootstrap's PATH-pinned FFmpeg. Map only that executable.
-    real_exec = __import__("asyncio").create_subprocess_exec
-    async def mapped(*args, **kwargs):
-        return await real_exec(ffmpeg if args[0] == "ffmpeg" else args[0], *args[1:], **kwargs)
-    monkeypatch.setattr("mymio_heart.studio.shutil.which", lambda _: ffmpeg)
-    monkeypatch.setattr("mymio_heart.studio.asyncio.create_subprocess_exec", mapped)
+    # Use the app's private encoder without a globally installed FFmpeg.
+    monkeypatch.setenv("PATH", "")
     with TestClient(create_app(tmp_path / "data")) as client:
         put_voice(client.app.state.store)
         if with_captions:

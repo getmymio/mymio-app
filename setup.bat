@@ -1,6 +1,9 @@
 @echo off
-setlocal
-rem A brief console may be shown by Windows when a .bat file is double-clicked.
-rem The Yap! desktop shortcut opens the readable PowerShell launcher.
-start "" powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "%~dp0Start Mymio.ps1" -Setup
-exit /b
+setlocal DisableDelayedExpansion
+if exist "%~dp0Open Yap!.cmd" goto launch
+echo Setup needs the whole Yap! folder. Right-click the ZIP, choose Extract All, then open setup.bat in the extracted folder.
+pause
+exit /b 1
+
+:launch
+"%~dp0Open Yap!.cmd" -Setup

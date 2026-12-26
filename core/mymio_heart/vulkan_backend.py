@@ -287,25 +287,24 @@ def provision(store):
         if not installed():
             if any(worker.worker_status()['running'] for worker in list(_workers)):
                 raise VulkanUnavailable('Close the active owned Vulkan worker before repairing its runtime.')
-            # Reuse the already verified experiment archive; no model weights
-            # are copied, converted, downloaded or written by this installer.
-            retained = workspace()/'.runtime/verification/omnivoice-community-research-2026-11-13/native-backend/vulkan'/ARCHIVE_NAME
-            archive = retained if retained.is_file() else root.parent/ARCHIVE_NAME
-            if not archive.is_file():
-                partial = archive.with_suffix('.download')
+            # Only the managed runtime cache is portable across installations.
+            # Verify before publishing so a broken download cannot poison a retry.
+            archive = root.parent/ARCHIVE_NAME
+            if not (archive.is_file() and archive.stat().st_size == ARCHIVE_BYTES and _sha(archive) == ARCHIVE_SHA256):
+                partial = archive.with_suffix(f'.{uuid.uuid4().hex}.download')
                 try:
-                    with urlopen(DOWNLOAD_URL, timeout=30) as source, partial.open('wb') as target:
+                    with urlopen(DOWNLOAD_URL, timeout=30) as source, partial.open('xb') as target:
                         size = 0
                         while block := source.read(1024*1024):
                             size += len(block)
                             if size > ARCHIVE_BYTES:
                                 raise VulkanUnavailable('The optional runtime download exceeded its verified size.')
                             target.write(block)
+                    if size != ARCHIVE_BYTES or _sha(partial) != ARCHIVE_SHA256:
+                        raise VulkanUnavailable('The optional runtime archive failed its pinned SHA-256 or size check. Nothing was executed. Retry installation.')
                     partial.replace(archive)
                 finally:
                     partial.unlink(missing_ok=True)
-            if archive.stat().st_size != ARCHIVE_BYTES or _sha(archive) != ARCHIVE_SHA256:
-                raise VulkanUnavailable('The optional runtime archive failed its pinned SHA-256 or size check. Nothing was executed.')
             staging = root.with_name(root.name + '-install-' + uuid.uuid4().hex)
             staging.mkdir()
             try:
@@ -315,12 +314,8 @@ def provision(store):
                         if entry.is_dir() or entry.file_size > 128*1024*1024 or ((entry.external_attr >> 16) & 0o170000) == 0o120000:
                             raise VulkanUnavailable('The optional runtime contains an invalid entry.')
                         target = staging/name
-                        retained_file = retained.parent/'extracted'/name
-                        if retained_file.is_file() and _sha(retained_file) == expected:
-                            os.link(retained_file, target)
-                        else:
-                            with package.open(entry) as source, target.open('wb') as output:
-                                shutil.copyfileobj(source, output, 1024*1024)
+                        with package.open(entry) as source, target.open('wb') as output:
+                            shutil.copyfileobj(source, output, 1024*1024)
                         if _sha(target) != expected:
                             raise VulkanUnavailable('A native runtime file failed its pinned SHA-256 check.')
                 _commit_runtime_files(staging, root)

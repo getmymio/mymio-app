@@ -42,7 +42,9 @@ class LaunchHomeTests(unittest.TestCase):
     def test_new_owned_heart_opens_my_voices_when_ready(self):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / 'heart.log'
-            with patch('tray.LOG', log), patch('tray.healthy', side_effect=[False, True]), patch('tray.subprocess.Popen') as process, patch('tray.webbrowser.open') as browser:
+            with patch('tray.LOG', log), patch('tray.healthy', side_effect=[False, True]), \
+                    patch('tray.heart_port_in_use', return_value=False), \
+                    patch('tray.subprocess.Popen') as process, patch('tray.webbrowser.open') as browser:
                 self.tray.start_server()
                 self.assertIs(self.tray.server, process.return_value)
                 self.assertTrue(self.tray.ready.is_set())

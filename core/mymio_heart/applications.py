@@ -1,27 +1,55 @@
 """Serve independent Studio and Live static builds beside their shared Heart."""
 import os
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 
-LYV_HOME = 'http://127.0.0.1:8780/'
-WORKSPACE_HANDOFF = frozenset({'launchpad', 'cue-cards', 'chat-lens', 'trivioza'})
-RETIRED_OVERLAYS = frozenset({'chat-overlay', 'counter-overlay', 'stream-widget', 'facecast-scoreboard'})
+LYV_HOME = 'http://mymio.localhost:8780/'
+LYV_SHORTCUTS = {
+    'lyv': '?mode={mode}',
+    'launchpad': '?mode={mode}#launchpad',
+    'trivioza/studio': 'live/trivioza/?mode={mode}',
+}
+WORKSPACE_HANDOFF = {
+    'launchpad': ('Launchpad', '#launchpad'),
+    'cue-cards': ('Cue Cards', '#cues'),
+    'chat-lens': ('Live desk', '#livedesk'),
+}
+LYV_OVERLAYS = {'chat-overlay': 'chat-feed', 'counter-overlay': 'counter', 'stream-widget': 'countdown'}
+HANDOFF_HEADERS = {'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'}
 
 
 async def product_handoff(request: Request):
-    path = request.url.path.strip('/').removeprefix('live/').split('/')
-    if path[0] in RETIRED_OVERLAYS or path[:2] == ['trivioza', 'overlay']:
-        return Response(status_code=204,headers={'Cache-Control':'no-store'})
+    path = request.url.path.strip('/')
+    tool, _, tail = path.removeprefix('live/').partition('/')
+    mode = 'rehearsal' if request.query_params.get('mode') == 'rehearsal' else 'live'
+    if path in LYV_SHORTCUTS:
+        return RedirectResponse(LYV_HOME + LYV_SHORTCUTS[path].format(mode=mode), headers=HANDOFF_HEADERS)
+    # Never send OBS an operator page or forward Mymio keys and private preview parameters.
+    if tool in LYV_OVERLAYS:
+        source = 'source=live&' if mode == 'live' else ''
+        destination = f'{LYV_HOME}display?{source}widget={LYV_OVERLAYS[tool]}'
+        counter = request.query_params.get('id', '')
+        if tool == 'counter-overlay' and re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', counter):
+            destination += '&counter=' + counter
+        return RedirectResponse(destination, headers=HANDOFF_HEADERS)
+    if tool == 'trivioza':
+        if not path.startswith('live/') or tail.split('/')[0] == 'overlay':
+            return RedirectResponse(f'{LYV_HOME}trivioza/?mode={mode}', headers=HANDOFF_HEADERS)
+        label, destination = 'Trivioza', f'{LYV_HOME}live/trivioza/?mode={mode}'
+    else:
+        label, section = WORKSPACE_HANDOFF[tool]
+        destination = f'{LYV_HOME}?mode={mode}{section}'
     return HTMLResponse(
         '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
-        '<title>Production tools · Yap! by Mymio</title><main><h1>Open Lyv! for show production</h1>'
-        '<p>Start Lyv! separately to open your production workspace. Yap! still handles voices, spoken alerts, and video tools.'
-        f'</p><p><a href="{LYV_HOME}">Open Lyv! by Mymio</a></p><p><a href="/live/voices/">Back to Yap! by Mymio</a></p></main></html>',
-        headers={'Cache-Control':'no-store'},
+        f'<title>{label} · Lyv! by Mymio</title><main><h1>{label} is in Lyv!</h1>'
+        '<p>Start Lyv! on this computer, then open your workspace.</p>'
+        f'<p><a href="{destination}">Open {label} in Lyv!</a></p><p><a href="/live/voices/">Back to Yap!</a></p></main></html>',
+        headers=HANDOFF_HEADERS,
     )
 
 
@@ -84,11 +112,23 @@ def mount_applications(application: FastAPI) -> None:
     async def extension_root(request: Request):
         return RedirectResponse(request.url.replace(path=request.url.path + '/'), status_code=307)
 
+    async def stream_widget(request: Request):
+        # The original activity source still consumes Yap's provider and delivered-alert feed.
+        if request.query_params.get('kind') == 'activity':
+            index = exports['live'] / 'stream-widget' / 'index.html'
+            if not index.is_file():
+                raise HTTPException(404, 'Build the Yap! Live workspace to open the activity source.')
+            return FileResponse(index, headers=HANDOFF_HEADERS)
+        return await product_handoff(request)
+
+    for path in ('/lyv', '/lyv/'):
+        application.add_api_route(path, product_handoff, methods=['GET', 'HEAD'], include_in_schema=False)
     for scope in ('','/live'):
-        for name in sorted(WORKSPACE_HANDOFF | RETIRED_OVERLAYS):
+        for name in sorted(WORKSPACE_HANDOFF.keys() | LYV_OVERLAYS.keys() | {'trivioza'}):
             path = f'{scope}/{name}'
-            application.add_api_route(path, product_handoff, methods=['GET','HEAD'], include_in_schema=False)
-            application.add_api_route(f'{path}/{{tail:path}}', product_handoff, methods=['GET','HEAD'], include_in_schema=False)
+            handler = stream_widget if name == 'stream-widget' else product_handoff
+            application.add_api_route(path, handler, methods=['GET','HEAD'], include_in_schema=False)
+            application.add_api_route(f'{path}/{{tail:path}}', handler, methods=['GET','HEAD'], include_in_schema=False)
 
     for path, _ in optional_routes.values():
         application.add_api_route(path, extension_root, methods=['GET'], include_in_schema=False)
@@ -113,10 +153,18 @@ def mount_applications(application: FastAPI) -> None:
     # Existing bookmarks keep working; the original build remains a compatibility
     # shell for /voices etc. New app launchers always use the independent builds.
     @application.get("/", include_in_schema=False)
-    async def home():
-        if not web_override and (exports["live"] / "voices" / "index.html").is_file():
-            return RedirectResponse("/live/voices/")
+    async def home(request: Request):
+        # Optional desktop TLS belongs to Heart. Its bare root opens the tray
+        # chooser while direct voice, studio and OBS bookmarks stay in Heart.
+        chooser = os.getenv('MYMIO_DESKTOP_HOME', '')
+        if (request.url.scheme == 'https' and request.url.hostname == 'mymio.local'
+                and re.fullmatch(r'http://mymio\.localhost(?::[0-9]{1,5})?/', chooser)):
+            return RedirectResponse(chooser, status_code=302, headers=HANDOFF_HEADERS)
         index = web_directory / "index.html"
+        if web_override and index.is_file():
+            return FileResponse(index)
+        if (exports["live"] / "voices" / "index.html").is_file():
+            return RedirectResponse("/live/voices/")
         if index.is_file():
             return FileResponse(index)
         raise HTTPException(404, "Build the Yap! workspace before opening it.")

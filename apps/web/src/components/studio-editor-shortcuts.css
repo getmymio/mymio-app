@@ -9,5 +9,5 @@
 .sve-keymap-binding[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sve-keymap-binding kbd { color: var(--text); font: 12px ui-monospace, Consolas, monospace; }
 .sve-keymap .sve-keymap-status { min-height: 1.6em; }
-.sve-keymap .sve-keymap-status.is-error { color: #f4b5a6; }
+.sve-keymap .sve-keymap-status.is-error { color: var(--ui-error); }
 .sve-keymap-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }

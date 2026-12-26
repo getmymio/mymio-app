@@ -6,6 +6,23 @@
   border: 1px solid var(--border);
   border-radius: 9px;
 }
+/* The track bed stays dark so video, captions and selection colors keep their contrast. */
+html[data-yap-theme=light] .sve-edit-timeline {
+  --timeline-track: color-mix(in srgb, var(--text) 80%, black);
+  --timeline-label-bg: var(--text);
+  --timeline-ink: var(--accent-ink);
+  --timeline-focus: var(--accent-soft);
+}
+html[data-yap-theme=light] .sve-timeline-scroll {
+  color-scheme: dark;
+  --panel: var(--timeline-track);
+  --panel-raised: var(--timeline-label-bg);
+  --text: var(--timeline-ink);
+  --muted: color-mix(in srgb, var(--text) 74%, var(--panel));
+  --accent: var(--timeline-focus);
+  --border: color-mix(in srgb, var(--text) 25%, var(--panel));
+  color: var(--text);
+}
 .sve-timeline-toolbar, .sve-timeline-zoom, .sve-timeline-actions {
   display: flex;
   align-items: center;

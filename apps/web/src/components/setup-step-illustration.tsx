@@ -36,7 +36,7 @@ function direction(step:number,variant:SetupArtVariant,extras:boolean) {
       return variant==='needs-attention'?'Check training support below. Voice cloning from a recording is available with the essential tools.':'Fine-tuning uses transcribed samples and NVIDIA CUDA to train an adapter. The training runs separately after setup.';
     default:
       switch(variant){
-        case 'test':return 'Follow the suggested action to the Greenroom. Try your saved voice privately with a new sentence.';
+        case 'test':return 'Follow the suggested action to Speech sandbox. Try your saved voice privately with a new sentence.';
         case 'record':return 'Open Add a voice and choose Record microphone, Upload WAV, or YouTube / media.';
         case 'profile':return 'Choose your transcribed recording in My Voices and give the new voice a name.';
         case 'review':return 'Follow the suggested action below to check the saved voice or finish its recording.';

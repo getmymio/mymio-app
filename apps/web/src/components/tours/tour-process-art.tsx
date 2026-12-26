@@ -148,7 +148,7 @@ function TextProof({demo,step}:Props) {
 function PatchCable({demo}:Props) {
   const nodes=field(demo,/^provider$|^host$|^source$|^channel$|^device$/i);
   const source=nodes??(/Streamlabs|StreamElements/.exec(demo.surface)?.[0])??(/OBS/i.test(demo.surface)?'OBS Studio':demo.fields[0]?.value??demo.surface);
-  const target=/OBS/i.test(demo.surface)&&!/connect to OBS/i.test(demo.surface)?'OBS Studio':'Mymio Live';
+  const target=/OBS/i.test(demo.surface)&&!/connect to OBS/i.test(demo.surface)?'OBS Studio':'Yap! Live';
   const disconnected=/disconnect|unavailable/i.test(demo.result);
   const connected=!disconnected&&/connection ready|scene changes available|ready to receive|connected|confirmed/i.test(demo.result)&&!/can be confirmed/i.test(demo.result);
   const NodeIcon=/OBS|127\.0\.0\.1/i.test(source)?Monitor:Radio;

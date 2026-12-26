@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import json
+import shutil
 import sys
 import threading
 from types import SimpleNamespace
@@ -28,6 +29,17 @@ def fixture_model(tmp_path, monkeypatch):
     monkeypatch.setitem(runtime.MODELS, 'fixture', row)
     store = SimpleNamespace(root=tmp_path / 'data')
     return store, source, row, runtime.model_directory(store.root, 'fixture') / 'model.onnx'
+
+
+def test_model_install_checks_free_space_before_download_but_skips_verified_assets(tmp_path, monkeypatch):
+    store, source, _, destination = fixture_model(tmp_path, monkeypatch)
+    monkeypatch.setattr(shutil, "disk_usage", lambda folder: SimpleNamespace(free=0))
+    with pytest.raises(ValueError, match="free space"):
+        runtime.download_models(store, ["fixture"])
+    assert not destination.exists()
+    destination.write_bytes(source.read_bytes())
+    runtime.download_models(store, ["fixture"])
+    assert destination.read_bytes() == source.read_bytes()
 
 
 def test_status_checks_exact_asset_integrity_and_recovers_after_replacement(tmp_path, monkeypatch):

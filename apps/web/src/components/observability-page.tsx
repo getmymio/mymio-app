@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
-import {Activity,Copy,Download,Pause,Play,RefreshCw} from 'lucide-react';
+import {Activity,ArrowUp,Copy,Download,Pause,Play,RefreshCw} from 'lucide-react';
 import Link from './app-link';
 import {api,saveFile} from '@/lib/api';
 import {HISTORY_LOG_LIMIT,aiTimingSummary,formatLog,historyQuery,logPage,matchesLog,mergeLogs,operationActive,type LogEvent,type LogFilters} from '@/lib/observability';
@@ -18,6 +18,12 @@ export function ObservabilityPage(){
   const [loading,setLoading]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [retryOlder,setRetryOlder]=useState(false),[copyError,setCopyError]=useState('');
   const request=useRef<AbortController|null>(null),revision=useRef(0),mounted=useRef(true);
+  const historyWindow=useRef<HTMLDivElement>(null);
+  const [awayFromLatest,setAwayFromLatest]=useState(false);
+  useEffect(()=>{
+    if(historyWindow.current) historyWindow.current.scrollTop=0;
+    setAwayFromLatest(false);
+  },[filters]);
   useLogStream(!paused);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;revision.current++;request.current?.abort();};},[]);
   useEffect(()=>{if(!paused)setTail(events.filter(row=>matchesLog(row,filters)));},[events,filters,paused]);
@@ -57,7 +63,7 @@ export function ObservabilityPage(){
         <div className="observability-action-group" role="group" aria-label="Log updates"><button type="button" className="button small" onClick={()=>paused?resume():setPaused(true)}>{paused?<Play size={14}/>:<Pause size={14}/>} {paused?'Resume live':'Pause live'}</button><button type="button" className="text-button" disabled={!online||paused} onClick={reconnect}><RefreshCw size={14}/>Reconnect live</button><button type="button" className="text-button" disabled={!online||loading} onClick={()=>void load()}><RefreshCw size={14}/>Refresh history</button></div>
         <div className="observability-action-group" role="group" aria-label="Export displayed logs"><button className="text-button" disabled={!rows.length} onClick={()=>void copy()}><Copy size={14}/>Copy displayed logs</button><button className="text-button" disabled={!rows.length} onClick={()=>saveFile('mymio-logs.json',JSON.stringify({filters,events:rows},null,2),'application/json')}><Download size={14}/>Download displayed logs</button></div>
       </div>
-      <p className="observability-help" role="status">{!online?'Heart is offline. Your loaded entries are kept.':paused?connection==='live'?'Log history is paused. Operations are still updating.':'Log history is paused. You can still search saved entries.':connection==='live'?'Live updates connected.':connection==='reconnecting'?'Reconnecting to live updates. Loaded history is kept.':connection==='stopped'?'Live connection stopped. Choose Reconnect live.':'Connecting to live updates…'} {rows.length} {rows.length===1?'entry':'entries'} displayed · up to {HISTORY_LOG_LIMIT} entries on this page.</p>
+      <p className="observability-help" role="status">{!online?'Yap! is offline. Your loaded entries are kept.':paused?connection==='live'?'Log history is paused. Operations are still updating.':'Log history is paused. You can still search saved entries.':connection==='live'?'Live updates connected.':connection==='reconnecting'?'Reconnecting to live updates. Loaded history is kept.':connection==='stopped'?'Live connection stopped. Choose Reconnect live.':'Connecting to live updates…'} {rows.length} {rows.length===1?'entry':'entries'} displayed · up to {HISTORY_LOG_LIMIT} entries on this page.</p>
       {settings?.record_history===false&&<p className="notice">Saving new history is off. Existing history is retained; session activity can still appear live.</p>}
       {gap&&<p className="notice" role="status">{gap}</p>}{notice&&<p className="notice" role="status">{notice}</p>}{copyError&&<p className="notice error-text" role="alert">{copyError}</p>}{error&&<p className="notice error-text" role="alert">{error}</p>}
       {loading&&<p role="status">Loading log history…</p>}
@@ -71,7 +77,16 @@ export function ObservabilityPage(){
           <li>Calls declined at admission · {aiTimings.refused}</li>
         </ul>
       </details>}
-      <LogRows events={rows} operations={operations}/>{!rows.length&&!loading&&!error&&<p className="observability-empty">No matching log entries. Change the filters or start an operation.</p>}
+      {rows.length>0&&<div className="history-scroll-area">
+        {awayFromLatest&&<button type="button" className="button small return-to-latest" onClick={()=>{
+          const list=historyWindow.current;
+          if(list){list.scrollTop=0;list.focus({preventScroll:true});}
+        }}><ArrowUp size={14}/>Latest entries</button>}
+        <div ref={historyWindow} tabIndex={0} role="region" aria-label="Browse log entries" className="history-window"
+          onScroll={e=>setAwayFromLatest(e.currentTarget.scrollTop>e.currentTarget.clientHeight/2)}>
+          <LogRows events={rows} operations={operations}/>
+        </div>
+      </div>}{!rows.length&&!loading&&!error&&<p className="observability-empty">No matching log entries. Change the filters or start an operation.</p>}
       {error&&<button type="button" className="button spaced" disabled={!online||loading} onClick={()=>void load(retryOlder)}>{retryOlder?'Retry loading older entries':'Retry loading history'}</button>}
       {!error&&rows.length>0&&<button className="button spaced" disabled={!online||loading||!hasMore||cursor===null} onClick={()=>void load(true)}>{loading?'Loading…':hasMore?'Load older entries':'All retained matching entries loaded'}</button>}
     </div></section>

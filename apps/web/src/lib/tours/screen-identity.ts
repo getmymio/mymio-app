@@ -105,7 +105,7 @@ function workspaceIdentity({view,url,root,advanced}:TourContext):string|null{
         return panel&&['#processing','#model-memory','#speech-backend','#runtime-experiments'].includes(panel)
           ?'settings:performance:'+panel.slice(1):null;
       }
-      return section&&['#workspace-status','#local-data','#observability-settings','#voice-expression'].includes(section)
+      return section&&['#workspace-status','#appearance','#local-data','#observability-settings','#voice-expression'].includes(section)
         ?'settings:'+section.slice(1):null;
     }
     case 'models':

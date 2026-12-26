@@ -13,9 +13,9 @@
 .studio-export-adjustments{margin:18px 0;font-size:13px;line-height:1.8}
 .studio-export-adjustments>summary{cursor:pointer;min-height:44px;color:var(--accent)}
 .studio-export-adjustments .video-export-controls{margin-top:12px}
-.studio-workflow [aria-current=step]{border-color:var(--accent);background:#ef957f0b}
+.studio-workflow [aria-current=step]{border-color:var(--accent);background:var(--accent-soft)}
 .training-entry-routes{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
-.training-entry-routes [aria-pressed=true]{border-color:var(--accent);background:#ef957f14;color:var(--text)}
+.training-entry-routes [aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
 .training-add-panel [hidden]{display:none!important}
 .training-add-panel .panel-content>div>p{font-size:13px;line-height:1.8;color:var(--muted);margin:12px 0}
 .training-purpose-help,.training-aligned-route,.training-advice-route,.training-storage-help{margin:14px 0;border:1px solid var(--border);border-radius:8px;padding:13px 16px;min-width:0;line-height:1.8;font-size:13px}
@@ -29,7 +29,7 @@
 .fine-tuning-notes-disclosure{min-width:0;font-size:13px;line-height:1.8}
 .fine-tuning-notes-disclosure>summary{cursor:pointer;min-height:44px;color:var(--accent)}
 .fine-tuning-notes-disclosure .fine-tuning-listening-notes{margin-top:15px}
-.fine-tuning-use-voice{padding:16px;border:1px solid #586849;border-radius:8px;background:#293523}
+.fine-tuning-use-voice{padding:16px;border:1px solid var(--ui-success-border);border-radius:8px;background:var(--ui-success-bg)}
 .fine-tuning-use-voice p{margin:10px 0;font-size:13px;line-height:1.8}
 .fine-tuning-use-actions{display:flex;gap:10px;flex-wrap:wrap}
 @media(max-width:650px){

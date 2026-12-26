@@ -6,7 +6,6 @@ import importlib.util
 import json
 import logging
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -51,6 +50,7 @@ from .processing import router as processing_router
 from .model_memory import router as model_memory_router
 from .speech_optimizations import router as speech_optimizations_router
 from .live_queue import LiveQueue, OFF_REVIEW_REASON, router as live_queue_router
+from . import lyv_bridge
 from .live_audio import discard_unpublished, router as live_audio_router
 from .alert_sounds import router as alert_sounds_router, background_router
 from .overlay_soundtrack import INTRO_LIBRARY, check_soundtrack, find_sound, resolve_soundtrack
@@ -78,6 +78,7 @@ from .sandbox import router as sandbox_router
 from .cue_cards import CueCards
 from .processing_presets import capture_alert, live_options, router as processing_presets_router
 from .voice_import import VoiceImportManager, router as voice_import_router
+from .voice_import_source import ffmpeg_tool
 from .voice_package_api import VoicePackageManager, router as voice_package_router
 from .audio_review import AudioReviewManager, router as audio_review_router
 from .request_receipts import RequestReceipt, fingerprint, owned_thread, upload_digest
@@ -316,6 +317,12 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             }, **context)
 
         application.state.integrations = IntegrationManager(application.state.store, publish_donation, recover=recover_provider_tip)
+        # Only completed deliveries and committed provider events can update the OBS activity list.
+        def refresh_activity(_donation=None):
+            application.state.events.widgets.refresh('activity')
+
+        application.state.integrations.launchpad_feed.activity_changed = refresh_activity
+        application.state.live_queue.on_delivered = refresh_activity
         application.state.donation_webhooks = DonationWebhookService(application.state.integrations)
         application.state.activity = WorkspaceActivity(application.state.store, get_observer(application.state.store), application.state.integrations)
         application.state.store._activity = application.state.activity
@@ -336,6 +343,12 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         await application.state.revoice.recover()
         await application.state.episode_capture.resume_receiver()
         await application.state.studio_episode_review.resume_receiver()
+        from .studio_clip_outbox import Outbox
+        from .studio_clip_watch import ClipWatch
+        application.state.clip_outbox = Outbox(application.state.store)
+        application.state.clip_watch = ClipWatch(application.state)
+        application.state.clip_outbox.start()
+        application.state.clip_watch.start()
 
     async def shutdown(application):
         # Initialization can fail after one worker starts but before the next
@@ -351,7 +364,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                         message='A background component could not close normally.',
                         details={'module': name, 'error_type': type(error).__name__})
 
-        for name in ('revoice_batches', 'revoice', 'extensions', 'akustia', 'launchpad_connection', 'launchpad',
+        for name in ('clip_watch', 'clip_outbox', 'revoice_batches', 'revoice', 'extensions', 'akustia', 'launchpad_connection', 'launchpad',
                      'cue_cards', 'chatbot_live', 'donation_webhooks', 'integrations', 'chat_triggers', 'episode_capture',
                      'phone_camera', 'camera_relay', 'guest_room', 'production_replay', 'obs_audio_mixer', 'obs',
                      'live_queue', 'voice_import', 'voice_packages', 'audio_review'):
@@ -383,13 +396,16 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     # WebSocket routes do not pass through the HTTP Origin middleware.
     application.state.allowed_origins = frozenset(origins)
     application.add_middleware(CatalogCompressionMiddleware)
-    application.add_middleware(CORSMiddleware, allow_origins=sorted(origins | {TLS_ORIGIN}), allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Mymio-Webhook-Key", "Authorization", "X-Mymio-Launchpad", "X-Mymio-Request-Id", "X-Mymio-Greenroom", "X-Mymio-Cue-Cards", "X-Mymio-Chat-Lens", "X-Mymio-Revoice", "X-Mymio-Guest-Room", "X-Mymio-Broadcast-Outputs", "X-Mymio-Broadcast-Schedule", "X-Mymio-Obs-Production", "X-Mymio-Production-Tools", "X-Mymio-Audio-Mixer", "X-Mymio-Phone-Camera"])
+    application.add_middleware(CORSMiddleware, allow_origins=sorted(origins | {TLS_ORIGIN}), allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Mymio-Webhook-Key", "Authorization", "X-Mymio-Launchpad", "X-Mymio-Request-Id", "X-Mymio-Greenroom", "X-Mymio-Cue-Cards", "X-Mymio-Chat-Lens", "X-Mymio-Revoice", "X-Mymio-Guest-Room", "X-Mymio-Broadcast-Outputs", "X-Mymio-Broadcast-Schedule", "X-Mymio-Obs-Production", "X-Mymio-Production-Tools", "X-Mymio-Audio-Mixer", "X-Mymio-Phone-Camera", "X-Mymio-YouTube"])
     application.add_middleware(TrustedHostMiddleware, allowed_hosts=[
         "localhost", "127.0.0.1", "[::1]", "testserver", LOCAL_HOST, MYMIO_LOCAL_HOST,
     ])
 
     @application.middleware("http")
     async def local_browser_only(request: Request, call_next):
+        # Block browser requests, including preflight, before the general Yap! CORS policy.
+        if request.scope['path'].startswith(lyv_bridge.PREFIX + '/') and not lyv_bridge.desktop_bridge(request):
+            return JSONResponse({"detail": "Use the local Lyv! desktop connection."}, status_code=403)
         if request.url.hostname == MYMIO_LOCAL_HOST and request.url.scheme != 'https':
             return JSONResponse({"detail": "Open Yap! at https://mymio.local or http://mymio.localhost:8765."}, status_code=400)
         if request.headers.get("origin") and request.headers["origin"] not in request.app.state.allowed_origins:
@@ -558,7 +574,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             capabilities.update(engine_available=True, device=fish['backend'], message=fish['message'])
         return {"status": "ok", **capabilities, "speech_backend_requested": backend,
                 "omnivoice_available": omnivoice_available, "fish_drama3_available": fish['available'],
-                "version": APP_VERSION, "ffmpeg_available": shutil.which("ffmpeg") is not None,
+                "version": APP_VERSION, "ffmpeg_available": bool(await asyncio.to_thread(ffmpeg_tool, "ffmpeg", required=False)),
                 "desktop_browser_origin": application.state.desktop_browser_origin}
 
     @application.get("/api/checkpoints")
@@ -732,13 +748,14 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             wav = await owned_thread(alternate_wav_info, path)
             if wav is not None:
                 return wav['duration']
-            if not shutil.which("ffmpeg"):
+            ffmpeg = await asyncio.to_thread(ffmpeg_tool, "ffmpeg", required=False)
+            if not ffmpeg:
                 raise ValueError("Use a PCM WAV file, or install FFmpeg through Yap! Setup to import this format.")
             temporary = path.with_suffix(".source")
             path.replace(temporary)
             try:
                 try:
-                    await owned_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", str(temporary), "-t", "31", "-ac", "1", "-ar", "24000", str(path)], check=True, capture_output=True, timeout=45, creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
+                    await owned_thread(subprocess.run, [ffmpeg, "-v", "error", "-y", "-i", str(temporary), "-t", "31", "-ac", "1", "-ar", "24000", str(path)], check=True, capture_output=True, timeout=45, creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
                 except (subprocess.SubprocessError, OSError) as error:
                     raise ValueError("This audio file could not be decoded. Try exporting a PCM WAV file.") from error
                 duration = await owned_thread(inspect_pcm_reference, path)
@@ -1462,7 +1479,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             await websocket.close(code=1008)
             return
         query = websocket.query_params
-        if query.get('kind') not in {'goal','total','recent'}:
+        if query.get('kind') not in {'goal','total','recent','activity'}:
             await websocket.close(code=1008)
             return
         try:
@@ -1671,6 +1688,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     application.include_router(donation_analysis_router)
     application.include_router(seven_tv_router)
     application.include_router(live_queue_router)
+    application.include_router(lyv_bridge.router)
     application.include_router(live_audio_router)
     application.include_router(alert_sounds_router)
     application.include_router(background_router)
@@ -1714,7 +1732,16 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     application.include_router(studio_router)
     from .studio_video import router as studio_video_router
     from .studio_clip_farm import router as studio_clip_farm_router
+    from .studio_clip_vod import router as studio_clip_vod_router
+    from .studio_clip_archive import router as studio_clip_archive_router
+    from .studio_clip_channels import router as studio_clip_channels_router
+    from .studio_clip_youtube import router as studio_clip_youtube_router
+    from .studio_clip_watch import router as studio_clip_watch_router
+    from .studio_clip_outbox import router as studio_clip_outbox_router
+    from .studio_clip_week import router as studio_clip_week_router
+    from .studio_youtube_publisher import router as studio_youtube_router
     from .studio_clip_preview import router as studio_clip_preview_router
+    from .studio_clip_chat import router as studio_clip_chat_router
     from .studio_finish import router as studio_finish_router
     from .studio_scene_plan import router as studio_scene_plan_router
     from .studio_episode_delivery import router as studio_episode_delivery_router
@@ -1727,7 +1754,16 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     from .studio_edit_brief import router as studio_edit_brief_router
     application.include_router(studio_video_router)
     application.include_router(studio_clip_farm_router)
+    application.include_router(studio_clip_vod_router)
+    application.include_router(studio_clip_archive_router)
+    application.include_router(studio_clip_channels_router)
+    application.include_router(studio_clip_youtube_router)
+    application.include_router(studio_clip_watch_router)
+    application.include_router(studio_clip_outbox_router)
+    application.include_router(studio_clip_week_router)
+    application.include_router(studio_youtube_router)
     application.include_router(studio_clip_preview_router)
+    application.include_router(studio_clip_chat_router)
     application.include_router(studio_finish_router)
     application.include_router(studio_scene_plan_router)
     application.include_router(studio_episode_delivery_router)

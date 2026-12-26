@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from mymio_heart import applications
+from mymio_heart import applications, storage
 from mymio_heart.app import create_app
 
 
@@ -63,3 +63,27 @@ def test_launcher_can_open_the_legacy_workspace_after_an_incomplete_export(tmp_p
         home = client.get("/")
         assert home.status_code == 200
         assert "<h1>web</h1>" in home.text
+
+
+def test_fresh_live_workspace_ignores_empty_data_and_missing_legacy_web_override(tmp_path, monkeypatch):
+    checkout = tmp_path / "Yap! Łódź"
+    voices = checkout / "apps/live/out/voices"
+    voices.mkdir(parents=True)
+    (voices / "index.html").write_text("<h1>My voices</h1>", encoding="utf-8")
+    unrelated = tmp_path / "shortcut working directory"
+    unrelated.mkdir()
+    monkeypatch.chdir(unrelated)
+    monkeypatch.setattr(applications, "__file__", str(checkout / "core/mymio_heart/applications.py"))
+    monkeypatch.setattr(storage, "DEFAULT_DATA", checkout / "data")
+    monkeypatch.delenv("MYMIO_LIVE_DIR", raising=False)
+    monkeypatch.delenv("MYMIO_STUDIO_DIR", raising=False)
+    monkeypatch.setenv("MYMIO_DATA_DIR", "")
+    monkeypatch.setenv("MYMIO_WEB_DIR", str(tmp_path / "old build"))
+    app = create_app()
+    with TestClient(app) as client:
+        assert app.state.store.root == checkout / "data"
+        assert client.get("/").text == "<h1>My voices</h1>"
+        assert client.get("/api/health").json()["status"] == "ok"
+        assert client.get("/api/profiles").json() == []
+        assert client.get("/studio/", follow_redirects=False).headers["location"] == "/live/settings/#extensions"
+    assert not list(unrelated.iterdir())

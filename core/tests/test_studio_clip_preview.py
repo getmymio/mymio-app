@@ -25,13 +25,13 @@ def _finished(client, response):
     pytest.fail("Clip preview timed out")
 
 
-def _upload(client, tmp_path, ffmpeg, audio):
-    src = tmp_path / "stream.mkv"
+def _upload(client, tmp_path, ffmpeg, audio, extension):
+    src = tmp_path / ("stream" + extension)
     command = [ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=red:s=1600x900:r=12:d=3"]
     if audio:
         command += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=3",
                     "-f", "lavfi", "-i", "sine=f=500:r=48000:d=3",
-                    "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:a", "flac"]
+                    "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:a", "aac" if extension == ".ts" else "flac"]
     subprocess.run([*command, "-vf", "drawbox=c=blue:t=fill:enable='gte(t,1)'",
                     "-c:v", "libx264", "-threads:v", "1", src], check=True)
     response = client.post(BASE + "/clip-recordings", params={"name": src.name}, content=src.read_bytes())
@@ -39,13 +39,13 @@ def _upload(client, tmp_path, ffmpeg, audio):
     return BASE + "/sources/" + response.json()["id"]
 
 
-@pytest.mark.parametrize("audio", [True, False])
-def test_compatible_mkv_range_preview_uses_selected_track_and_reuses_cache(tmp_path, monkeypatch, audio):
+@pytest.mark.parametrize("extension,audio", [(".mkv", True), (".mkv", False), (".ts", True), (".ts", False)])
+def test_compatible_range_preview_uses_selected_track_and_reuses_cache(tmp_path, monkeypatch, extension, audio):
     ffmpeg = ffmpeg_tool("ffmpeg", required=False)
     if not ffmpeg:
         pytest.skip("FFmpeg is not installed.")
     with TestClient(create_app(tmp_path / "data")) as client:
-        source = _upload(client, tmp_path, ffmpeg, audio)
+        source = _upload(client, tmp_path, ffmpeg, audio, extension)
         url = source + "/clip-preview"
         spec = dict(start=1.25, end=2.25, audio_track=int(audio))
         for bad in (dict(start=1.5, end=0), dict(start=0, end=400), dict(start=0, end=5),
@@ -57,6 +57,8 @@ def test_compatible_mkv_range_preview_uses_selected_track_and_reuses_cache(tmp_p
         result = _finished(client, submitted)
         assert client.post(url, json=spec, headers=headers).json()["id"] == submitted.json()["id"]
         assert result["offset"] == spec["start"]
+        assert result["end"] == spec["end"]
+        assert result["audio_track"] == spec["audio_track"]
         path = result["preview_url"]
         chunk = client.get(path, headers={"Range": "bytes=0-31"})
         assert chunk.status_code == 206

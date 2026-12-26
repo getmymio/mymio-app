@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from itertools import chain, pairwise
+from itertools import chain, pairwise, permutations
 import os
 import subprocess
 import sys
@@ -100,6 +100,75 @@ def _cameras(detector, frame, gray):
     if len(boxes) == 2 and abs(_center(boxes[0])[0] - _center(boxes[1])[0]) < .1:
         boxes.sort(key=lambda box: _center(box)[1])
     return dict(zip(('camera', 'camera2'), boxes))
+
+
+class _CameraSlots:
+    """Keep camera assignments through a brief dropout or a change in left/right order."""
+
+    def __init__(self):
+        self.history = {}
+
+    def assign(self, detections, at):
+        names = ('camera', 'camera2')
+        for name, path in list(self.history.items()):
+            if at - path[-1][0] > 1.5:
+                del self.history[name]
+
+        def cost(name, box):
+            path = self.history.get(name)
+            if not path:
+                return .22
+            t, last = path[-1]
+            cx, cy = _center(last)
+            if len(path) == 2:
+                prev, before = path[0]
+                x, y = _center(before)
+                dt = min(2., (at-t)/(t-prev))
+                cx += max(-.12, min(.12, (cx-x)*dt))
+                cy += max(-.12, min(.12, (cy-y)*dt))
+            x, y = _center(box)
+            return abs(cx-x) + abs(cy-y) + _distance(last, box)*.2
+
+        boxes = list(detections.values())
+        if len(boxes) == len(self.history) == 1:
+            slots = tuple(self.history)
+        else:
+            slots = min(permutations(names, len(boxes)),
+                        key=lambda order: sum(cost(name, box) for name, box in zip(order, boxes)))
+        assigned = dict(zip(slots, boxes))
+        for name, box in assigned.items():
+            last = self.history.get(name, [])[-1:]
+            if last and _distance(last[0][1], box) > .16:
+                last = []
+            self.history[name] = [*last, (at, box)]
+        return assigned
+
+
+def _camera_path(samples, fallback):
+    """Smooth movement but do not zoom or pan after an isolated detection error."""
+    if len(samples) < 3:
+        return []
+    positions = np.asarray([_center(box) for _, box in samples])
+    nearby = ndimage.median_filter(positions, size=(3, 1), mode='nearest')
+    # Median rejects isolated excursions but leaves a monotone pan unchanged.
+    # Endpoints need a separate guard against a last-frame detection glitch.
+    for i, j, k in ((0, 1, 2), (-1, -2, -3)):
+        if np.max(np.abs(nearby[i]-nearby[j])) > max(.055, 3*np.max(np.abs(nearby[j]-nearby[k]))):
+            nearby[i] = nearby[j]
+    if np.max(np.ptp(nearby, axis=0)) < .014:
+        return []
+    if np.max(np.abs(np.diff(nearby, axis=0))) > .16:
+        # Too many distinct changes for the scene budget. A fixed region is
+        # safer than gliding between unrelated inset locations.
+        return []
+    centers = ndimage.gaussian_filter1d(nearby, .55, axis=0, mode='nearest')
+    points = []
+    w, h = fallback['w'], fallback['h']
+    for (at, _), (x, y) in zip(samples, centers):
+        box = _box(x-w/2, y-h/2, w, h)
+        if not points or _distance(points[-1], box) >= .004 or at-points[-1]['time'] >= 1.:
+            points.append(dict(time=at, **box))
+    return points if len(points) > 1 else []
 
 
 def _chat(gray):
@@ -210,17 +279,28 @@ class _Subject:
         self.top = self.y = max(0, int(y*height)-4)
         self.original = image[self.y:round((y+h)*height)+4, self.x:round((x+w)*width)+4].copy()
         self.template = self.original
+        self.velocity = (0., 0.)
+        self.misses = 0
 
     def follow(self, image):
         h, w = self.template.shape
         height, width = image.shape
         reach = max(14, width//7, height//7)
-        left, top = max(0, self.x-reach), max(0, self.y-reach)
-        area = image[top:self.y+h+reach, left:self.x+w+reach]
+        dx, dy = self.velocity
+        dt = self.misses + 1
+        x = max(0, min(width-w, round(self.x+dx*dt)))
+        y = max(0, min(height-h, round(self.y+dy*dt)))
+        left, top = max(0, x-reach), max(0, y-reach)
+        area = image[top:y+h+reach, left:x+w+reach]
         matched = _match(area, self.template)
-        if not matched or matched[2] < .56:
+        # After losing sight of the subject require a stronger match. Never
+        # update the template or commit the predicted position on a miss.
+        if not matched or matched[2] < (.68 if self.misses else .56):
+            self.misses += 1
             return None
         dx, dy, confidence = matched
+        self.velocity = ((left+dx-self.x)/dt, (top+dy-self.y)/dt)
+        self.misses = 0
         self.x, self.y = left+dx, top+dy
         if confidence > .76:
             self.template = .72*self.original + .28*area[dy:dy+h, dx:dx+w]
@@ -258,9 +338,21 @@ def _boundaries(rows, end):
     for j, index in enumerate(anchors[1:], 1):
         current = rows[index]['regions']
         if not _different(previous, current):
+            # Compare neighboring positions, not distance from the beginning
+            # of a pan. A moving subject is not a scene transition.
+            previous = current
             continue
-        if j+1 < len(anchors) and not _different(previous, rows[anchors[j+1]]['regions']):
-            continue
+        if not rows[index]['cut']:
+            # A camera can vanish briefly while the streamer turns away.
+            # Ignore a dropout for up to a second, including a missed final
+            # detection. Actual cuts and changes to chat still stand.
+            missing = current.keys() < previous.keys() and ('chat' in previous) == ('chat' in current)
+            if missing and j == len(anchors)-1:
+                continue
+            upcoming = anchors[j+1:j+(3 if missing else 2)]
+            if any(rows[k]['time'] - rows[index]['time'] <= 1.01 and not _different(previous, rows[k]['regions'])
+                   for k in upcoming):
+                continue
         options[index] = 2.
         previous = current
     for i, row in enumerate(rows):
@@ -281,15 +373,19 @@ def _boundaries(rows, end):
 
 
 def _scene(rows, end, manual):
-    samples = [r['regions'] for r in rows if r['regions'] is not None]
-    regions = {}
+    samples = [(r['time'], r['regions']) for r in rows if r['regions'] is not None]
+    regions, paths = {}, {}
     for name in ('camera', 'camera2', 'chat'):
-        boxes = [r[name] for r in samples if name in r]
+        boxes = [(t, r[name]) for t, r in samples if name in r]
         if boxes and len(boxes) >= len(samples)*.45:
-            regions[name] = _median(boxes)
+            regions[name] = _median([b for _, b in boxes])
+            if name != 'chat' and (path := _camera_path(boxes, regions[name])):
+                paths[name] = path
     scene = dict(start=rows[0]['time'], end=end, regions=regions)
-    if 'camera2' in regions and 'camera' not in regions:
-        regions['camera'] = regions.pop('camera2')
+    # Preserve the second slot even if the first face has left the picture.
+    # The scene budget can merge very rapid cuts. Never pan across those.
+    if paths and not any(row['cut'] for row in rows[1:]):
+        scene['camera_tracks'] = paths
     points = [(row['time'], row['object']) for row in rows if row['object']]
     if not points or not manual and len(points) < max(2, len(rows)*.2):
         return scene
@@ -327,6 +423,8 @@ def _analyze(request, frames, detector, report):
     rows = []
     previous = subject = moving = None
     regions = {}
+    cameras = _CameraSlots()
+    missing = None
     # One frame of lookahead lets us distinguish a flash from an actual cut.
     for i, (frame, following) in enumerate(pairwise(chain(frames, (None,)))):
         at = round(start+i/fps, 6) if i else start
@@ -343,14 +441,18 @@ def _analyze(request, frames, detector, report):
                 continue
         previous = thumb
         check = i % fps == 0 or cut
-        if check or subject is not None:
+        # Extra samples for active camera paths, keeping the original rate
+        # for streams without cameras and for the text detector.
+        check_camera = check or (bool(cameras.history) and i % fps == fps//2)
+        if check_camera or subject is not None:
             gray = ((frame[:, :, 1].astype(np.uint16)*2 + frame[:, :, 0] + frame[:, :, 2])//4).astype(np.uint8)
-        if check:
-            regions = _cameras(detector, frame, gray) if detector else {}
-            chat = _chat(gray)
+        if check_camera:
+            if cut:
+                cameras = _CameraSlots()
+            chat = _chat(gray) if check else regions.get('chat')
+            regions = cameras.assign(_cameras(detector, frame, gray), at) if detector else {}
             if chat is not None:
                 regions['chat'] = chat
-        lost = False
         if target is not None:
             if not i:
                 subject = _Subject(gray[::2, ::2].astype(np.float32), target)
@@ -358,15 +460,21 @@ def _analyze(request, frames, detector, report):
             elif subject:
                 moving = None if cut else subject.follow(gray[::2, ::2].astype(np.float32))
                 if moving is None:
-                    subject = None
-                    lost = True
+                    if missing is None:
+                        missing = len(rows)
+                    if cut or subject.misses > fps//2:
+                        subject = None
+                else:
+                    missing = None
         else:
             moving = _motion(delta, regions, moving) if i and not cut else None
-        rows.append(dict(time=at, cut=cut, lost=lost, regions=regions if check else None, object=moving))
+        rows.append(dict(time=at, cut=cut, lost=False, regions=regions if check_camera else None, object=moving))
         if check:
             report(min(98, round(2+96*(at-start)/(end-start))))
     if not rows:
         raise ValueError('No video frames found.')
+    if missing is not None:
+        rows[missing]['lost'] = True
     cuts = _boundaries(rows, end)
     scenes = [_scene(rows[a:b], rows[b]['time'] if b < len(rows) else end, target is not None)
               for a, b in zip(cuts, cuts[1:])]

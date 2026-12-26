@@ -286,7 +286,7 @@ test('explains an older running backend with an HTML 404 and recovers after the 
   await page.goto(voicesPage);
   await page.getByRole('button',{name:'Voice settings for My Polish voice'}).click();
   let dialog=page.getByRole('dialog',{name:'Voice generation settings'});
-  await expect(dialog.getByRole('alert')).toContainText('Quit Mymio from its system tray');
+  await expect(dialog.getByRole('alert')).toContainText('Quit MyMio Core');
   expect(fixture.writes).toEqual([]);
   oldBackend=false;
   await dialog.getByRole('button',{name:'Retry loading voice settings'}).click();

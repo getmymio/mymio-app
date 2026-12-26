@@ -80,7 +80,7 @@ test('training route selection follows record, upload, aligned import and the fo
 test('Studio task links and project dialogs keep distinct animations and the real project draft',async({page})=>{
   test.setTimeout(90000);
   const heart=await mockHeart(page,{interfaceMode:'advanced'});
-  await page.goto(studio);
+  await page.goto(studio+'?tool=voiceover');
   const launch=page.locator('main > .interface-view-bar').getByRole('button',{name:'Show me how',exact:true});
   const script=page.getByRole('textbox',{name:'Script',exact:true});
   await checkGuide(page,launch,'studio-edit-advanced');

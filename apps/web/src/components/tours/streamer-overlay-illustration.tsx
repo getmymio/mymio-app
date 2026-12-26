@@ -7,6 +7,7 @@ import type {StreamerBeat, StreamerScene} from '@/lib/tours/streamer-story';
 import {overlayTemplates} from '@/lib/overlay-templates';
 import {Avatar} from '../avatars';
 import {OverlayTemplateThumbnail} from '../overlay-template-thumbnail';
+import {GamePicture} from './streamer-game-picture';
 import './streamer-overlay-illustration.css';
 
 const message='Thank you for the stream!';
@@ -16,32 +17,9 @@ const artwork = new Map(overlayTemplates.map(template=>[template.id,template]));
 const shelf=['night-frequency','shiba-mail','clear-caption','golden-hour'];
 
 function PointerCue() {
-  return <span className="oi-pointer" aria-hidden="true"><i/><MousePointer2 size={17} fill="currentColor"/></span>;
+  return <span className="oi-pointer" aria-hidden="true"><i/><MousePointer2 size={23} fill="currentColor"/></span>;
 }
 
-// One fictional game scene makes scale and possible collisions comparable in every shot.
-function GamePicture() {
-  return <svg className="oi-game" viewBox="0 0 640 310" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <rect width="640" height="310" fill="#c6e4e9"/>
-    <circle cx="493" cy="66" r="38" fill="#fff2c5"/>
-    <path fill="#f5f9ee" d="M28 70h22V58h35V47h31v12h32v13h17v8H28zm185-36h18V22h38v6h25v15h-81zm295 46h21V65h27V54h41v12h28v14h15v9H508z"/>
-    <path fill="#a0b8d3" d="M0 158l78-53 35 17L211 57l72 56 64-50 110 89L565 81l75 44v74H0z"/>
-    <path fill="#7c99b2" d="M0 171l85-36 60 12 73-46 72 48 80-48 58 43 63-33 68 43 81-30v87H0z"/>
-    <path fill="#44777e" d="M0 170l63-18 73 16 93-27 96 20 65-13 84 13 89-27 77 17v55H0z"/>
-    <g fill="#295c63">
-      {[28,55,85,201,241,262,400,422,567,602,624].map((x,i)=><path key={x} transform={'translate('+x+' '+(156+(i%3)*9)+')'} d="M0-33l-10 20h5l-10 15h13v10h5V2h12L4-13h5z"/>)}
-    </g>
-    <path fill="#64918a" d="M0 183q98-8 202 7t207-7q124-17 231-2v129H0z"/>
-    <path fill="#84b4b1" d="M0 217q112-24 243-6t222-4q89-10 175 0v103H0z"/>
-    <path fill="#c6d4ac" d="M0 310v-34q100-16 197-4t181-1q138-22 262-6v45z"/>
-    <g fill="#e7f5eb" opacity=".65"><rect x="51" y="230" width="47" height="3"/><rect x="371" y="223" width="30" height="3"/><rect x="485" y="249" width="66" height="3"/></g>
-    <path fill="#88695d" d="M157 221h224v8H157zm11 8h8v19h-8zm193 0h8v19h-8z"/>
-    <path fill="#4c6474" d="M297 218h8v4h-13v-18h7zM312 209h8v13h-12v-5h5z"/>
-    <path fill="#d98535" d="M295 179h12v6h9v18h-10v7h-11v-11h-8v-14h8z"/><path fill="#edb990" d="M300 166h16v13h-16z"/>
-    <path fill="#463749" d="M295 162h18v4h6v4h-18v8h-6z"/><path fill="#f5cf55" d="M310 182h14v5h-10v6h-7v-9z"/>
-    <g fill="#f6c75b" stroke="#946b37" strokeWidth="2">{[350,374,398].map((x,i)=><path key={x} transform={'translate('+x+' '+(185-i*4)+')'} d="M0-7l6 7-6 7-6-7z"/>)}</g>
-  </svg>;
-}
 
 type BadgeMode='caption'|'shiba'|'frequency';
 function SampleAlert({mode,children,amount=false}:{mode:BadgeMode;children:ReactNode;amount?:boolean}) {
@@ -99,21 +77,21 @@ function Publication({index}:{index:number}) {
   </div>;
 }
 function BrowserSource({index}:{index:number}) {
-  return <div className="oi-layout oi-obs" data-illustration="obs-handoff">
+  return <div className="oi-layout oi-obs" data-hand-off={index} data-illustration="obs-handoff">
     <aside className="oi-inspector" data-panel="mymio">
       <h4><Globe size={16}/>Your browser source</h4>
-      <div className="oi-url"><code>{sourceAddress}</code><Clipboard size={14}/></div>
+      <div className="oi-url"><code>{sourceAddress}</code><span><Clipboard size={14}/>Copy URL{index===0&&<PointerCue/>}</span></div>
       <div className="oi-dimensions"><div>Width<b>1920 px</b></div><div>Height<b>1080 px</b></div></div>
-      <div className="oi-check" data-checked={index>=2}><span>{index>=2&&<Check size={11}/>}</span>I added this saved source in OBS</div>
-      <span className="oi-command" data-current={index===3}><Eye size={14}/>Check a test alert</span>
+      <div className="oi-check" data-checked={index>=2}><span>{index>=2&&<Check size={11}/>}</span>I added this saved source in OBS{index===2&&<PointerCue/>}</div>
+      <span className="oi-command" data-current={index===3}><Eye size={14}/>Check a test alert{index===3&&<PointerCue/>}</span>
     </aside>
     <div data-panel="obs"><MonitorFrame title="OBS scene" status="Off-air example"
       footer={<><Volume2 size={14}/><span>Audio mixer</span><i className="oi-mixer" data-audio={index===3}/></>}>
       <GamePicture/>
       {index<3?<div className="oi-source-sheet"><b>{index===0?'Sources':'Browser Source properties'}</b>
         {index===0?<span><Plus size={12}/>Add a Browser Source</span>:<>
-          <span><Globe size={12}/>{sourceAddress}</span><span>1920 × 1080</span>
-          <span className="oi-check" data-checked={index===2}><span>{index===2&&<Check size={11}/>}</span>Control audio via OBS</span>
+          <span className="oi-paste"><Globe size={14}/><code>{sourceAddress}</code>{index===1&&<PointerCue/>}</span><span>1920 × 1080</span>
+          <span className="oi-check" data-checked={index===2}><span>{index===2&&<Check size={11}/>}</span>Control audio via OBS{index===2&&<PointerCue/>}</span>
         </>}
       </div>:<div className="oi-screen-overlay"><SampleAlert mode="shiba">{message}</SampleAlert></div>}
     </MonitorFrame></div>

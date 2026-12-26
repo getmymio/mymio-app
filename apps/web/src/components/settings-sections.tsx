@@ -10,11 +10,13 @@ import {SpeechExpressionSettings} from './speech-expression-settings';
 import {ObservabilitySettings} from './observability-settings';
 import {ExtensionsSettings} from './extensions-settings';
 import {GuidePreferenceSwitch} from './tours/tour-preference-switch';
+import {ThemeChoices} from './workspace-theme';
 import './settings-workflow.css';
 import {AdvancedViewNotice,useInterfaceMode} from './interface-mode';
 
 const sections=[
   {id:'workspace-status',label:'Status & setup',description:'Check the local engine and find installation or repair help.'},
+  {id:'appearance',label:'Appearance',description:'Live and Studio share this look in your browser. OBS graphics stay the same.'},
   {id:'processing',label:'Performance',description:'Choose your processor, then balance response time and memory use.'},
   {id:'voice-expression',label:'Speech defaults',description:'Set shared speaking-style preferences. Each voice keeps its own recordings and generation settings.'},
   {id:'local-data',label:'Data & privacy',description:'Understand what stays in your local workspace and what is stored in this browser.'},
@@ -116,6 +118,7 @@ export function SettingsSections({connection,data,setup}:{connection:ReactNode;d
       <div className="panel-header"><h2>Screen guides</h2></div>
       <div className="panel-content"><GuidePreferenceSwitch/></div>
     </section><details className="settings-more-controls" open={location.fragment==='setup-help'||undefined}><summary>Setup help</summary>{setup}</details></>,
+    appearance:<ThemeChoices/>,
     processing:<>
       <nav className="settings-card-links" aria-label="Performance controls">{performancePanels.filter(panel=>advanced||!panel.advanced||panel.id===performance).map(panel=><a key={panel.id} href={`#${panel.id}`} aria-current={performance===panel.id?'location':undefined} onClick={event=>navigate(event,panel.id)}>{panel.label}</a>)}</nav>
       {!advanced&&performancePanels.find(panel=>panel.id===performance)?.advanced&&<div className="settings-advanced-destination"><p>These controls are available in Advanced view.</p><button className="button small" onClick={()=>setMode('advanced')}>Show advanced controls</button></div>}

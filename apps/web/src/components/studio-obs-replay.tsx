@@ -21,7 +21,7 @@ function validReplay(value:VideoSource){
 
 function explanation(reason:unknown){
   const status=(reason as {status?:number})?.status;
-  if(status===404||status===405)return 'The running Mymio service needs to be updated. Choose Quit Mymio from its tray icon and reopen Mymio Live, then refresh here.';
+  if(status===404||status===405)return 'The running Mymio service needs to be updated. Choose Quit MyMio Core from the tray and reopen Yap!, then refresh here.';
   return reason instanceof Error?reason.message:'Studio could not reach OBS. Check the connection and try again.';
 }
 

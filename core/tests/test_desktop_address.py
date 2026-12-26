@@ -75,6 +75,12 @@ def test_exact_name_has_a_trusted_tls_listener_and_shares_live(monkeypatch, tmp_
         context = ssl.create_default_context(cafile=str(cert))
         connection = Connection('mymio.local', context=context)
         try:
+            monkeypatch.setenv('MYMIO_DESKTOP_HOME', 'http://mymio.localhost/')
+            connection.request('GET', '/?private=discard')
+            response = connection.getresponse()
+            assert response.status == 302
+            assert response.getheader('Location') == 'http://mymio.localhost/'
+            response.read()
             connection.request('GET', '/live/voices/', headers={'Origin': desktop_address.TLS_ORIGIN})
             response = connection.getresponse()
             assert response.status == 200

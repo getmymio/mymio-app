@@ -1,0 +1,236 @@
+/* Hallmark • scope app • Yap! console • custom • signature a five-cut audio mark and a keyboard tool finder */
+.workspace[data-interface-mode] {
+  --ui-gap: 16px;
+  --ui-radius: 10px;
+  --control-radius: 7px;
+  --gutter: 28px;
+  --ui-motion: 130ms ease-out;
+  color-scheme: dark;
+  scrollbar-color: var(--ui-field-border) var(--rail);
+  font-variant-numeric: tabular-nums;
+}
+html:has(.workspace), body:has(.workspace) {overflow-x: clip}
+.workspace ::selection {color: var(--accent-ink); background: var(--accent)}
+.workspace :is(input, textarea) {caret-color: var(--accent)}
+.workspace :is(button, a, summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.workspace :is(h1,h2,h3)[tabindex="-1"]:focus-visible {outline-color: var(--accent)}
+.workspace :is(button, .button, .nav-item, summary, .jump-list a) {
+  transition: background-color var(--ui-motion), color var(--ui-motion), border-color var(--ui-motion);
+}
+.workspace .main-shell {min-width: 0}
+.workspace .main-shell > main#main-content {
+  padding-inline: var(--gutter);
+  padding-top: 0;
+  padding-bottom: 48px;
+}
+.workspace:has(.observability-footer) .main-shell > main#main-content {padding-bottom: 88px}
+.workspace main :is(h1, h2, h3) {min-width: 0; overflow-wrap: break-word}
+.workspace main h1 {text-wrap:balance; font-size: 28px; line-height: 1.25; font-weight: 600; letter-spacing: -.025em}
+.workspace main :is(.tool-page-heading,.page-heading,.streamer-page-heading,.sandbox-heading) {margin-bottom: 20px}
+.workspace main :is(.tool-page-heading,.page-heading,.streamer-page-heading,.sandbox-heading) > div > p {
+  margin-top: 4px; line-height: 1.5; color: var(--muted)
+}
+.workspace .tool-page-heading > .tool-heading-icon,
+.workspace main :is(.page-heading,.tool-page-heading,.sandbox-heading,.streamer-page-heading) .eyebrow {display: none}
+.workspace .main-shell :is(.panel, .tool-panel) {box-shadow: none}
+.workspace .main-shell :is(main, dialog) :is(.panel-header, .panel-title) {min-height: 52px; padding: 12px 20px}
+.workspace .main-shell :is(main, dialog) .button {
+  border-radius: var(--control-radius); min-height: 40px; padding: 8px 16px; line-height: 1.4;
+  font-size: 14px; color: var(--text); background: var(--panel-raised); border-color: var(--ui-field-border);
+  box-shadow: none;
+}
+.workspace .main-shell :is(main, dialog) .button.small {min-height: 36px; padding: 8px 12px; font-size: 13px}
+.workspace .main-shell :is(main, dialog) .button.quiet {background: transparent; border-color: var(--border)}
+.workspace .main-shell :is(main, dialog) .button:hover:not(:disabled) {
+  background: var(--ui-hover); border-color: var(--muted); color: var(--text)
+}
+.workspace .main-shell :is(main, dialog) .button.primary {
+  background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600
+}
+.workspace .main-shell :is(main,dialog) .button.primary:hover:not(:disabled) {
+  background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-ink)
+}
+.workspace :is(main,dialog) .button:is(.danger,.destructive) {color: var(--ui-error); border-color: var(--ui-error-border)}
+.workspace .main-shell :is(main,dialog) .button:disabled {cursor: not-allowed; opacity: .54}
+.workspace .icon-button:hover:not(:disabled) {color: var(--text); background: var(--ui-hover)}
+.workspace .interface-advanced-notice {background: var(--panel); border-color: var(--border)}
+.workspace main :is(.section-label,.tag,.count-badge,.step-number,.eyebrow) {letter-spacing: normal}
+.workspace main :is(.filter-tabs button.selected,.voice-model-tabs button[aria-selected=true],.wizard-steps button.active) {
+  color: var(--accent); background: var(--accent-soft); border-color: var(--accent-edge)
+}
+.workspace .main-shell dialog:not(.tour-dialog) {border-color: var(--border)}
+.workspace dialog::backdrop {background: var(--console-fog)}
+
+/* Navigation has one scroll owner. The fixed utility group stays within reach. */
+.workspace[data-interface-mode] .sidebar {
+  background: var(--rail); padding: 0 12px; overflow: visible; border-right: 1px solid var(--border)
+}
+.workspace .sidebar .brand-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 2px 0 8px; min-height: 60px; flex: none
+}
+.workspace .sidebar .brand-row .brand {margin: 0; gap: 8px; line-height: 1; font-size: 27px; letter-spacing: -.04em}
+.workspace .brand-row .brand-mark {width: 27px; height: 28px; color: var(--accent)}
+.workspace .brand-row .collapse-toggle {color: var(--quiet)}
+.workspace .brand-row .collapse-toggle svg {width: 17px; height: 17px}
+.workspace .desktop-workspace-navigation {
+  padding: 8px 0 12px; flex: 1; width: auto; min-height: 0;
+  scrollbar-width: thin; scrollbar-color: var(--ui-field-border) var(--rail);
+}
+.workspace .sidebar .workspace-navigation-group + .workspace-navigation-group {
+  border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px
+}
+.workspace .workspace-navigation-group .nav-label {
+  margin: 0 0 4px; padding: 0 12px; font-size: 12px; line-height: 1.7; font-weight: 500;
+  text-transform: none; letter-spacing: normal; color: var(--quiet)
+}
+.workspace[data-interface-mode] .sidebar :is(.nav-item,.local-storage-link) {
+  display: flex; align-items: center; gap: 12px; font-weight: 450;
+  padding: 8px 12px; color: var(--muted); font-size: 14px; line-height: 1.4; min-height: 40px;
+  border-radius: var(--control-radius); margin: 0 0 2px; background: transparent; box-shadow: none
+}
+.workspace[data-interface-mode] .sidebar :is(.nav-item,.local-storage-link) svg {stroke-width: 1.7; flex: none}
+.workspace[data-interface-mode] .sidebar :is(.nav-item,.local-storage-link):hover {background: var(--panel-raised); color: var(--text)}
+.workspace[data-interface-mode] .sidebar .nav-item.active {background: var(--accent-soft); color: var(--accent); font-weight: 600}
+.workspace .sidebar .workspace-add-on-links {margin: 4px 0 0 20px; padding-left: 8px; border-color: var(--border)}
+.workspace[data-interface-mode] .sidebar .workspace-add-on-links .nav-item {
+  font-size: 13px; padding: 4px 12px; min-height: 34px; overflow-wrap: anywhere
+}
+.workspace .sidebar .workspace-add-ons-toggle {width: 36px; height: 38px}
+.workspace[data-interface-mode] .sidebar .sidebar-bottom {padding: 8px 0 0; border-top: 1px solid var(--border)}
+.workspace[data-interface-mode] .sidebar .sidebar-bottom :is(.nav-item,.local-storage-link) {
+  min-height: 36px; font-size: 13px; padding-block: 7px
+}
+.workspace .sidebar .sidebar-footer {
+  justify-content: space-between; margin: 8px 0 0; padding: 8px 12px 12px; border: none
+}
+.workspace .sidebar .sidebar-footer small {margin: 0; color: var(--quiet); font-size: 12px}
+.workspace.collapsed .sidebar .sidebar-footer {display: none}
+.workspace.collapsed .sidebar .brand-row {flex-direction: column; gap: 12px; padding: 16px 0 0}
+.workspace.collapsed .sidebar .collapse-toggle svg {transform: rotate(180deg)}
+.workspace.collapsed .sidebar :is(.nav-item,.local-storage-link) {justify-content: center}
+.workspace.collapsed .sidebar .local-storage-link span {display: none}
+
+/* Workspace toolbar */
+.workspace .main-shell main > header.topbar.interface-view-bar {
+  padding: 8px var(--gutter); margin: 0 calc(-1 * var(--gutter)) 24px; height: auto; min-height: 60px;
+  border: none; border-bottom: 1px solid var(--border); background: var(--bg); border-radius: 0;
+  display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 16px
+}
+.workspace .topbar .workspace-mode, .workspace .topbar .topbar-right {display: flex; align-items: center; gap: 4px; max-width: none}
+.workspace .topbar .workspace-mode {margin-left: auto; gap: 8px}
+.workspace .topbar .interface-mode-switch {
+  background: var(--rail); padding: 3px; border-color: var(--border); gap: 2px; border-radius: 8px
+}
+.workspace .topbar .interface-mode-switch > button {
+  min-width: 0; min-height: 30px; padding: 5px 12px; color: var(--muted); font-weight: 500;
+  font-size: 13px; border: none; line-height: 1.4; background: transparent
+}
+.workspace .topbar .interface-mode-switch > button:hover {background: var(--panel); color: var(--text)}
+.workspace .topbar .interface-mode-switch > button[aria-pressed=true] {background: var(--panel-raised); color: var(--text)}
+.workspace .topbar .interface-view-help summary {min-width: 32px; min-height: 36px}
+.workspace .topbar .interface-view-help {position: relative; z-index: 20}
+.workspace .topbar .interface-view-help p {color: var(--text); background: var(--panel); border-color: var(--ui-field-border)}
+.workspace .main-shell .topbar .screen-guide-launcher > .button {
+  background: transparent; color: var(--muted); font-size: 13px; min-height: 36px; padding: 6px 8px; border-color: transparent
+}
+.workspace .topbar .topbar-right {border-left: 1px solid var(--border); padding-left: 12px}
+.workspace .topbar .topbar-right > .icon-button {width: 36px; height: 36px; min-width: 36px; min-height: 36px; color: var(--muted)}
+.workspace .topbar .topbar-right > .open-setup {display: inline-flex; align-items: center; gap: 6px; width: auto; font-size: 13px; padding: 0 8px}
+.workspace .topbar .local-pill {
+  display: flex; gap: 7px; align-items: center; font-size: 13px; border: 0; background: transparent;
+  color: var(--muted); line-height: 1.4; padding: 0 4px; white-space: nowrap
+}
+.workspace .topbar .local-pill svg:first-child {color: var(--accent)}
+.workspace .topbar .local-pill:has(.lucide-cloud-off) svg {color: var(--ui-error)}
+.workspace .topbar a.local-pill {text-decoration: underline; text-underline-offset: 3px; color: var(--ui-warning)}
+.workspace .jump-trigger {
+  display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 13px;
+  color: var(--muted); background: var(--ui-field); min-height: 36px; border-radius: var(--control-radius);
+  border: 1px solid var(--border); min-width: 0; width: min(292px,24%); white-space: nowrap
+}
+.workspace .jump-trigger:hover {border-color: var(--ui-field-border); color: var(--text)}
+.workspace .jump-trigger kbd {
+  font: inherit; font-size: 11px; padding: 1px 5px; margin-left: auto; border-radius: 4px;
+  border: 1px solid var(--border); background: var(--panel); color: var(--muted)
+}
+.workspace .jump-trigger svg {flex: none}
+.workspace main dialog.jump-dialog {
+  background: var(--panel); color: var(--text); padding: 0; border-radius: 14px; width: min(560px,90%);
+  max-height: 78dvh; margin: 10dvh auto auto; border: 1px solid var(--ui-field-border)
+}
+.jump-content {display: flex; flex-direction: column; max-height: 76dvh}
+.jump-search {padding: 8px 16px; display: flex; align-items: center; gap: 12px; color: var(--muted); border-bottom: 1px solid var(--border)}
+.workspace main dialog.jump-dialog .jump-search input[type=search] {
+  flex: 1; min-width: 0; background: transparent; font-size: 16px; border: none; outline: none; padding: 4px 0
+}
+.jump-search:focus-within {border-color: var(--accent)}
+.jump-list {min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px}
+.jump-list a {display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--control-radius); color: var(--muted); font-size: 13px}
+.jump-list a strong {font-weight: 500; font-size: 14px; color: var(--text); overflow-wrap: anywhere; margin-right: auto}
+.jump-list a :is(svg,span) {flex: none}
+.jump-list a:hover {background: var(--ui-hover)}
+.jump-list a:focus-visible, .jump-search:has(input:focus) + .jump-list a:first-child {
+  background: var(--accent-soft); color: var(--accent); outline-offset: -2px
+}
+.jump-content footer {display: flex; gap: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; padding: 12px 16px}
+.jump-content footer span:first-child {margin-right: auto}
+
+@media (max-height: 800px) and (min-width: 651px) {
+  .workspace .sidebar .sidebar-footer {display: none}
+  .workspace .sidebar .workspace-navigation-group + .workspace-navigation-group {margin-top: 8px; padding-top: 8px}
+  .workspace[data-interface-mode] .sidebar .nav-item {min-height: 36px}
+}
+@media (max-width: 1250px) {
+  .workspace[data-interface-mode] {--gutter: 20px}
+  .workspace .jump-trigger kbd, .workspace .topbar .open-setup span {display: none}
+  .workspace .jump-trigger {width: auto}
+  .workspace .main-shell main > header.topbar.interface-view-bar {gap: 8px}
+}
+@media (max-width: 1110px) {
+  .workspace .topbar .screen-guide-launcher > button > span, .workspace .jump-trigger span {display: none}
+  .workspace .topbar .workspace-mode {gap: 4px}
+}
+@media (max-width: 900px) {
+  .workspace .sidebar .brand-row {justify-content: center; padding: 0}
+  .workspace .sidebar .brand-row .collapse-toggle, .workspace .sidebar .sidebar-footer,
+  .workspace .sidebar .local-storage-link span {display: none}
+  .workspace .topbar .topbar-right {padding-left: 4px; margin-inline-start: auto}
+}
+@media (max-width: 740px) {
+  .workspace[data-interface-mode] {--gutter: 16px}
+  .workspace .topbar .topbar-right {padding: 0; border: 0; margin-inline: 0; flex: 1 1 100%; flex-wrap: wrap}
+  .workspace .topbar .interface-mode-switch > button {padding-inline: 8px}
+  .jump-content footer span:not(:first-child) {display: none}
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace[data-interface-mode] {--ui-motion: 0s}
+}
+
+.workspace .main-shell .topbar .interface-mode-switch>button[aria-pressed=true] {
+  background:var(--accent-soft); color:var(--accent); font-weight:600
+}
+.workspace .topbar .theme-picker .icon-button {width:36px; height:36px}
+.workspace .workspace-add-on-links .nav-item > span {min-width:0; overflow-wrap:anywhere}
+.workspace :is(input,select,textarea) {accent-color:var(--accent)}
+.workspace .checker-canvas > .canvas-label {
+  font:500 11px/1.5 var(--ui-font); letter-spacing:.02em;
+  color:var(--canvas-text); background:var(--canvas-bg); padding:2px 6px; border-radius:4px
+}
+.workspace main .panel-content .tag {font-size:12px}
+.workspace main > .tool-page-heading, .workspace main .voice-library-heading {margin-top:0}
+.workspace main .settings-list dt {font-weight:500}
+.workspace .topbar .interface-view-help {font-size:13px}
+.workspace .topbar .interface-view-help summary:hover {color:var(--accent)}
+.workspace .workspace-mode, .workspace .topbar-right {flex:none}
+@media (min-width:901px) and (max-width:1170px) {
+  .workspace .topbar .jump-trigger span {display:none}
+  .workspace .topbar .workspace-mode {gap:4px}
+  .workspace .topbar .topbar-right {gap:2px; padding-left:6px}
+}
+
+.workspace :is(.theme-options button, .icon-button, .jump-trigger, .button):active:not(:disabled) {box-shadow:inset 0 0 0 1px currentColor}
+.workspace .main-shell .button.primary:active:not(:disabled) {background-color:var(--accent-hover)}

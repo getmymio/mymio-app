@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from . import studio_video as video
 from .request_receipts import fingerprint
 from .studio_clip_farm import ClipError, dispatch
-from .studio_video_media import LOCAL_INPUT
+from .studio_video_media import LOCAL_INPUT, clip_audio_args
 from .voice_import_source import ImportCancelled, MediaToolError, ffmpeg_tool, run_process
 
 
@@ -68,8 +68,7 @@ def _encode(folder, path, spec, audio, threads, stop, report):
                "-c:v", "libx264", "-threads:v", str(threads), "-preset", "veryfast", "-crf", "22",
                "-pix_fmt", "yuv420p", "-maxrate", "2500k", "-bufsize", "5M", "-g", "30"]
     if audio:
-        command += ["-map", f"0:a:{spec.audio_track}", "-af", "aresample=async=1:first_pts=0,apad",
-                    "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2"]
+        command += clip_audio_args(spec.audio_track, "128k")
     command += ["-map_metadata", "-1", "-map_chapters", "-1", "-movflags", "+faststart",
                 "-stats_period", "1", "-progress", "pipe:1", "-t", seconds, "preview.mp4"]
 
@@ -97,7 +96,7 @@ async def prepare(identifier: str, spec: Preview, request: Request, receipt=Depe
     if meta.get("has_video") is False or spec.end > meta["duration"] + 0.001:
         raise HTTPException(400, "Choose a preview inside this video recording.")
     await video.validate_audio_track(folder, meta, spec.audio_track)
-    key = fingerprint([1, spec.model_dump()])[:32]
+    key = fingerprint([2, spec.model_dump()])[:32]
     path = folder / "clip-farm" / "previews" / (key + ".mp4")
 
     def run(_, stop, report):
@@ -109,6 +108,7 @@ async def prepare(identifier: str, spec: Preview, request: Request, receipt=Depe
             _encode(folder, path, spec, meta["has_audio"], video.threads_for(store), stop, report)
             _prune(path.parent, path)
         return {"message": "Your clip is ready to preview.", "offset": spec.start,
+                "end": spec.end, "audio_track": spec.audio_track,
                 "preview_url": f"{video.BASE}/sources/{identifier}/clip-preview/{key}"}
 
     return dispatch(request, identifier, receipt, signature, run)

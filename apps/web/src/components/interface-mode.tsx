@@ -49,8 +49,7 @@ export function InterfaceModeProvider({children}:{children:ReactNode}){
 
 export function InterfaceModeSwitch({guide}:{guide?:ReactNode}={}){
   const {mode,ready,setMode}=useInterfaceMode();
-  return <div className="interface-view-bar">
-    <strong className="interface-view-label">{mode==='simple'?'Simple view':'Advanced view'}</strong>
+  return <div className="workspace-mode">
     {guide}
     <div className="interface-mode-switch" role="group" aria-label="Interface view">
       <button type="button" aria-pressed={mode==='simple'} disabled={!ready} onClick={()=>setMode('simple')}>Simple</button>

@@ -14,14 +14,15 @@ test('an older running service preserves the last recording and recovers after t
   await page.route(HEART+root+'/'+id,route=>route.fulfill({json:source}));
   await page.route(HEART+source.media_url,route=>route.fulfill({contentType:'audio/wav',body:silentWav(6)}));
   await page.goto((process.env.MYMIO_STUDIO_TEST_ENTRY??'/studio/')+'?tool=video');
-  await expect(page.getByText('Reopen Mymio to finish updating Studio')).toBeVisible();
+  await expect(page.getByText('Reopen Yap! to finish updating Studio')).toBeVisible();
+  await expect(page.getByText(/Quit MyMio Core/)).toBeVisible();
   await expect(page.getByLabel('Recent recordings',{exact:true})).toBeDisabled();
   expect(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).active,key)).toBe(id);
   upgraded=true;
   await page.getByRole('button',{name:'Check connection'}).click();
   await expect(page.getByRole('heading',{name:'Source monitor'})).toBeVisible();
   await expect(page.getByLabel('Recent recordings',{exact:true})).toHaveValue(id);
-  await expect(page.getByText('Reopen Mymio to finish updating Studio')).toHaveCount(0);
+  await expect(page.getByText('Reopen Yap! to finish updating Studio')).toHaveCount(0);
 });
 
 test('edits use source times across hours, recognize silence gaps and preserve previous analysis windows',()=>{

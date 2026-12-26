@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject} from 'react';
+import {useLayoutEffect, useRef, type CSSProperties, type RefObject} from 'react';
 import {
   ArrowRight, AudioLines, CircleDot, ListChecks, PanelTop, Pencil, Signal, Captions, Check, Clapperboard, Database, FileAudio,
   Folder, Headphones, Image, Layers, Link2, ListOrdered, MessageCircle, Mic, Monitor,
@@ -103,8 +103,7 @@ function IllustratedOutput({demo,step}:{demo:ScreenDemo;step:TourStep}) {
 }
 
 export function TourScene({step,playing,tourId,phase,frameRef}:{step:TourStep;playing:boolean;tourId:string;phase:WorkspaceArtPhase;frameRef:RefObject<HTMLDivElement|null>}) {
-  const [started,setStarted] = useState(playing);
-  useEffect(()=>{if(playing)setStarted(true);},[playing]);
+
   const scene=useRef<HTMLDivElement>(null);
   const demo=getScreenDemo(tourId,step);
   const illustration=renderStudioWorkspaceArt(tourId,demo,step,phase)??renderCreationWorkspaceArt(tourId,demo,step,phase)??
@@ -142,7 +141,7 @@ export function TourScene({step,playing,tourId,phase,frameRef}:{step:TourStep;pl
       <div className="workspace-art-content" aria-hidden="true">{illustration}</div>
     </div>;
   }
-  return <div ref={scene} className="tour-scene" data-started={started} data-playing={playing} data-visual={step.visual} data-kind={demo.kind}
+  return <div ref={scene} className="tour-scene" data-started="true" data-playing={playing} data-visual={step.visual} data-kind={demo.kind}
     role="img" aria-label={step.from+' → '+step.to} aria-description={[demo.surface,...frames].join('. ')}>
     <div className="tour-scene-flow" aria-hidden="true">
       <div className="tour-screen-bar"><PanelTop size={19}/><strong>{demo.surface}</strong></div>

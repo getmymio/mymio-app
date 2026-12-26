@@ -1,34 +1,78 @@
-.setup-wizard{display:grid;gap:16px;min-width:0}.setup-wizard p,.setup-wizard li{font-size:14px;line-height:1.7}.setup-wizard h3{font-size:21px}.setup-wizard-progress{display:grid;gap:7px;font-size:12px;color:#b8c7bf}.setup-wizard progress{width:100%;accent-color:var(--accent)}.setup-wizard-tag{justify-self:start;padding:5px 10px;border-radius:20px;background:#3c3024;color:#f7d4b3;font-size:12px}.setup-wizard-tag.optional{background:#25342e;color:#c9e0d1}.setup-wizard label{display:grid;gap:8px}.setup-wizard select{width:100%;min-height:44px}.setup-wizard ul{padding-left:20px}.setup-wizard-job{display:grid;gap:8px;padding:14px;border:1px solid var(--border);border-radius:8px}.setup-wizard-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:15px}.setup-wizard-actions button{min-height:44px}@media(max-width:600px){.setup-wizard-actions button{flex:1}}
-.setup-ready-action {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
-  border-inline-start: 3px solid var(--accent);
-  padding: 4px 0 4px 14px;
+.setup-wizard {display:grid;gap:12px;min-width:0;color:var(--text)}
+.setup-wizard :is(p,li) {font-size:14px;line-height:1.5}
+.setup-wizard p {margin:0}
+.setup-wizard h3 {font-size:21px;line-height:1.25;letter-spacing:-.025em}
+.setup-wizard-progress {font-size:13px;color:var(--muted)}
+.setup-step-track {display:flex;gap:4px;margin-bottom:4px}
+.setup-step-track span {height:4px;flex:1;background:var(--border);border-radius:2px}
+.setup-step-track [data-position=current] {background:var(--accent)}
+.setup-step-track [data-position=past] {background:color-mix(in srgb,var(--accent) 55%, var(--border))}
+.setup-wizard progress {width:100%;accent-color:var(--accent)}
+.setup-wizard-tag {font-weight:650;color:var(--accent);font-size:13px;margin-bottom:-6px}
+.setup-wizard-tag.optional {color:var(--muted)}
+.setup-wizard label {display:grid;gap:8px}
+.setup-wizard select {width:100%;min-height:40px}
+.setup-wizard ul {margin:0;padding-inline-start:20px}
+.setup-wizard-job {display:grid;gap:8px;padding:14px;border:1px solid var(--border);border-radius:8px}
+.setup-wizard-actions {display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:12px}
+.setup-wizard-actions button {min-height:40px}
+.setup-back,.setup-next-hint {margin-inline-end:auto}
+.setup-next-hint {color:var(--muted);font-size:13px}
+.setup-wizard-actions .button:last-child {min-width:96px}
+@media(max-width:600px) {
+  .setup-wizard-actions button {flex:1}
+  .setup-next-hint {display:none}
 }
-.setup-ready-action p,.setup-optional-choice small { margin: 0; }
-.setup-language {
-  display: grid;
-  gap: 6px;
-  border: 1px solid var(--border);
-  border-inline-start: 3px solid var(--accent);
-  border-radius: 8px;
-  padding: 10px 14px;
-}
-.setup-language p { margin: 0; }
+.setup-ready-action {gap:12px}
+.setup-language {display:grid;gap:6px}
 .setup-language small { display: block; color: var(--muted); }
-.setup-wizard .setup-optional-choice {
-  padding: 10px 0;
-  cursor: pointer;
-}
+.setup-wizard .setup-optional-choice {cursor:pointer;gap:4px}
 .setup-optional-choice span { display: flex; gap: 10px; align-items: center; }
 .setup-optional-choice small { padding-inline-start: 28px; }
 .setup-optional-choice input[type=checkbox] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 dialog.live-chat-dialog:has(.setup-wizard) {max-width: 760px;}
+dialog.live-chat-dialog:has(.setup-wizard) .live-chat-dialog-heading .eyebrow {display:none}
+dialog.live-chat-dialog:has(.setup-wizard) .live-chat-dialog-heading {padding:12px 20px}
+dialog.live-chat-dialog:has(.setup-wizard) .live-chat-dialog-heading h2 {margin:0;font-size:18px}
+dialog.live-chat-dialog:has(.setup-wizard) .live-chat-dialog-content {
+  padding:16px 20px 0;
+  scroll-padding-block:12px 80px;
+}
+.setup-wizard .setup-step-illustration {border-radius:8px}
+.setup-wizard .setup-language p {color:var(--muted);font-size:13px}
+.setup-wizard .setup-language strong {color:var(--text)}
+.setup-wizard .setup-optional-choice span {font-size:14px;font-weight:600}
+.setup-wizard .setup-optional-choice small {color:var(--muted);font-size:13px;line-height:1.45}
+.setup-wizard .setup-addons-link {font-size:13px}
+.setup-wizard :is(a:not(.button),.text-button) {color:var(--accent);text-underline-offset:3px}
+.setup-wizard .setup-ready-action {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;background:var(--accent-soft);border:0;border-radius:8px}
+.setup-ready-action p {flex:1 1 220px}
+.setup-wizard .setup-wizard-actions {padding-block:12px}
+@media(min-width:680px) {
+  .setup-language[aria-label="Language setup"] label {
+    grid-template-columns:auto minmax(0,1fr);
+    align-items:center;
+    gap:16px;
+  }
+}
+@media(min-width:680px) and (max-height:850px) {
+  .setup-wizard .setup-step-illustration .sa-diagram {max-height:120px}
+  .setup-wizard {gap:10px}
+}
+@media(min-width:680px) and (max-height:760px) {
+  .setup-wizard {gap:8px}
+  .setup-wizard .setup-step-track {margin-bottom:0}
+  .setup-wizard .setup-ready-action {padding:8px 12px}
+  .setup-wizard .setup-wizard-actions {padding-block:8px}
+  .setup-wizard .setup-language label select {min-height:36px;margin-block:0}
+  .setup-wizard .setup-language p {line-height:1.35}
+  .setup-wizard .setup-optional-choice small {line-height:1.35}
+  .setup-wizard .setup-step-illustration .sa-diagram {max-height:108px}
+}
 .setup-wizard .setup-wizard-step-title {display:flex;align-items:baseline;justify-content:space-between;gap:12px;}
 .setup-wizard-step-title h3,.setup-wizard-job p {margin:0;}
 .setup-wizard-step-title .setup-wizard-progress {display:block;flex:none;font-variant-numeric:tabular-nums;}
-.setup-wizard-job {border-inline-start:3px solid var(--accent);}
+.setup-wizard-job {border:1px solid var(--accent-edge);background:var(--accent-soft);}
 .setup-wizard-job span {font-variant-numeric:tabular-nums;}
 .setup-wizard .setup-wizard-job small {line-height:1.5;color:var(--muted);}
 .setup-vulkan-runtime {border:1px solid var(--border);border-radius:8px;padding:10px 14px;}
@@ -38,12 +82,6 @@ dialog.live-chat-dialog:has(.setup-wizard) {max-width: 760px;}
 @media(min-width:680px){
   dialog.live-chat-dialog:has(.setup-wizard){scroll-padding-bottom:76px}
   .setup-wizard-actions{position:sticky;bottom:0;z-index:1;align-items:center;background:var(--panel);padding-block:10px}
-}
-@media(min-width:680px) and (max-height:850px){
-  dialog.live-chat-dialog:has(.setup-wizard) .live-chat-dialog-heading{padding-block:12px}
-  dialog.live-chat-dialog:has(.setup-wizard) .live-chat-dialog-heading h2{margin-block:4px 0}
-  .setup-wizard{gap:12px}
-  .setup-wizard p{margin-block:0}
 }
 @media(max-width:480px) {
   .setup-wizard {gap:12px;}

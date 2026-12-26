@@ -35,9 +35,103 @@ dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-d
 .screen-tour-state{margin-left:6px}
 .screen-tour-preference{margin-top:12px;border-top:1px solid var(--border);padding-top:3px}
 .screen-tour-preference .tour-preference-row{min-height:35px}
-@media(prefers-reduced-motion:reduce){.screen-tour-meter i{visibility:hidden}}
+
 @media(max-height:760px){
   dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-heading{padding-block:9px}
   dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-content{padding-block:10px}
   .screen-tour-caption{min-height:72px}.screen-tour-preference{margin-top:7px}
+}
+
+/* The player stays in the chosen workspace theme. Illustrated controls use a
+   separate light surface so they cannot be mistaken for real controls. */
+.screen-tour {
+  --art-height:clamp(250px,100dvh - 375px,535px);
+  --guide-accent:#006e61;
+  --guide-ink:#162839;
+  --guide-paper:#f7faf9;
+  --guide-wash:#d2f7eb;
+  --guide-signal:#f17a4f;
+}
+dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-heading {
+  padding:12px 22px;
+}
+dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-heading>div:first-child {
+  display:flex;align-items:center;gap:14px;
+}
+dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-heading .eyebrow {
+  border-right:1px solid var(--border);padding-right:14px;margin:0;font-size:11px;letter-spacing:.075em;
+}
+dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-heading h2 {font:650 19px/1.25 var(--ui-font);letter-spacing:-.015em}
+dialog.live-chat-dialog[aria-labelledby="screen-walkthrough-title"] .live-chat-dialog-content {padding:12px 20px}
+.guide-composition {position:relative;isolation:isolate;overflow:hidden;border-radius:10px;color-scheme:light}
+.guide-composition .tour-scene.workspace-art-stage {
+  min-height:var(--art-height);
+  padding:10px 16px;
+  background:var(--guide-paper);border-color:#becfcf;
+  --art-accent:var(--guide-accent);--art-ink:var(--guide-ink);
+}
+.guide-composition .workspace-art-content>svg,
+.guide-composition .streamer-story-stage>svg {
+  display:block;max-height:calc(var(--art-height) - 22px);margin:auto;
+}
+.guide-composition .streamer-story-stage {min-height:var(--art-height);padding-block:10px}
+.guide-composition .tour-scene:not(.workspace-art-stage) {
+  --art-accent:var(--guide-accent);--art-ink:var(--guide-ink);
+  --art-surface:var(--guide-paper);--art-line:#bbcecd;--art-secondary:#395568;
+  --art-wash:var(--guide-wash);--art-deep:#104c41;--art-coral:var(--guide-signal);
+}
+.guide-composition .tour-scene-flow *, .guide-composition .tour-scene-flow *::before,
+.guide-composition .tour-scene-flow *::after {animation-play-state:paused!important}
+.guide-composition .workspace-art-content,.guide-composition .streamer-story-stage> :not(.sr-only) {
+  transform:translateY(calc((1 - var(--guide-enter,1)) * 12px));
+}
+.guide-seek {height:30px;position:relative;display:grid;align-items:center;margin:0 1px 3px}
+.guide-seek .screen-tour-meter {margin:0;gap:3px;pointer-events:none}
+.guide-seek .screen-tour-meter span {height:5px;border-radius:2px}
+.guide-seek .screen-tour-meter i {visibility:visible}
+.guide-seek input[type="range"] {
+  appearance:none;position:absolute;inset:0;z-index:1;cursor:pointer;touch-action:none;
+  border:0;box-shadow:none;background:transparent;width:100%;min-height:0;height:100%;margin:0;padding:0;
+}
+.guide-seek input::-webkit-slider-runnable-track {background:transparent;border:none;height:14px}
+.guide-seek input::-webkit-slider-thumb {
+  appearance:none;border:2px solid var(--panel);width:14px;height:14px;background:var(--accent);border-radius:50%;margin:0;
+}
+.guide-seek input::-moz-range-thumb {background:var(--accent);height:11px;width:11px;border-radius:50%;border:2px solid var(--panel)}
+.guide-seek input:focus-visible {outline:2px solid var(--accent);outline-offset:-1px}
+.guide-hint {
+  display:none;position:absolute;bottom:100%;translate:-50% 0;width:max-content;
+  max-width:min(320px,78%);padding:6px 12px;font-size:13px;font-weight:550;border-radius:6px;
+  background:#10252a;color:white;box-shadow:0 2px 8px #0002;pointer-events:none;
+}
+.guide-seek:hover .guide-hint:not(:empty) {display:block}
+.guide-time,.screen-tour-chapters time {font:500 13px/1.2 ui-monospace,monospace;color:var(--muted);font-variant-numeric:tabular-nums}
+.guide-time span {color:var(--text)}
+.screen-tour .screen-tour-chapters nav {width:350px}
+.screen-tour-chapters time {margin-left:auto}
+.screen-tour .screen-tour-caption {min-height:76px}
+.screen-tour .screen-tour-caption small {color:var(--accent);font-weight:600}
+.screen-tour .screen-tour-caption h3 {font-size:19px;line-height:1.22;margin:2px 0 5px}
+.screen-tour .screen-tour-caption p {font-size:15px;line-height:1.4;max-width:90ch}
+.screen-tour .screen-tour-preference {margin-top:10px;padding-top:7px}
+.screen-tour-preference .tour-preference {display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px}
+.screen-tour-preference .tour-preference>small {color:var(--muted);max-width:none}
+.screen-tour .screen-tour-transport {min-width:98px}
+.screen-tour .screen-tour-controls {gap:12px}
+@media(max-height:740px) {
+  .screen-tour-preference .tour-preference>small:not([role=status]),.screen-tour .screen-tour-state {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .screen-tour .screen-tour-preference {padding-top:3px;margin-top:6px}
+  .screen-tour .screen-tour-caption {min-height:70px}
+  .screen-tour .screen-tour-caption p {font-size:14px}
+  .screen-tour .screen-tour-caption h3 {font-size:17px}
+}
+@media(max-width:850px) {
+  .screen-tour .screen-tour-state {display:none}
+  .screen-tour .screen-tour-controls {flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce) {
+  .guide-composition {--guide-beat:1;--guide-change:1;--guide-enter:1}
+  .guide-composition:has([data-workspace-phase=input]) {--guide-progress:.18}
+  .guide-composition:has([data-workspace-phase=action]) {--guide-progress:.55}
+  .guide-composition:has([data-workspace-phase=result]) {--guide-progress:1}
 }

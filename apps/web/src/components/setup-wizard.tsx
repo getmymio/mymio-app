@@ -267,7 +267,11 @@ export function SetupWizard({onClose}:{onClose:()=>void}){
     catch(failure){if(!mounted.current)return;const status=(failure as {status?:number})?.status;const unknown=expired||!status||status>=500;setUncertain(unknown);setError(unknown?'The request was not confirmed. It may still be running; check status before retrying.':failure instanceof Error?failure.message:'The installation could not start. Retry when Mymio is available.');}
     finally{clearTimeout(timeout);busyRef.current=false;if(mounted.current){setBusy(false);installRequest.current=null;}}
   }
-  function finish(){try{localStorage.setItem('mymio:setup-wizard:v1','complete');sessionStorage.removeItem(stepKey);}catch{}void refresh();onClose();}
+  function finish(){
+    try{localStorage.setItem('mymio:setup-wizard:v1','complete');}catch{/* The tab still remembers dismissal. */}
+    try{sessionStorage.removeItem(stepKey);}catch{/* No saved step to clear. */}
+    void refresh();onClose();
+  }
   const route=extras?[0,1,2,3,4,5,6,7,8]:[0,1,2,8];
   const position=route.indexOf(step);
   const goNext=()=>visitStep(route[position+1]??8);
@@ -308,13 +312,20 @@ export function SetupWizard({onClose}:{onClose:()=>void}){
     }
   }
   return <ChatDialog id="first-setup" title="Set up Yap!" eyebrow="GETTING STARTED" onClose={onClose}>
-    <div className="setup-wizard"><div className="setup-wizard-step-title"><h3 ref={stepHeading} tabIndex={-1}>{step===0?(profiles.length?'Review your speech setup':'Hear your first voice'):step===8&&!ready?'Check speech setup':steps[step]}</h3><span className="setup-wizard-progress" aria-label="Setup progress">Step {position+1} of {route.length}</span></div>
+    <div className="setup-wizard">
+      <div className="setup-wizard-step-title">
+        <h3 ref={stepHeading} tabIndex={-1}>{step===0?(profiles.length?'Review your speech setup':'Hear your first voice'):step===8&&!ready?'Check speech setup':steps[step]}</h3>
+        <span className="setup-wizard-progress" aria-label="Setup progress" aria-live="polite">Step {position+1} of {route.length}</span>
+      </div>
+      <div className="setup-step-track" aria-hidden="true">
+        {route.map((id,index)=><span key={id} data-position={index<position?'past':index===position?'current':'future'}/>)}
+      </div>
       {step===0&&languagePreference&&<section className="setup-language" aria-label="Language setup">
         <label>Main language<select value={languagePreference.configured?languagePreference.language:''} disabled={busy} aria-describedby="setup-language-hint" onChange={event=>void saveLanguage(event.target.value)}>
           {!languagePreference.configured&&<option value="" disabled>Choose a language</option>}
           {languagePreference.languages.map(language=><option key={language.id} value={language.id}>{language.name}</option>)}
         </select></label>
-        <p id="setup-language-hint">This is the default for speech and personas without their own language setting.{!languagePreference.configured&&` Currently using ${languageName(languagePreference.language)}.`}</p>
+        <p id="setup-language-hint">Speech and personas use this language unless you choose another.{!languagePreference.configured&&` Currently using ${languageName(languagePreference.language)}.`}</p>
         {busy?<p role="status">Saving the main language…</p>:(languagePreference.fast_model_name||languagePreference.quality_model_name)&&<p role="status">
           {languagePreference.configured?'Recommended AI':'Suggested AI'} for {languageName(languagePreference.language)}
           {languagePreference.fast_model_name&&<> · <strong>Fast</strong> {languagePreference.fast_model_name}</>}
@@ -326,9 +337,13 @@ export function SetupWizard({onClose}:{onClose:()=>void}){
       {(step===0||step===2)&&missingMainLanguage&&<p className="notice">The installed speech packages do not list {missingMainLanguage}. Choose a model for this language in <Link href="/models/" onClick={onClose}>Models &amp; training</Link>.</p>}
       {step===0&&<>
         {!checkingStatus&&health&&!languagePreference&&<p role="status">Mymio could not check your main language. You can continue with your current language. {!error&&<button className="text-button" onClick={()=>void load()}>Retry status</button>}</p>}
-        <p>Looking for a board, avatar, or editor? <Link href="/addons/" onClick={onClose}>Browse Add-ons and their setup guides</Link>.</p>
+
         {ready&&!loading&&!extras?<div className="setup-ready-action">{libraryPending?<p role="status">Checking your voice library…</p>:<><p>Your speech tools are ready. {nextVoice.message}</p><Link className="button primary" href={nextVoice.href} aria-disabled={busy||undefined} onClick={event=>{if(busyRef.current)event.preventDefault();else finish();}}>{nextVoice.label}</Link></>}</div>:!loading&&health&&<p>{ready?'Choose Next to review your speech setup and optional tools.':'Choose Next to check your speech tools. You choose when to start a download.'}</p>}
-        <label className="setup-optional-choice"><span><input type="checkbox" checked={extras} onChange={event=>setExtras(event.target.checked)}/> Include optional tools</span><small>Chat replies, voices from video, AI advice for Audio review, word timing and voice training. You can add these later.</small></label>
+        <label className="setup-optional-choice">
+          <span><input type="checkbox" checked={extras} aria-describedby="setup-extras-hint" onChange={event=>setExtras(event.target.checked)}/> Include optional tools</span>
+          <small id="setup-extras-hint">Adds five steps for AI replies, importing voices from video, speech review, word timing and training. You can set these up later.</small>
+        </label>
+        <p className="setup-addons-link"><Link href="/addons/" onClick={onClose}>Browse Add-ons and their setup guides</Link></p>
       </>}
       {step===1&&<>
         <span className="setup-wizard-tag">Essential for speech</span>
@@ -336,7 +351,7 @@ export function SetupWizard({onClose}:{onClose:()=>void}){
         {!loading&&<p role="status">{engineReady?'Installed and ready':health?.ffmpeg_available===false?'The audio tools need repair (FFmpeg).':health?'Speech setup needs attention':'Waiting for the Yap! launcher'}</p>}
         {!loading&&fishReady&&!speechRuntimeAvailable(health,checkpoints,'omnivoice')?<p>Fish Audio Drama 3 is ready for local speech.</p>:!loading&&health?.message&&<p>{health.message}</p>}
         {!loading&&!engineReady&&health&&<>
-          <p>On Windows, choose <strong>Quit Yap!</strong> in the tray menu, then open the launcher and choose <strong>Setup / repair</strong>. Reopen Yap! after repair and choose Retry status if the wizard is still open.</p>
+          <p>Save your work first. On Windows, choose <strong>Quit MyMio Core</strong> in the tray menu, then choose <strong>Setup / repair</strong> in the Yap! launcher. On Mac, quit MyMio Core and open <code>setup.command</code>. After setup, choose Retry status if this window is still open.</p>
           <SetupRepairLink fallback="/voices/" label="Open speech setup" focusHelp onContinue={onClose}/>
           {health.ffmpeg_available!==false&&<Link className="button" href="/models/#fish-drama3" onClick={onClose}>Set up Fish Audio Drama 3</Link>}
         </>}
@@ -357,8 +372,8 @@ export function SetupWizard({onClose}:{onClose:()=>void}){
       </>}
       {step===3&&<>
         <span className="setup-wizard-tag optional">Optional</span>
-        <p>Persona replies use a local AI engine and a reply model. After setup, try a persona privately in Greenroom, or select a persona and turn on <strong>AI companion</strong> in Streamer → Chat persona for live replies.</p>
-        <p>The same local AI engine runs text repair and speaking-style suggestions for Fish Audio Drama 3 and OmniVoice. Mymio can reuse compatible models you already have. Check the model used for speaking styles in <Link href="/settings/#voice-expression" onClick={onClose}>Speech defaults</Link>.</p>
+        <p>Persona replies use a local AI engine and a reply model. After setup, try a persona privately in the Speech sandbox, or select a persona and turn on <strong>AI companion</strong> in Streamer → Chat persona for live replies.</p>
+        <p>The same local AI engine runs text repair and speaking-style suggestions for Fish Audio Drama 3 and OmniVoice. Yap! can reuse compatible models you already have. Check the model used for speaking styles in <Link href="/settings/#voice-expression" onClick={onClose}>Speech defaults</Link>.</p>
         <SetupLocalAiEngine chat={chat} checking={checkingStatus} disabled={!health||busyNow} install={()=>void start('/api/chat/runtime/install')}/>
         {routing&&<p role="status">Replies in {chat?.custom_reply_language??routing.language.toUpperCase()} · {assignedName??'No model selected'}{routing.fallback_used?' (fallback)':routing.requested_model_id&&!routing.selected_model_id?' (download needed)':''}</p>}
         {pendingRecommended&&<p role="status">{pendingRecommended.name} needs a download. {routing?.fallback_used&&assignedName?`${assignedName} ${chat?.runtime_available?'is ready for replies.':'is installed. Set up the local AI engine to use it.'}`:'Choose a model below to continue.'}</p>}
@@ -411,10 +426,11 @@ export function SetupWizard({onClose}:{onClose:()=>void}){
       {step===8&&!loading&&<>{ready&&libraryPending?<p role="status">Checking your voice library…</p>:ready?<><p>{nextVoice.message}</p><Link href={nextVoice.href} className="button primary" onClick={finish}>{nextVoice.label}</Link>{!extras&&<button type="button" className="text-button" onClick={()=>{setExtras(true);visitStep(3);}}>Set up optional tools</button>}</>:health&&<><p>Speech setup still needs attention before you can generate a voice.</p><button type="button" className="button primary" onClick={()=>visitStep(engineReady?2:1)}>Complete speech setup</button></>}</>}
       {visibleJob&&<SetupJobStatus job={visibleJob} progressUnknown={uncertain||!health}/>}
       <div className="setup-wizard-actions">
-        {position>0&&<button className="button" disabled={navigationBusy} onClick={()=>visitStep(stepHistory.current.pop()??route[position-1],true)}>Back</button>}
+        {step === 0 && <small className="setup-next-hint">Next · {steps[1]}</small>}
+        {position>0&&<button className="button setup-back" disabled={navigationBusy} onClick={()=>visitStep(stepHistory.current.pop()??route[position-1],true)}>Back</button>}
         {step===1&&ready&&<button className="button" disabled={navigationBusy||loading} onClick={()=>visitStep(extras?3:8)}>Skip installed steps</button>}
         {step>=3&&step<7&&<button className="button" disabled={navigationBusy||loading} onClick={()=>visitStep(8)}>Skip remaining optional tools</button>}
-        {step<8?<button className={step===0&&ready&&!extras?'button':'button primary'} disabled={loading||navigationBusy||!essentialReady} onClick={goNext}>Next</button>:<button className="button" disabled={!ready||loading} onClick={finish}>Finish</button>}
+        {step<8?<button className={step===0&&ready&&!extras?'button':'button primary'} disabled={loading||navigationBusy||!essentialReady} onClick={goNext} title={essentialReady?'Continue to '+steps[route[position+1]]:'Complete this step to continue'}>Next</button>:<button className="button" disabled={!ready||loading} onClick={finish}>Finish</button>}
       </div>
     </div>
   </ChatDialog>;

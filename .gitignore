@@ -72,3 +72,10 @@ Desktop.ini
 *.swp
 *.swo
 *~
+
+.vectordb/
+/.agents/
+/.claude/
+/bootstrap/live-export.sha256
+/Yap-desktop.zip
+/Mymio-*-source.zip

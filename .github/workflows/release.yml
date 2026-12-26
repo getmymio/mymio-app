@@ -1,7 +1,10 @@
-name: Publish source release
+name: Verify and publish Yap!
 
 on:
+  workflow_dispatch:
+  pull_request:
   push:
+    branches: [main]
     tags:
       - 'v*'
 
@@ -12,10 +15,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  verify:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,21 +29,61 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Test source release
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: npm run test:release
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Check the source and build Live
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then export RELEASE_TAG="$GITHUB_REF_NAME"; fi
+          npm run test:release
+          python -B -m unittest discover -s scripts -p test_package_desktop.py
+          version=$(node -p "require('./package.json').version")
+          git archive --format=zip --prefix="mymio-app-$version/" --output="Mymio-$version-source.zip" HEAD
+          npm ci --include=dev --no-fund --no-audit
+          npm run build:desktop
+          python -B scripts/package_desktop.py "Mymio-$version-source.zip" Yap-desktop.zip
+      - name: Start the desktop archive without a model or a sibling app
+        run: |
+          dest="$RUNNER_TEMP/New user Łukasz"
+          python -m zipfile -e Yap-desktop.zip "$dest"
+          cd "$dest"/mymio-app-*/
+          python -m pip install -e './core[integrations,test]' pystray==0.19.5 'pillow>=11,<13'
+          python -I -B scripts/check_desktop.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: yap-packages
+          path: |
+            Yap-desktop.zip
+            Mymio-*-source.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: yap-packages
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           archive="Mymio-${RELEASE_TAG#v}-source.zip"
-          git archive --format=zip --prefix="mymio-app-${RELEASE_TAG#v}/" --output="$archive" HEAD
           if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
-            if ! gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | grep -Fx "$archive"; then
-              gh release upload "$RELEASE_TAG" "${archive}#Mymio source ZIP"
-            fi
+            for asset in "$archive" Yap-desktop.zip; do
+              if ! gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | grep -Fx "$asset"; then
+                gh release upload "$RELEASE_TAG" "$asset"
+              fi
+            done
             exit 0
           fi
 
@@ -58,5 +103,5 @@ jobs:
           if [[ "$RELEASE_TAG" == v0.* || "$RELEASE_TAG" == *-* ]]; then
             options+=(--prerelease)
           fi
-          gh release create "$RELEASE_TAG" --verify-tag --title "Mymio $RELEASE_TAG" \
-            --notes-file "$notes" "${options[@]}" "${archive}#Mymio source ZIP"
+          gh release create "$RELEASE_TAG" --verify-tag --title "Yap! by Mymio $RELEASE_TAG" \
+            --notes-file "$notes" "${options[@]}" "Yap-desktop.zip" "${archive}#Mymio source ZIP"

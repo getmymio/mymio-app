@@ -206,7 +206,7 @@ test('Fish alone completes speech setup and is the runnable choice for new voice
   await page.goto(base+'/voices/?section=create');
   await expect(page.getByRole('combobox',{name:'Voice model',exact:true})).toHaveValue(fish.id);
   await page.getByRole('button',{name:'Open setup wizard',exact:true}).click();
-  const setup=page.getByRole('dialog',{name:'Set up Mymio'});
+  const setup=page.getByRole('dialog',{name:'Set up Yap!',exact:true});
   await expect(setup.getByText('Your speech tools are ready.',{exact:false})).toBeVisible();
   await setup.getByRole('button',{name:'Next',exact:true}).click();
   await expect(setup.getByText('Fish Audio Drama 3 is ready for local speech.')).toBeVisible();

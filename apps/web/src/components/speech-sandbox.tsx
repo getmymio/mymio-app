@@ -40,6 +40,7 @@ import {AdvancedViewNotice,useInterfaceMode} from './interface-mode';
 import './speech-sandbox.css';
 import {ChatDialog} from './chat-dialog';
 import './sandbox-declutter.css';
+import './speech-sandbox-console.css';
 
 const draftKey=`mymio:speech-sandbox:v1:${API}`;
 const failure=(error:unknown)=>error instanceof Error?error.message:'The test could not finish. Your message and test options are kept.';
@@ -822,12 +823,14 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
     {issue.status&&<details><summary>Technical details</summary><p>Response code {issue.status} · <Link href="/observability/">Open logs</Link></p></details>}
   </div>:testNotice?<p className="notice" role="status">{testNotice}</p>:null;
   return <div className={`speech-sandbox-workspace sandbox-declutter${quickVoice?' is-voice-audition':''}`}>
-    <div className="sandbox-heading"><div><h1>Speech sandbox</h1><p>Try a voice, donation or persona reply here. Tests stay out of your live alert queue.</p></div></div>
-    <SandboxTabs current={draft?.kind==='question'?'personas':'voices'} disabled={Boolean(working)} choose={section=>{
-      if(!draft){changeSandboxSection(section);return;}
-      navigateTab(section==='personas'?'question':lastVoiceKind.current,true,false);
-    }}/>
-    {draft?.kind!=='question'&&<div className="sandbox-test-selector"><label htmlFor="sandbox-test-kind">What would you like to test?</label><select id="sandbox-test-kind" data-guide-navigation="voice-test-kind" value={draft?.kind??'tts'} disabled={!draft||Boolean(working)} onChange={event=>navigateTab(event.target.value as SandboxTab,true,false)}><option value="tts">Text to speech</option><option value="donation">Donation</option></select>{draft?.kind==='donation'&&<button type="button" className="button" data-guide-navigation="overlay-preview" aria-expanded={overlayOpen} aria-controls={overlayVisited?'sandbox-overlay-panel':undefined} onClick={event=>openOverlay(event.currentTarget)}>Open overlay preview</button>}</div>}
+    <div className="sandbox-heading"><div><h1>Speech sandbox</h1><p>Preview speech and persona replies privately. Your live alert queue stays untouched.</p></div></div>
+    <div className="sandbox-mode-bar">
+      <SandboxTabs current={draft?.kind==='question'?'personas':'voices'} disabled={Boolean(working)} choose={section=>{
+        if(!draft){changeSandboxSection(section);return;}
+        navigateTab(section==='personas'?'question':lastVoiceKind.current,true,false);
+      }}/>
+      {draft?.kind!=='question'&&<div className="sandbox-test-selector"><label htmlFor="sandbox-test-kind">What would you like to test?</label><select id="sandbox-test-kind" data-guide-navigation="voice-test-kind" value={draft?.kind??'tts'} disabled={!draft||Boolean(working)} onChange={event=>navigateTab(event.target.value as SandboxTab,true,false)}><option value="tts">Text to speech</option><option value="donation">Donation</option></select>{draft?.kind==='donation'&&<button type="button" className="button" data-guide-navigation="overlay-preview" aria-expanded={overlayOpen} aria-controls={overlayVisited?'sandbox-overlay-panel':undefined} onClick={event=>openOverlay(event.currentTarget)}>Open overlay preview</button>}</div>}
+    </div>
     {storageNote&&<p className="notice" role="status">{storageNote}</p>}{notice&&<p className="notice" role="status">{notice}</p>}
     {loadError&&<div className="workspace-feedback is-error" role="alert"><p>{loadError}</p><button className="button" disabled={!online||loading||!!working} onClick={()=>void load()}>Retry test options</button></div>}
     {!config&&!loadError&&<p className="sandbox-opening" role="status">{online?'Loading your voices and test options…':refreshing?'Checking the local connection…':'Open Yap! on this computer, then choose Retry connection above.'}</p>}
@@ -838,29 +841,67 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
         <div className="sandbox-focused-flow">
         <section id="sandbox-message" tabIndex={-1} className="panel" aria-label="Sandbox test input"><div className="panel-header"><h2 ref={taskHeading} tabIndex={-1}><MessageSquare size={17}/><label htmlFor="sandbox-message-input">{draft.kind==='question'?'Your question':draft.kind==='donation'?'Donation message':'Your message'}</label></h2></div><form id="sandbox-test-form" className="panel-content" onSubmit={event=>void perform(quickVoice?'preview':'prepare',event)}>
 
-            <textarea id="sandbox-message-input" aria-label="Sandbox message" rows={5} maxLength={1000} value={draft.text} onChange={event=>update({text:event.target.value})} aria-describedby="sandbox-input-help"/>
+            <div className="sandbox-compose">
+              <textarea id="sandbox-message-input" aria-label="Sandbox message" rows={5} maxLength={1000}
+                value={draft.text} onChange={event=>update({text:event.target.value})}
+                placeholder={draft.kind==='question'?'Ask your persona a question…':draft.kind==='donation'?'Write a sample donation…':'Type the words you want to hear…'}
+                aria-describedby="sandbox-input-help"
+                onKeyDown={event=>{
+                  if(event.key!=='Enter'||!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||event.nativeEvent.isComposing)return;
+                  event.preventDefault();
+                  if(!event.repeat&&(quickVoice?canRun&&!quickVoiceProblem:canPrepare))event.currentTarget.form?.requestSubmit();
+                }}/>
+              <p id="sandbox-input-help" className="sandbox-field-help">
+                <span>{draft.text.length.toLocaleString()} / 1,000 characters{draft.kind==='question'?' · Put tags like [q] first.':''}</span>
+                <span className="sandbox-run-key"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run</span>
+              </p>
 
-            <p id="sandbox-input-help" className="sandbox-field-help">{draft.text.length.toLocaleString()} / 1,000 characters.{draft.kind==='question'?' Action tags such as [q] belong at the beginning.':' Shorter text is quicker to turn into speech.'}</p>
-
+              {draft.kind==='question'&&<>
+                <div className="sandbox-persona-choice sandbox-persona-compact">
+                  <label>Reply persona<select aria-label="Reply persona" value={draft.chat.preset_id?`preset:${draft.chat.preset_id}`:draft.chat.persona_id??''} onChange={event=>choosePersona(event.target.value)} disabled={!config||savingCharacter}>
+                    <option value="">Neutral test persona</option>
+                    {draft.chat.persona_id&&!selectedPersona&&<option value={draft.chat.persona_id}>Saved persona unavailable</option>}
+                    {draft.chat.preset_id&&<option value={`preset:${draft.chat.preset_id}`}>{selectedPreset?.name??'Fictional preset unavailable'}</option>}
+                    {Boolean(config?.personas.length)&&<optgroup label="Saved personas">{config?.personas.map(person=><option value={person.id} key={person.id}>{person.name}</option>)}</optgroup>}
+                  </select></label>
+                  <button type="button" className="button small" disabled={!personaPresets.length||savingCharacter} onClick={()=>setPersonaPickerOpen(true)}>Choose a test persona</button>
+                </div>
+                <div className="sandbox-task-tools"><button type="button" className="text-button" disabled={Boolean(working)} onClick={()=>{navigateTab('donation',true,false,true);openOptions('persona');}}>Test persona on a donation <ChevronRight size={14}/></button></div>
+                <SandboxReplyControls settings={draft.chat.settings} onChange={updateChatSettings} onlineFacts={currentFactsAvailable} scope="main" disabled={Boolean(working)}/>
+              </>}
+              {draft.kind==='donation'&&<p className="sandbox-donor-summary">{draft.user} · {draft.amount} {draft.currency}<button type="button" className="text-button" onClick={()=>openOptions('donor')}>Edit donation details</button><button type="button" className="text-button" onClick={()=>openOptions('persona')}>Test persona behavior</button><span>{draft.chat.enabled?personaDonationLabels[draft.chat.settings.donation_mode??'action']:personaDonationLabels.read}</span></p>}
+            </div>
+            <div className="sandbox-output">
+              <div className="sandbox-form-grid spaced"><label>Test language<select aria-label="Sandbox language" aria-describedby="sandbox-language-help" value={draft.language} onChange={event=>update({language:event.target.value as SandboxInput['language']})}>{analysisLanguages.map(language=><option key={language.id} value={language.id}>{language.id==='auto'?`Automatic — ${separateSpeechLanguage??automaticLanguageName}`:language.name}</option>)}</select></label><label>Voice profile<select aria-label="Sandbox voice profile" value={draft.profile_id??''} onChange={event=>update({profile_id:event.target.value||null})}><option value="">{draft.kind==='tts'?'Choose a voice profile':'Follow voice rules / default voice'}</option>{draft.profile_id&&!config?.profiles.some(profile=>profile.id===draft.profile_id)&&<option value={draft.profile_id}>Saved profile unavailable</option>}{config?.profiles.map(profile=><option value={profile.id} key={profile.id}>{profile.name}</option>)}</select></label></div>
+              {usesFish&&<p className="sandbox-field-help">Speech model · Fish Audio Drama 3{greenroom&&<>{' '}<button type="button" className="text-button" onClick={()=>openOptions('voice')}>Test mood · {fishMoodSummary(draft.speech.mood?draft.speech:config?.defaults.expression)}</button></>}</p>}
+              <p id="sandbox-language-help" className="sandbox-field-help">{draft.language==='auto'
+                ?separateSpeechLanguage?`Speech uses ${separateSpeechLanguage} from your voice. Text analysis uses ${languageName}.`
+                  :`Automatic language: ${languageName}${languageChoice?.source==='primary'?' from your Yap! setup':''}`
+                :`Language: ${languageName}`}</p>{!quickVoice&&config&&!config.profiles.length&&<p className="sandbox-field-help">You can still test text and visuals. <Link href="/voices/?section=create">Create a voice</Link> to hear them.</p>}
+              {quickVoice&&<>
+                <div className="sandbox-run-actions"><button type="submit" aria-keyshortcuts="Control+Enter Meta+Enter" className="button primary" disabled={!canRun||Boolean(quickVoiceProblem)} aria-describedby={quickVoiceProblem?'sandbox-voice-input-problem':undefined}>{working?<LoaderCircle size={16} className="spin"/>:<Volume2 size={16}/>} {working==='prepare'?'Checking your message…':rendering?'Preparing speech…':'Generate preview'}</button>{feedbackArea==='form'&&settledControls}</div>
+                {quickVoiceProblem&&<p id="sandbox-voice-input-problem" className="sandbox-field-help" role="status">{quickVoiceProblem}{online&&!inputProblem&&!actionProblem&&(missingFish?<>{' '}<Link href="/models/#fish-drama3">Open Fish Audio setup</Link></>:missingSpeechRuntime?<>{' '}<Link href="/settings/#workspace-status">Open speech setup</Link></>:!config?.profiles.length?<>{' '}<Link href="/voices/?section=create">Create a voice</Link></>:null)}</p>}
+              </>}
+              {!quickVoice&&<div className="sandbox-run-actions"><button type="submit" aria-keyshortcuts="Control+Enter Meta+Enter" className="button primary" disabled={!canPrepare} aria-describedby={personaReplyProblem?'sandbox-reply-readiness':undefined}>{working==='prepare'?<LoaderCircle size={16} className="spin"/>:<FlaskConical size={16}/>} {draft.kind==='question'?(working==='prepare'?'Preparing reply…':'Generate reply'):(working==='prepare'?'Checking donation…':'Test donation')}</button>{feedbackArea==='form'&&settledControls}</div>}
+              {!quickVoice&&(inputProblem||actionProblem)&&<p className="sandbox-field-help error-text" role="status">{inputProblem||actionProblem}</p>}
+              {!quickVoice&&!online&&config&&<p className="sandbox-field-help" role="status">The sandbox is offline. Your draft is safe. Use Refresh connection in the toolbar to start a new test.</p>}
+              {personaReplyProblem&&<p className="sandbox-field-help" id="sandbox-reply-readiness" role="status">{personaReplyProblem}</p>}
+            </div>
+            {quickVoice&&feedbackArea==='form'&&working==='render'&&progress}
+            {feedbackArea==='form'&&feedback}
+            <div className="sandbox-task-tools" role="group" aria-label="Private test tools">
+              <button type="button" className="button small" onClick={()=>openOptions()}><SlidersHorizontal size={14}/>Options</button>
+              {draft.kind!=='question'&&<button type="button" className="button small" disabled={!hasSelectedVoice} title={!hasSelectedVoice?'Choose a saved voice first':undefined} onClick={()=>setSettingsVoice(selectedSpeechVoice?.id??'')}>Adjust voice settings</button>}
+              {advanced?extras:<details className="sandbox-extra-tools"><summary>Examples &amp; presets</summary><div>{extras}</div></details>}
+              {advancedOverrides&&<span className="tag subtle">Custom options</span>}
+            </div>
             {draft.kind==='question'&&<>
-              <div className="sandbox-persona-choice sandbox-persona-compact">
-                <label>Reply persona<select aria-label="Reply persona" value={draft.chat.preset_id?`preset:${draft.chat.preset_id}`:draft.chat.persona_id??''} onChange={event=>choosePersona(event.target.value)} disabled={!config||savingCharacter}>
-                  <option value="">Neutral test persona</option>
-                  {draft.chat.persona_id&&!selectedPersona&&<option value={draft.chat.persona_id}>Saved persona unavailable</option>}
-                  {draft.chat.preset_id&&<option value={`preset:${draft.chat.preset_id}`}>{selectedPreset?.name??'Fictional preset unavailable'}</option>}
-                  {Boolean(config?.personas.length)&&<optgroup label="Saved personas">{config?.personas.map(person=><option value={person.id} key={person.id}>{person.name}</option>)}</optgroup>}
-                </select></label>
-                <button type="button" className="button small" disabled={!personaPresets.length||savingCharacter} onClick={()=>setPersonaPickerOpen(true)}>Choose a test persona</button>
-              </div>
-              <div className="sandbox-task-tools"><button type="button" className="text-button" disabled={Boolean(working)} onClick={()=>{navigateTab('donation',true,false,true);openOptions('persona');}}>Test persona on a donation <ChevronRight size={14}/></button></div>
-              <SandboxReplyControls settings={draft.chat.settings} onChange={updateChatSettings} onlineFacts={currentFactsAvailable} scope="main" disabled={Boolean(working)}/>
               {config&&<div className="sandbox-reply-model-summary">
                 <p className="sandbox-field-help">Reply model · <strong>{readyPersonaModel?.name??requestedPersonaModel?.name??(replyModelMissing?'No model ready':'Automatic selection')}</strong></p>
                 {missingRecommendation&&<p className="sandbox-field-help" role="status">
                   {missingRecommendation.name} needs a download.{readyPersonaModel?` This test can use ${readyPersonaModel.name} in the meantime.`:''}
                   {missingRecommendation.downloadable!==false&&!recommendedModelIds.has(missingRecommendation.id)&&` Download size ${Math.round(missingRecommendation.size_bytes/1e6)} MB.`}
                 </p>}
-                {personaReplyProblem&&<p className="sandbox-field-help" id="sandbox-reply-readiness" role="status">{personaReplyProblem}</p>}
                 {recommendedModels.length>0&&<div className="sandbox-recommendations" role="group" aria-label="Recommended reply models">
                   <p className="sandbox-field-help">{recommendationHeading}</p>
                   <ul>{recommendedModels.map(model=><li key={model.id}>
@@ -898,38 +939,7 @@ function SandboxWorkspace({linkedPreset}:{linkedPreset:string}){
                 </div>
               </details>}
             </>}
-            <div className="sandbox-form-grid spaced"><label>Test language<select aria-label="Sandbox language" aria-describedby="sandbox-language-help" value={draft.language} onChange={event=>update({language:event.target.value as SandboxInput['language']})}>{analysisLanguages.map(language=><option key={language.id} value={language.id}>{language.id==='auto'?`Automatic — ${separateSpeechLanguage??automaticLanguageName}`:language.name}</option>)}</select></label><label>Voice profile<select aria-label="Sandbox voice profile" value={draft.profile_id??''} onChange={event=>update({profile_id:event.target.value||null})}><option value="">{draft.kind==='tts'?'Choose a voice profile':'Follow voice rules / default voice'}</option>{draft.profile_id&&!config?.profiles.some(profile=>profile.id===draft.profile_id)&&<option value={draft.profile_id}>Saved profile unavailable</option>}{config?.profiles.map(profile=><option value={profile.id} key={profile.id}>{profile.name}</option>)}</select></label></div>
-
-            {usesFish&&<p className="sandbox-field-help">Speech model · Fish Audio Drama 3{greenroom&&<>{' '}<button type="button" className="text-button" onClick={()=>openOptions('voice')}>Test mood · {fishMoodSummary(draft.speech.mood?draft.speech:config?.defaults.expression)}</button></>}</p>}
-            <p id="sandbox-language-help" className="sandbox-field-help">{draft.language==='auto'
-              ?separateSpeechLanguage?`Speech uses ${separateSpeechLanguage} from your voice. Text analysis uses ${languageName}.`
-                :`Automatic language: ${languageName}${languageChoice?.source==='primary'?' from your Mymio setup':''}`
-              :`Language: ${languageName}`}</p>{!quickVoice&&config&&!config.profiles.length&&<p className="sandbox-field-help">You can still test text and visuals. <Link href="/voices/?section=create">Create a voice</Link> to hear them.</p>}
-
-            {draft.kind==='donation'&&<p className="sandbox-donor-summary">{draft.user} · {draft.amount} {draft.currency}<button type="button" className="text-button" onClick={()=>openOptions('donor')}>Edit donation details</button><button type="button" className="text-button" onClick={()=>openOptions('persona')}>Test persona behavior</button><span>{draft.chat.enabled?personaDonationLabels[draft.chat.settings.donation_mode??'action']:personaDonationLabels.read}</span></p>}
-
-            {quickVoice&&<>
-
-              
-
-              <div className="sandbox-run-actions"><button type="submit" className="button primary" disabled={!canRun||Boolean(quickVoiceProblem)} aria-describedby={quickVoiceProblem?'sandbox-voice-input-problem':undefined}>{working?<LoaderCircle size={16} className="spin"/>:<Volume2 size={16}/>} {working==='prepare'?'Checking your message…':rendering?'Preparing speech…':'Generate preview'}</button>{feedbackArea==='form'&&settledControls}</div>
-              {feedbackArea==='form'&&working==='render'&&progress}
-
-              {quickVoiceProblem&&<p id="sandbox-voice-input-problem" className="sandbox-field-help" role="status">{quickVoiceProblem}{online&&!inputProblem&&!actionProblem&&(missingFish?<>{' '}<Link href="/models/#fish-drama3">Open Fish Audio setup</Link></>:missingSpeechRuntime?<>{' '}<Link href="/settings/#workspace-status">Open speech setup</Link></>:!config?.profiles.length?<>{' '}<Link href="/voices/?section=create">Create a voice</Link></>:null)}</p>}
-
-            </>}
-
-            {!quickVoice&&<div className="sandbox-run-actions"><button type="submit" className="button primary" disabled={!canPrepare} aria-describedby={personaReplyProblem?'sandbox-reply-readiness':undefined}>{working==='prepare'?<LoaderCircle size={16} className="spin"/>:<FlaskConical size={16}/>} {draft.kind==='question'?(working==='prepare'?'Preparing reply…':'Generate reply'):(working==='prepare'?'Checking donation…':'Test donation')}</button>{feedbackArea==='form'&&settledControls}</div>}
-            {!quickVoice&&(inputProblem||actionProblem)&&<p className="sandbox-field-help error-text" role="status">{inputProblem||actionProblem}</p>}
-            {!quickVoice&&!online&&config&&<p className="sandbox-field-help" role="status">Sandbox lost its connection to Mymio. Your draft is kept. Use Refresh connection in the toolbar to start a new test.</p>}
-            {feedbackArea==='form'&&feedback}
             {!working&&(!result||!currentTaskResult||stale)&&<SandboxProcess kind={draft.kind} phase="draft"/>}
-            <div className="sandbox-task-tools" aria-label="Private test tools">
-              <button type="button" className="button small" onClick={()=>openOptions()}><SlidersHorizontal size={14}/>Options</button>
-              {draft.kind!=='question'&&<button type="button" className="button small" disabled={!hasSelectedVoice} title={!hasSelectedVoice?'Choose a saved voice first':undefined} onClick={()=>setSettingsVoice(selectedSpeechVoice?.id??'')}>Adjust voice settings</button>}
-              {advanced?extras:<details className="sandbox-extra-tools"><summary>Examples &amp; presets</summary><div>{extras}</div></details>}
-              {advancedOverrides&&<span className="tag subtle">Custom options</span>}
-            </div>
           </form></section>
         {quickVoice&&((result&&currentTaskResult)||working)&&<><section id="sandbox-voice-preview" className="panel sandbox-voice-preview" aria-label="Private voice preview"><div className="panel-header"><h2 ref={auditionHeading} tabIndex={-1}><AudioLines size={17}/>Your voice preview</h2></div><div className="panel-content">
 

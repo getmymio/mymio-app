@@ -1,10 +1,10 @@
 'use client';
 
-import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowLeft,ArrowRight,Check,List,Pause,Play,RotateCcw} from 'lucide-react';
 import {gsap} from 'gsap';
-import {animate} from 'motion/mini';
+import {guideSequence,guideTime} from '@/lib/tours/guide-sequence';
 import {creationTour} from '@/lib/tours/creation';
 import {creationFeatures} from '@/lib/tours/creation-features';
 import {streamerGuideId} from '@/lib/tours/streamer-identity';
@@ -18,7 +18,7 @@ import {menuTour} from '@/lib/tours/menu-overviews';
 import type {Tour,TourContext,TourStep} from '@/lib/tours/types';
 import {ChatDialog} from '../chat-dialog';
 import {TourScene} from './tour-scene';
-import {workspaceArtIndex,workspaceArtPhase} from './workspace-art-phase';
+import {workspaceArtPhase} from './workspace-art-phase';
 import {StreamerStoryStage} from './streamer-story-stage';
 import {GuidePreferenceSwitch} from './tour-preference-switch';
 import './tour-player.css';
@@ -35,7 +35,7 @@ function resolveBaseTour(context:TourContext):Tour{
   if(context.dialogId){
     const id=dialogGuideId(context);
     if(id){
-      const current=creationSubtour(id)??toolDestinationTour(id);
+      const current=studioNavigationTour(context)??creationSubtour(id)??toolDestinationTour(id);
       if(current)return current;
     }
     throw new Error('No guide for the current dialog.');
@@ -67,25 +67,22 @@ export async function resolveTour(context:TourContext):Promise<Tour>{
 }
 
 const reduceQuery='(prefers-reduced-motion: reduce)';
-function readingTime(step:TourStep){
-  if(step.storyboard)return step.storyboard.beats.reduce((total,beat)=>total+beat.seconds,0);
-  const words=(step.title+' '+step.instruction).trim().split(/\s+/).length;
-  return Math.max(7,Math.min(12,words/3));
-}
-
 export function TourPlayer({tour,onClose,onShown}:{tour:Tour;onClose:()=>void;onShown:()=>void}){
   const [{index,beatIndex},setFrame]=useState({index:0,beatIndex:0}),[ended,setEnded]=useState(false);
   const [reduced,setReduced]=useState(()=>matchMedia(reduceQuery).matches);
   const [requested,setRequested]=useState(true),[rate,setRate]=useState(1);
-  const [visible,setVisible]=useState(()=>!document.hidden),[sceneRun,setSceneRun]=useState(0);
-  const running=requested&&visible&&!ended;
+  const [visible,setVisible]=useState(()=>!document.hidden),[dragging,setDragging]=useState(false);
+  const running=requested&&visible&&!ended&&!dragging;
+  const sequence=useMemo(()=>guideSequence(tour),[tour]);
+  const stage=useRef<HTMLDivElement>(null),scrub=useRef<HTMLInputElement>(null);
+  const counter=useRef<HTMLSpanElement>(null),hint=useRef<HTMLDivElement>(null);
+  const effects=useRef<Animation[]>([]);
   const animated=running&&!reduced;
-  const fills=useRef<HTMLDivElement>(null),caption=useRef<HTMLDivElement>(null),chapters=useRef<HTMLOListElement>(null);
+  const fills=useRef<HTMLDivElement>(null),chapters=useRef<HTMLOListElement>(null);
   const menu=useRef<HTMLDetailsElement>(null);
   const clock=useRef<gsap.core.Timeline|null>(null);
   const storyFrame=useRef<HTMLDivElement>(null);
   const currentFrame=useRef({index:0,beatIndex:0});
-  const entrance=useRef<ReturnType<typeof animate>|null>(null);
   const last=tour.steps.length-1;
   const step=tour.steps[index];
   const scene=step.storyboard;
@@ -106,51 +103,58 @@ export function TourPlayer({tour,onClose,onShown}:{tour:Tour;onClose:()=>void;on
     return()=>{query.removeEventListener('change',change);document.removeEventListener('visibilitychange',visibility);};
   },[]);
 
-  // One clock drives chapter changes and meter transforms, including when the
-  // artwork is stationary. The walkthrough never operates a workspace control.
+  // The scene tree changes only on a cut. Everything between cuts, including
+  // older CSS illustrations, is sampled from the same playhead on every seek.
+  const draw=useCallback((time:number)=>{
+    const root=stage.current,slider=scrub.current;
+    if(!root||!slider)return;
+    const f=sequence.locate(time);
+    const text=guideTime(time);
+    if(counter.current&&counter.current.textContent!==text)counter.current.textContent=text;
+    slider.value=String(time);
+    const accessible=text+' · '+sequence.chapters[f.index].title;
+    if(slider.getAttribute('aria-valuetext')!==accessible)slider.setAttribute('aria-valuetext',accessible);
+    if(f.index!==currentFrame.current.index||f.beatIndex!==currentFrame.current.beatIndex){
+      currentFrame.current={index:f.index,beatIndex:f.beatIndex};
+      setFrame(currentFrame.current);
+    }
+    root.style.setProperty('--guide-progress',String(f.progress));
+    root.style.setProperty('--guide-beat',String(f.beat));
+    root.style.setProperty('--guide-enter',String(1-(1-Math.min(1,f.elapsed/.48))**3));
+    root.style.setProperty('--guide-change',String(1-(1-Math.min(1,f.offset/.38))**3));
+    const scripted=!!tour.steps[f.index].storyboard;
+    const art=storyFrame.current;
+    if(art){
+      art.style.setProperty('--story-phase',String(scripted?f.beat:f.progress));
+      art.style.setProperty('--story-reveal',String(1-(1-Math.min(1,(scripted?f.offset:f.elapsed)/.82))**3));
+    }
+    for(const animation of effects.current)animation.currentTime=f.elapsed*1000;
+  },[sequence,tour]);
+
   useLayoutEffect(()=>{
     const bars=fills.current?.querySelectorAll('i');
     if(!bars?.length)return;
-    const chapters=tour.steps.map(step=>readingTime(step));
-    const syncFrame=(time:number)=>{
-      let index=0,elapsed=time;
-      while(index<chapters.length-1&&elapsed>=chapters[index])elapsed-=chapters[index++];
-      const beats=tour.steps[index].storyboard?.beats;
-      const progress=Math.min(1,elapsed/chapters[index]);
-      let beatIndex=beats?0:workspaceArtIndex(progress);
-      while(beats&&beatIndex<beats.length-1&&elapsed>=beats[beatIndex].seconds)elapsed-=beats[beatIndex++].seconds;
-      if(index!==currentFrame.current.index||beatIndex!==currentFrame.current.beatIndex){
-        currentFrame.current={index,beatIndex};
-        setFrame(currentFrame.current);
-      }
-      if(storyFrame.current){
-        const reveal=Math.min(1,elapsed/.82);
-        storyFrame.current.style.setProperty('--story-reveal',String(1-(1-reveal)**3));
-        storyFrame.current.style.setProperty('--story-phase',String(beats?Math.min(1,elapsed/beats[beatIndex].seconds):progress));
-      }
-    };
-    const timeline=gsap.timeline({paused:true,onUpdate:()=>syncFrame(timeline.time()),onComplete:()=>{setEnded(true);setRequested(false);}});
-    bars.forEach((bar,position)=>{
-      const label='step-'+position;
-      timeline.addLabel(label);
-      timeline.fromTo(bar,{scaleX:0},{scaleX:1,duration:chapters[position],ease:'none',immediateRender:false},label);
+    const timeline=gsap.timeline({paused:true,onUpdate:()=>draw(timeline.time()),onComplete:()=>{setEnded(true);setRequested(false);}});
+    bars.forEach((bar,i)=>{
+      const {start,seconds}=sequence.chapters[i];
+      timeline.fromTo(bar,{scaleX:0},{scaleX:1,duration:seconds,ease:'none',immediateRender:false},start);
     });
     clock.current=timeline;
+    draw(0);
     return()=>{timeline.kill();clock.current=null;};
-  },[tour]);
+  },[sequence,draw]);
+  useLayoutEffect(()=>{
+    const fallback=stage.current?.querySelector('.tour-scene-flow');
+    const animations=fallback?.getAnimations({subtree:true})??[];
+    for(const animation of animations)animation.pause();
+    effects.current=animations;
+    draw(clock.current?.time()??0);
+    return()=>{effects.current=[];};
+  },[draw,index,beatIndex,reduced]);
   useLayoutEffect(()=>{clock.current?.timeScale(rate);},[rate]);
   useLayoutEffect(()=>{
     if(running)clock.current?.play();else clock.current?.pause();
   },[running]);
-  useLayoutEffect(()=>{
-    if(!caption.current||reduced)return;
-    const fade=animate(caption.current,{opacity:[.85,1]},{duration:.18});
-    entrance.current=fade;
-    return()=>{fade.cancel();entrance.current=null;};
-  },[index,reduced,sceneRun]);
-  useLayoutEffect(()=>{
-    if(animated)entrance.current?.play();else entrance.current?.pause();
-  },[animated,index,sceneRun]);
   useEffect(()=>{
     const list=chapters.current, row=list?.children[index];
     if(!list||!row)return;
@@ -159,30 +163,73 @@ export function TourPlayer({tour,onClose,onShown}:{tour:Tour;onClose:()=>void;on
     else if(item.top<box.top)list.scrollTop+=item.top-box.top;
   },[index]);
 
+  function seek(time:number){
+    const target=Math.max(0,Math.min(time,sequence.duration));
+    clock.current?.seek(target,true);
+    draw(target);
+    setEnded(target===sequence.duration);
+    if(target===sequence.duration)setRequested(false);
+  }
   function choose(position:number){
-    clock.current?.seek('step-'+position,true);
-    currentFrame.current={index:position,beatIndex:0};
-    setFrame(currentFrame.current);setSceneRun(n=>n+1);setEnded(false);
-    storyFrame.current?.style.setProperty('--story-reveal','1');
-    storyFrame.current?.style.setProperty('--story-phase','0');
+    seek(sequence.chapters[position].start);
     if(ended)setRequested(true);
   }
   function toggle(){
     if(ended)choose(0);
     else setRequested(value=>!value);
   }
-  return createPortal(<ChatDialog id="screen-walkthrough" title={tour.title} eyebrow="SCREEN GUIDE" closeLabel="Close walkthrough" onClose={onClose} english>
-    <div className="screen-tour" data-tour={tour.id} lang="en" translate="no" style={{'--tour-rate':rate,'--tour-scene-time':readingTime(step)+'s'} as CSSProperties}>
-      <div className="screen-tour-stage">
+  useEffect(()=>{
+    const dialog=stage.current?.closest('dialog');
+    if(!dialog)return;
+    function shortcut(event:KeyboardEvent){
+      if(event.altKey||event.ctrlKey||event.metaKey||event.defaultPrevented)return;
+      const target=event.target;
+      if(!(target instanceof HTMLElement)||target.closest('dialog')!==dialog||target.closest('input,button,select,textarea,summary,a'))return;
+      if(event.key===' '){event.preventDefault();if(!event.repeat)toggle();}
+      if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+        event.preventDefault();
+        seek((clock.current?.time()??0)+(event.key==='ArrowLeft'?-5:5));
+      }
+    }
+    dialog.addEventListener('keydown',shortcut);
+    return()=>dialog.removeEventListener('keydown',shortcut);
+  });
+  return createPortal(<ChatDialog id="screen-walkthrough" title={tour.title} eyebrow="WALKTHROUGH" closeLabel="Close walkthrough" onClose={onClose} english>
+    <div className="screen-tour" data-tour={tour.id} lang="en" translate="no" style={{'--tour-rate':1,'--tour-scene-time':sequence.chapters[index].seconds+'s'} as CSSProperties}>
+      <div className="screen-tour-stage" ref={stage} data-moving={animated}>
+          <div className="guide-composition" data-step={index} data-visual={step.visual}>
           {scene&&beat?<StreamerStoryStage scene={scene} beat={beat} previous={scene.beats[beatIndex-1]} frameRef={storyFrame}/>:
-            <TourScene key={index+'-'+sceneRun} tourId={tour.id} step={step} playing={animated}
+            <TourScene key={index} tourId={tour.id} step={step} playing={animated}
               phase={workspaceArtPhase(beatIndex)} frameRef={storyFrame}/>}
-          <div className="screen-tour-meter" aria-hidden="true" ref={fills}>
-            {tour.steps.map((_,i)=><span key={i} data-read={reduced&&i<=index}><i/></span>)}
+          </div>
+          <div className="guide-seek">
+            <div className="screen-tour-meter" aria-hidden="true" ref={fills}>
+              {sequence.chapters.map(({seconds},i)=><span key={i} style={{flexGrow:seconds}}><i/></span>)}
+            </div>
+            <input ref={scrub} type="range" aria-label="Walkthrough position" min={0} max={sequence.duration} step="any" defaultValue={0}
+              onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);setDragging(true);}}
+              onLostPointerCapture={()=>setDragging(false)}
+              onPointerMove={e=>{
+                const rect=e.currentTarget.getBoundingClientRect();
+                const x=Math.max(0,Math.min(rect.width,e.clientX-rect.left));
+                const time=x/rect.width*sequence.duration;
+                if(hint.current){
+                  hint.current.textContent=guideTime(time)+' · '+sequence.chapters[sequence.locate(time).index].title;
+                  const margin=hint.current.offsetWidth/2;
+                  hint.current.style.left=Math.min(rect.width-margin,Math.max(margin,x))+'px';
+                }
+              }}
+              onKeyDown={e=>{
+                const time=clock.current?.time()??0;
+                const moves:Record<string,number>={ArrowLeft:time-1,ArrowRight:time+1,ArrowDown:time-1,ArrowUp:time+1,Home:0,End:sequence.duration};
+                if(Object.hasOwn(moves,e.key)){e.preventDefault();seek(moves[e.key]);}
+              }}
+              onInput={e=>seek(e.currentTarget.valueAsNumber)}/>
+            <div ref={hint} className="guide-hint" aria-hidden="true"/>
           </div>
       </div>
       <div className="screen-tour-description">
-          <div ref={caption} className="screen-tour-caption" aria-live="polite" aria-atomic="true">
+          <div className="screen-tour-caption" aria-live="polite" aria-atomic="true">
             <small>Step {index+1} of {tour.steps.length}</small>
             <h3>{step.title}</h3><p>{beat?.caption??step.instruction}</p>
           </div>
@@ -195,7 +242,7 @@ export function TourPlayer({tour,onClose,onShown}:{tour:Tour;onClose:()=>void;on
             <button type="button" aria-current={i===index?'step':undefined} onClick={()=>{
               choose(i);if(menu.current){menu.current.open=false;menu.current.querySelector('summary')?.focus();}
             }}>
-              <span aria-hidden="true">{i+1}</span>{chapter.title}
+              <span aria-hidden="true">{i+1}</span>{chapter.title}<time aria-hidden="true">{guideTime(sequence.chapters[i].start)}</time>
             </button>
           </li>)}</ol>
           </nav>
@@ -206,8 +253,9 @@ export function TourPlayer({tour,onClose,onShown}:{tour:Tour;onClose:()=>void;on
           {ended?<RotateCcw size={16}/>:requested?<Pause size={16}/>:<Play size={16}/>}
           {ended?'Replay':requested?'Pause':'Play'}</button>
         <select className="screen-tour-speed" aria-label="Walkthrough speed" value={rate} onChange={e=>setRate(Number(e.target.value))}>
-          <option value="1">1× speed</option><option value="1.5">1.5× speed</option><option value="2">2× speed</option>
+          <option value="0.75">0.75× speed</option><option value="1">1× speed</option><option value="1.5">1.5× speed</option><option value="2">2× speed</option>
         </select>
+        <span className="guide-time" aria-hidden="true"><span ref={counter}>0:00</span> / {guideTime(sequence.duration)}</span>
         <span className="screen-tour-state">{ended?'Walkthrough complete':running?'Playing automatically':'Paused'}</span>
         <div className="screen-tour-step-controls">
           <button type="button" className="button" aria-label="Previous step" disabled={index===0} onClick={()=>choose(index-1)}><ArrowLeft size={16}/><span>Back</span></button>
@@ -217,5 +265,5 @@ export function TourPlayer({tour,onClose,onShown}:{tour:Tour;onClose:()=>void;on
       </div>
       <div className="screen-tour-preference"><GuidePreferenceSwitch/></div>
     </div>
-  </ChatDialog>,document.body);
+  </ChatDialog>,document.querySelector('.workspace')??document.body);
 }

@@ -721,7 +721,9 @@ def test_model_manifest_is_pinned_bounded_and_never_downloads_on_listing(tmp_pat
         assert model['license'] and model['source_url'].startswith('https://')
         for asset in model['assets']:
             assert len(asset['sha256']) == 64 and len(asset['revision']) == 40
-            assert asset['size_bytes'] < 512 * 1024 * 1024
+            # Only the two optional high-accuracy Studio weight files exceed the import budget.
+            large = model['id'] in {'whisper-large-v3', 'whisper-large-v3-turbo'} and asset['name'] == 'model.bin'
+            assert asset['size_bytes'] < (3 * 1024**3 if large else 512 * 1024**2)
     with pytest.raises(ValueError):
         required_models({'asr_model': '../untrusted'})
 

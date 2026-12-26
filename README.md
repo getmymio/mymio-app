@@ -1,43 +1,62 @@
 # Yap! by Mymio
 
-Yap! is a local workspace for creating voices, reading live alerts, building spoken personas, and working with recorded audio and video.
+Create a voice from a recording, try it privately and use it to read stream alerts in OBS. The app runs on your computer and opens in your browser.
 
-- **Live** handles spoken donation alerts, voice routing, persona replies, moderation, and the alert Browser Source for OBS. **Speech sandbox** is for private tests.
-- **Studio** turns recordings and OBS replays into clips. It also adds captions and voiceovers.
-- **Revoice** handles video dubbing. Optional Facecast video tools and Akustia music tools use the same local workspace.
-- **Heart** shares your voices, downloaded models, and local jobs across those tools.
+## Get started
 
-Show planning, Launchpad and other standalone production tools belong to **Lyv! by Mymio**. Start Lyv! separately and open [its local workspace](http://127.0.0.1:8780/). Yap! opens your existing local voice and video library.
+1. Open [GitHub Releases](https://github.com/getmymio/mymio-app/releases) and pick **Yap-desktop.zip** under **Assets** if available. It includes the built interface. You can also [download the current source ZIP](https://github.com/getmymio/mymio-app/archive/refs/heads/main.zip). The source installer builds the interface on your computer and takes longer.
+2. Extract the **entire ZIP** to a writable folder you plan to keep, such as a new folder in Documents. Keep the setup file with the other files. Setup needs an internet connection for downloads.
+3. Start setup for your computer.
 
-## Download and install
+| Computer | Open in the extracted folder |
+| --- | --- |
+| Windows x64 | Right-click the ZIP and choose **Extract All** before opening `setup.bat`. |
+| Mac | Open `setup.command`. If the Python installer opens, finish it and open `setup.command` again. Local speech requires Apple Silicon. |
+| Linux desktop | Install Python 3.11 with Tk and a working system tray, then run `sh setup.sh` from the extracted folder. |
 
-The [v0.2.2 ZIP](https://github.com/getmymio/mymio-app/releases/download/v0.2.2/Mymio-0.2.2-source.zip) and its installer use the original **Mymio** name. The current source checkout uses **Yap! by Mymio**. [View the v0.2.2 release](https://github.com/getmymio/mymio-app/releases/tag/v0.2.2)
+Leave **Install OmniVoice and its multilingual voice model** selected for speech. Keep the default processor choice and select **Install and open Yap!**. To explore without downloading a speech model, clear the checkbox first. You can add speech later by running setup again and choosing **Repair or change installation**.
 
-### Windows (64-bit x64)
+Setup checks for roughly **2 GB** free for the workspace, **8 GB** with CPU speech or **14 GB** with GPU packages. Leave additional room for recordings and models. You can use the core app without Studio, Lyv!, OBS, an account or a separate model drive.
 
-1. In **Downloads**, right-click the ZIP and choose **Extract All**. Pick a folder you can keep, such as a folder in **Documents**.
-2. Open the extracted folder and double-click `setup.bat`. If setup closes without opening, right-click the ZIP from the official release, choose **Properties**, and select **Unblock** if shown. Then extract it to a new folder and try again. [Windows script guidance](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies#remotesigned)
-3. Select **Install and open Yap!** (labelled **Install and open Mymio** in v0.2.2). Once setup finishes, the voice workspace opens in your browser. Double-click `Open Yap!.cmd` in the current checkout, or use the desktop shortcut created by the launcher.
+## Try your first voice
 
-### macOS (Apple Silicon for speech)
+1. Choose your language in the setup wizard. Leave optional tools for later.
+2. In **My Voices**, record a short sample or import a WAV you have permission to use. Enter exactly what was spoken and save the profile.
+3. In **Speech sandbox**, select the voice, enter a sentence and play the private preview. **Show me how** replays the walkthrough for the current screen.
 
-1. Double-click the ZIP in **Downloads**. Open the extracted folder and double-click `setup.command`.
-2. If setup opens the Python 3.11 installer, finish that installer and open `setup.command` again.
-3. Select **Install and open Yap!** (labelled **Install and open Mymio** in v0.2.2). You can reopen it later with `setup.command`.
+On Windows, open `Open Yap!.cmd` or use the desktop shortcut next time. Keep the installation in the same folder.
 
-### First run
+## If setup gets stuck
 
-Keep **Install OmniVoice and its multilingual voice model** selected if you want speech or voice cloning. The first speech setup downloads several gigabytes. Start with the default processing settings. Open **My Voices** to record or import audio you have permission to use. Save it with its exact transcript and listen in **Speech sandbox** before using it live.
+- **Windows blocks a script.** Verify the ZIP came from this project. In the ZIP’s **Properties**, select **Unblock** if shown, extract again to a new folder and run `setup.bat`.
+- **Your browser did not open.** Check the **MyMio Core** tray icon and [open Yap! directly](http://127.0.0.1:8765/). You can use this address without configuring a hostname.
+- **An installation stopped.** Quit **MyMio Core** from the tray, check free space and run setup again in the same folder. If it still fails, check `.runtime/logs/setup.log`. Remove private details before sharing an error.
 
-On Windows x64, **Voice models → Fish Audio Drama 3** adds an optional expressive speech engine. Install the 17.1 GB model or point Mymio at the matching GGUF you already have, then select it for a voice in **My Voices**. That voice is available for private tests, live alerts, spoken persona replies and Studio voiceovers. Speech runs locally using Vulkan or CPU and needs about 6 GB of free system RAM when starting. Voice design and adapter training use OmniVoice. Built with Fish Audio. [Fish Audio Community License](https://huggingface.co/fishaudio/drama-3/blob/main/LICENSE)
+## More tools
+
+Open **Add-ons** to install Studio for clips, captions and voiceovers. Revoice handles dubbing. You can add music and avatar tools when you need them.
+
+On Windows x64, **Voice models → Fish Audio Drama 3** adds an optional expressive speech engine. Install the 17.1 GB model or point Yap! at the matching GGUF you already have, then select it for a voice in **My Voices**. That voice is available for private tests, live alerts, spoken persona replies and Studio voiceovers. Speech runs locally using Vulkan or CPU and needs about 6 GB of free system RAM when starting. Voice design and adapter training use OmniVoice. Built with Fish Audio. [Fish Audio Community License](https://huggingface.co/fishaudio/drama-3/blob/main/LICENSE)
 
 In **Streamer**, choose an alert voice, check message filters, and connect your donation provider. Add the Browser Source from **Overlay & OBS**. Start with a private donation in **Speech sandbox**, then send a test from **Streamer → Dashboard** to confirm the picture and sound in OBS.
 
-When the app is running, open [Yap!](http://mymio.localhost:8765/) in your browser. You can also use the [direct local link](http://127.0.0.1:8765/). For `https://mymio.local`, see [desktop address setup](docs/architecture.md#desktop-address).
+**MyMio Core** keeps running in the system tray when you close the launcher. Choose **Open MyMio Home** to find your apps. [MyMio Home](http://mymio.localhost/) uses port 80 when available. You can always reach a running [Yap!](http://mymio.localhost:8765/) through its [direct local link](http://127.0.0.1:8765/). For `https://mymio.local`, see [desktop address setup](docs/architecture.md#desktop-address).
+
+Before repairing the installation, choose **Quit MyMio Core** in the tray menu and wait for it to stop.
 
 ### Extensions
 
 Open **Add-ons** in Live or choose **Manage add-ons** in the launcher. You can track a GitHub download, stop it before installation finishes, and keep using the current version while an update downloads. Akustia creates music and singing, or replaces vocals using a recording from **My Voices**. [Browse the extensions](https://getmymio.github.io/addons/) · [Akustia](https://github.com/getmymio/mymio-akustia)
+
+## Optional Lyv! connection
+
+Show planning, Launchpad and other production tools belong to **Lyv! by Mymio**. With Lyv! installed beside Yap!, choose **Open Lyv!** in the **MyMio Core** tray menu to launch [its local workspace](http://mymio.localhost:8780/). Yap! opens your existing local voice and video library.
+
+Yap! shortcuts open [Lyv!](http://mymio.localhost:8765/lyv/), [Launchpad](http://mymio.localhost:8765/launchpad/) and the [Trivioza studio](http://mymio.localhost:8765/trivioza/studio/). Use [the Trivioza overlay](http://mymio.localhost:8765/trivioza/) in OBS. Existing chat, counter and countdown sources redirect to Lyv! while activity and Facecast scores stay in Yap!.
+
+When you connect Lyv! to Yap! on this computer, Lyv! can pause or resume the spoken alert queue and mute or unmute playback. The alert controls share only the two switches and product name. Yap! keeps the queue and alert text.
+
+For an announcement or cue, Lyv! can request a private draft from the installed local chat model. You can send up to 600 characters and receive a draft of up to 280 characters. This action never downloads a model, publishes a message or starts speech.
 
 ## Optional OBS audio filters
 
@@ -50,7 +69,11 @@ Larynx v0.1.0 is a separate preview for 64-bit Windows, tested with OBS Studio 3
 
 ## Local data
 
-Mymio stores recordings, profiles, and downloaded models in `data/` by default. Use **My Voices → Import / export ZIP** to back up voice profiles. Diagnostic logs are under `.runtime/logs/`.
+Yap! keeps recordings, profiles, downloaded models and add-ons in `data/` by default. Back up voices with **My Voices → Import / export ZIP**. For a new computer, install a fresh copy of Yap! and import your backup. The `.venv` and `.runtime` folders belong to the original installation. Leave those behind.
+
+## Earlier downloads
+
+The [v0.2.2 ZIP](https://github.com/getmymio/mymio-app/releases/download/v0.2.2/Mymio-0.2.2-source.zip) and its installer use the original **Mymio** name. The current source checkout uses **Yap! by Mymio**. [View the v0.2.2 release](https://github.com/getmymio/mymio-app/releases/tag/v0.2.2)
 
 ## Contributing
 

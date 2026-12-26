@@ -33,7 +33,7 @@ const profile:Tour={
 };
 const reuseRecording:Tour={
   id:'voices-saved-recording',title:'Make a voice from a saved clip',steps:[
-    step('storage','My Voices','Saved recording','Start with the clip you have','Choose Use a saved recording. Mymio opens the voice profile form.'),
+    step('storage','My Voices','Saved recording','Start with the clip you have','Choose Use a saved recording. Yap! opens the voice profile form.'),
     step('route','Reference recording','Voice name','Pick your recording','Check the speaker under Reference recording, then enter a name for this voice.'),
     step('play','Save profile','Private test','Try your new voice','Choose Save voice profile. When the voice is ready, select Test this voice and enter new words.'),
   ],
@@ -62,7 +62,7 @@ const audioReview:Tour={
 const mediaImport:Tour={
   id:'voices-media',title:'Find voices in a video or audio file',steps:[
     step('connect','YouTube link','Speech sample','Choose the source','Copy the share link for one YouTube video or Short and paste it into YouTube video link. A timestamp in the link can set the starting point.'),
-    step('route','Clear speech','Speaker groups','Find clear speaking turns','Start the import. Mymio looks for usable speech and groups it by speaker. A short, clear passage is easiest to check.'),
+    step('route','Clear speech','Speaker groups','Find clear speaking turns','Start the import. Yap! looks for usable speech and groups it by speaker. A short, clear passage is easiest to check.'),
     step('inspect','Import result','My Voices','Check what was saved','Open a saved voice to test it. If a sample needs review, listen to the speaker and check the words first.'),
   ],
 };
@@ -83,7 +83,7 @@ const savedImport:Tour={
 const preview:Tour={
   id:'sandbox-voice',title:'Hear your voice say new words',steps:[
     step('edit','“Welcome back!”','Your message','Write a short test','In Voices, select Text to speech. Type a sentence and choose a saved Voice profile.'),
-    step('wave','Generate preview','Speech','Make the private recording','Choose Generate preview. Mymio checks the message and makes the audio on this computer.'),
+    step('wave','Generate preview','Speech','Make the private recording','Choose Generate preview. Yap! checks the message and makes the audio on this computer.'),
     step('play','Play preview','Listen','Play when ready','Choose Play preview. Change a word and generate again to hear a different reading.'),
   ],
 };
@@ -143,7 +143,7 @@ function studioTour({advanced,root,url}:TourContext):Tour {
     id:'studio-video-export',title:'Put the voiceover on your video',steps:[
       step('route','Video clip','Voiceover','Prepare both parts',advanced?'Keep your video attached and generate the reading in Edit project. Use Compile timeline if you need aligned captions.':'Keep your video attached. In Edit project, generate your voiceover and include timed subtitles if you want captions.'),
       step('timeline','Video preview','Finished scene','Check the picture and words','In Preview & export, play the voiceover with the picture. Check the export options under Finish your video.'),
-      step('storage','Export video','Download MP4','Save the finished video','Choose Export voiceover video. Keep Mymio open until the export finishes, then choose Download MP4.'),
+      step('storage','Export video','Download MP4','Save the finished video','Choose Export voiceover video. Keep Yap! open until the export finishes, then choose Download MP4.'),
     ],
   };
   if(exporting)return {

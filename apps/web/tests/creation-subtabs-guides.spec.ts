@@ -95,7 +95,7 @@ test('listening approval uses a reusable guide and keeps checks pending',async({
   await page.getByRole('button',{name:'Review this voice',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Review A saved voice',exact:true});
   await replay(page,dialog,'voices-import-listening-check');
-  await expect(dialog.getByRole('button',{name:'Confirm this voice is ready',exact:true})).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'Confirm reference',exact:true})).toBeDisabled();
   for(const check of await dialog.getByRole('checkbox').all())await expect(check).not.toBeChecked();
   expect(fixture.requests).toEqual([]);
 });

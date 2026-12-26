@@ -15,7 +15,7 @@ function Label({x,y,children,small=false}:{x:number;y:number;children:string;sma
   return <text className={small?'sa-text sa-secondary':'sa-text'} x={x} y={y}>{children}</text>;
 }
 function Window({x,width,title,icon,children}:{x:number;width:number;title:string;icon:LucideIcon;children:ReactNode}) {
-  return <g transform={'translate('+x+' 8)'}>
+  return <g className="sa-device" transform={'translate('+x+' 8)'}>
     <rect className="sa-window" x="0" y="0" width={width} height="124" rx="8"/>
     <path className="sa-bar" d={'M8 0h'+(width-16)+'q8 0 8 8v19H0V8q0-8 8-8z'}/>
     <g className="sa-toolbar"><Symbol icon={icon} x={10} y={5} size={17}/><text x="34" y="18">{title}</text></g>
@@ -23,7 +23,10 @@ function Window({x,width,title,icon,children}:{x:number;width:number;title:strin
   </g>;
 }
 function Line({d,live=true}:{d:string;live?:boolean}) {
-  return <g><path className="sa-route" d={d}/>{live&&<path className="sa-route-ink" d={d} pathLength={1}/>}</g>;
+  return <g><path className="sa-route" d={d}/>{live&&<>
+    <path className="sa-route-ink" d={d} pathLength={1}/>
+    <path className="sa-packet" d={d} pathLength={100}/>
+  </>}</g>;
 }
 function Arrow({x=287,y=73}:{x?:number;y?:number}) {
   return <g transform={'translate('+x+' '+y+')'}><Line d="M0 0h48"/><path className="sa-arrow" d="m41-5 7 5-7 5"/></g>;
@@ -36,7 +39,7 @@ function Row({x=12,y,w,label,icon,tone='plain'}:{x?:number;y:number;w:number;lab
 function Wave({x,y,w=150,scale=1,quiet=false}:{x:number;y:number;w?:number;scale?:number;quiet?:boolean}) {
   const amplitudes=[4,9,15,7,23,12,5,8,19,27,14,6,3,7,17,12,5,11,24,13,6,4,8,15,9,4,3];
   return <g className={quiet?'sa-wave sa-noise':'sa-wave'} transform={'translate('+x+' '+y+')'}>
-    {amplitudes.map((a,i)=><path key={i} d={'M'+(i*w/(amplitudes.length-1)).toFixed(1)+' '+(-a*.5*scale)+'v'+a*scale}/>)}
+    {amplitudes.map((a,i)=><path key={i} style={{'--sample-delay':(i*.041+.25)+'s'} as CSSProperties} d={'M'+(i*w/(amplitudes.length-1)).toFixed(1)+' '+(-a*.5*scale)+'v'+a*scale}/>)}
   </g>;
 }
 function Pointer({x,y}:{x:number;y:number}) {
@@ -49,17 +52,27 @@ function Checkpoint({x,y}:{x:number;y:number}) {
 }
 
 function Routes({extras}:{extras:boolean}) {
-  return <><Window x={6} width={236} title="Setup route" icon={ListChecks}>
-    <Label x={14} y={51}>Speech essentials</Label><Label x={14} y={72} small>Local engine and speech model</Label>
-    <rect className={'sa-check-box '+(extras?'sa-selected':'')} x={15} y={88} width={17} height={17} rx={3}/>
-    {extras&&<Symbol icon={Check} x={15} y={87} size={18}/>}<Label x={40} y={101}>Include optional tools</Label>
+  return <><Window x={6} width={218} title="Your setup" icon={ListChecks}>
+    <Row x={10} y={37} w={198} icon={Mic} label="Speech essentials" tone="mint"/>
+    <rect className={'sa-check-box '+(extras?'sa-selected':'')} x={13} y={85} width={18} height={18} rx={4}/>
+    {extras&&<Symbol icon={Check} x={14} y={86} size={16}/>}<Label x={39} y={99}>Include optional tools</Label>
+    <Pointer x={extras?27:174} y={extras?97:56}/>
   </Window>
-    <Line d="M243 72h27q12 0 22-12l12-13h39" live={!extras}/>
-    <Line d="M270 72q12 0 22 12l12 13h39" live={extras}/>
-    <g transform="translate(344 15)"><Row x={0} y={14} w={244} icon={Mic} label="Speech essentials" tone={extras?'plain':'mint'}/>
-      <Row x={0} y={64} w={244} icon={Layers} label="Essentials and five extra tools" tone={extras?'mint':'plain'}/>
-      <g transform={'translate(222 '+(extras?69:19)+')'} className="sa-choice-check"><Symbol icon={Check} x={0} y={0} size={19}/></g>
-    </g></>;
+    <Line d="M224 60h57"/>
+    <Line d="M224 102h57" live={extras}/>
+    <Window x={282} width={314} title={extras?'All nine steps':'Four essential steps'} icon={Layers}>
+      <g className="sa-arrival">
+        <Symbol icon={Cpu} x={11} y={42} size={21}/>
+        <Label x={39} y={57}>Local engine and speech model</Label>
+        <g transform="translate(268 39)" className="sa-choice-check"><Symbol icon={Check} x={0} y={0}/></g>
+      </g>
+      <path stroke="#cedcd9" d="M11 73h290"/>
+      <g className="sa-arrival sa-last">
+        {[MessageCircle,Film,Headphones,Captions,Layers].map((icon,i)=>
+          <g key={i} opacity={extras?1:.55}><Symbol icon={icon} x={12+i*23} y={84} size={18}/></g>)}
+        <Label x={139} y={98} small>{extras?'Five extra tools included':'Add more tools later'}</Label>
+      </g>
+    </Window></>;
 }
 function Engine({variant}:{variant:SetupArtVariant}) {
   const blocked=variant==='needs-attention',verified=variant==='ready';
@@ -84,7 +97,7 @@ function Model({variant,alternateSpeech}:{variant:SetupArtVariant;alternateSpeec
     <Window x={345} width={250} title="Model drive" icon={HardDrive}>
       <Row y={37} w={226} icon={ready?FileCheck2:blocked?Wrench:checking?ScanLine:Folder}
         label={ready?'Reuse local files':blocked?'Review model status':checking?'Look for the model':'Save the model files'} tone={ready?'mint':blocked?'amber':'plain'}/>
-      <Symbol icon={HardDrive} x={17} y={78} size={24}/><Label x={49} y={95} small>{ready?'Ready for speech generation':blocked?'Resolve the issue, then retry.':checking?'Wait for the setup check.':'Mymio checks the local files.'}</Label>
+      <Symbol icon={HardDrive} x={17} y={78} size={24}/><Label x={49} y={95} small>{ready?'Ready for speech generation':blocked?'Resolve the issue, then retry.':checking?'Wait for the setup check.':'Yap! checks the local files.'}</Label>
     </Window></>;
 }
 function Replies() {
@@ -123,7 +136,7 @@ function Adviser() {
     <Row y={80} w={237} icon={PencilLine} label="0:03 · Long pause"/>
   </Window><Arrow x={278}/>
     <Window x={343} width={252} title="Speech review adviser" icon={SlidersHorizontal}>
-      <Row y={36} w={228} icon={MousePointer2} label="Request advice"/>
+      <Row y={36} w={228} icon={MousePointer2} label="Request advice"/><Pointer x={194} y={50}/>
       <g className="sa-answer"><Row y={79} w={228} icon={ClipboardList} label="Review suggested settings" tone="mint"/></g>
     </Window></>;
 }
@@ -166,7 +179,7 @@ function Training({variant}:{variant:SetupArtVariant}) {
 }
 type Finish={origin:string;what:string;icon:LucideIcon;destination:string;action:string;next:LucideIcon};
 const nextActions:Partial<Record<SetupArtVariant,Finish>>={
-  test:{origin:'Saved voice',what:'Reference and transcript',icon:UserRound,destination:'Greenroom',action:'Test a sentence privately',next:Headphones},
+  test:{origin:'Saved voice',what:'Reference and transcript',icon:UserRound,destination:'Speech sandbox',action:'Test a sentence privately',next:Headphones},
   record:{origin:'Voice library',what:'Start with a voice source',icon:Folder,destination:'Add a voice',action:'Record, upload or import',next:Mic},
   review:{origin:'Voice library',what:'A saved item to review',icon:FileAudio,destination:'My Voices',action:'Review the suggested item',next:SquarePen},
   profile:{origin:'Saved recording',what:'Transcript available',icon:FileCheck2,destination:'Add a voice',action:'Name your first voice',next:UserRound},
@@ -198,5 +211,5 @@ export function SetupStepArtwork({step,variant,extras,alternateSpeech}:{step:num
     case 7:art=<Training variant={variant}/>;break;
     default:art=<FinishArt variant={variant}/>;
   }
-  return <svg className="sa-diagram" viewBox="0 0 602 140" aria-hidden="true" focusable="false">{art}</svg>;
+  return <svg key={String(extras)+String(alternateSpeech)} className="sa-diagram" viewBox="0 0 602 140" aria-hidden="true" focusable="false">{art}</svg>;
 }

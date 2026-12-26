@@ -4,6 +4,13 @@ dialog.live-chat-dialog:has(.cf-app) {
   max-height: calc(100dvh - 24px);
   overflow: hidden;
 }
+/* The importer asks for a single source. Reserve the wide layout for scanning and review. */
+dialog.live-chat-dialog:has(.cf-app :is(.cf-start, .cf-vod-shell)) {
+  width: min(700px, calc(100vw - 40px));
+}
+dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-heading .eyebrow {display:none}
+.cf-app:has(.cf-start, .cf-vod-shell) {height:auto}
+.cf-app:has(.cf-start) .cf-toolbar {display:none}
 dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-heading {
   padding: 12px 20px;
 }
@@ -123,7 +130,7 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
 .cf-app .cf-drop:hover:enabled,
 .cf-app a.cf-primary:hover {
   background: var(--accent);
-  color: #15191e;
+  color: var(--accent-ink);
   font-weight: 700;
   min-height: 38px;
   padding: 8px 16px;
@@ -191,11 +198,20 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
   cursor: pointer;
   padding: 10px 0 5px;
 }
+.cf-app details > summary::before {
+  margin-inline-end: 6px;
+}
 .cf-app progress {
   accent-color: var(--accent);
   width: min(440px, 100%);
   height: 10px;
 }
+.cf-review-count {display:grid;gap:4px;font-variant-numeric:tabular-nums}
+.cf-review-count progress {display:block;width:100%;height:6px}
+.cf-app .cf-list button[aria-current="true"] {box-shadow:inset 3px 0 var(--accent)}
+.cf-score-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.cf-score-options button {padding:6px;min-height:32px}
+.cf-app .cf-numbers input[aria-invalid="true"] {border-color:var(--accent)}
 .cf-toolbar {
   padding-bottom: 9px;
   border-bottom: 1px solid var(--border);
@@ -209,6 +225,130 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
 .cf-toolbar .cf-tabs {
   flex-shrink: 0;
 }
+.cf-app .cf-detail .cf-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+}
+.cf-app .cf-detail .cf-tabs button {font-size:clamp(11px,.8vw,12px)}
+.cf-app .cf-fx, .cf-app .cf-fx section {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:10px;
+}
+.cf-fx section {padding-top:12px;border-top:1px solid var(--border)}
+.cf-app .cf-fx h4 {margin-top:0}
+.cf-fx-compare button {flex:1}
+.cf-fx .cf-fx-value {font-variant-numeric:tabular-nums;color:var(--accent)}
+.cf-fx-grid, .cf-fx-looks {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.cf-app .cf-fx-grid button {padding:6px 2px}
+.cf-app .cf-fx-looks button {padding:3px 3px 5px;flex-direction:column;gap:4px;font-size:11px}
+.cf-fx-looks canvas {display:block;width:100%;height:auto;border-radius:5px;background:var(--panel-raised)}
+.cf-fx-looks button[aria-pressed=true] {outline:1px solid var(--accent)}
+.cf-app .cf-save {margin-left:auto}
+.cf-ruler .cf-cue {
+  pointer-events:none;position:absolute;top:-1px;
+  border-top:6px solid var(--accent);border-inline:4px solid transparent;transform:translateX(-50%);
+}
+.cf-app .cf-detail .cf-tabs button {padding-inline: 4px; flex: 1 0 auto;}
+.cf-screens, .cf-sequence {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 10px;
+  font-size: 12px;
+}
+.cf-screen-pair, .cf-screen-parts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0,1fr);
+  gap: 6px;
+}
+.cf-app .cf-screen-parts button { padding-inline: 4px; }
+.cf-app .cf-screens input[type="color"] { padding: 3px; cursor: pointer; }
+.cf-app .cf-screens input[hidden] { display: none; }
+.cf-screens [role="alert"] { color: var(--accent); }
+.cf-sequence .cf-control > :not(input) { flex: none; white-space: nowrap; }
+.cf-screen-view {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0b0e11;
+  pointer-events: none;
+}
+.cf-screen-view img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cf-sub-editor { border:0; margin:0; padding:0; }
+.cf-sub-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; font-size:12px; }
+.cf-sub-grid .cf-sub-off { padding:22px 14px; border:1px dashed var(--border); border-radius:10px; display:grid; gap:8px; }
+.cf-sub-off svg { color:var(--accent); }
+.cf-sub-editor [role="alert"] { color:var(--accent); position:sticky; top:0; padding:6px; background:var(--panel-raised); z-index:1; }
+.cf-sub-nav, .cf-sub-pair, .cf-sub-presets, .cf-sub-color, .cf-sub-position, .cf-sub-compass {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px;
+}
+.cf-sub-nav { grid-template-columns:32px minmax(0,1fr) 32px; gap:4px; }
+.cf-sub-modes {display:flex; gap:5px;}
+.cf-app .cf-sub-modes button {padding:5px;}
+.cf-sub-modes button[aria-pressed] {flex:1;}
+.cf-sub-clock { display:grid; gap:4px; }
+.cf-sub-nav select { text-overflow:ellipsis; }
+.cf-sub-lane:empty {display:none;}
+.cf-sub-strip {
+  position:relative;
+  height:30px;
+  background:var(--cf-panel);
+  border:1px solid var(--border);
+  border-radius:5px;
+  overflow:hidden;
+  cursor:text;
+  touch-action:none;
+  user-select:none;
+}
+.cf-sub-strip > * {position:absolute; pointer-events:none;}
+.cf-sub-strip span {
+  top:4px;bottom:4px;overflow:hidden;
+  color:var(--accent-ink);background:var(--accent);border-right:1px solid var(--panel);
+  white-space:nowrap;text-indent:3px;font-size:11px;line-height:20px;
+}
+.cf-sub-strip span[data-hidden="true"] {opacity:.35;text-decoration:line-through;}
+.cf-sub-strip b {top:0;bottom:0;border:2px solid var(--accent);min-width:2px;background:var(--cf-active);}
+.cf-sub-strip i {top:0;bottom:0; width:2px;background:white;box-shadow:0 0 0 1px #0008;}
+.cf-sub-history { display:flex; gap:2px; }
+.cf-app .cf-sub-history button { padding:4px 6px; min-height:27px; }
+.cf-app .cf-sub-nav button { padding:2px; }
+.cf-app .cf-sub-editor .cf-sub-pair button { padding:5px; }
+.cf-sub-words { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+.cf-app .cf-sub-words button { font-size:14px; padding:5px 9px; overflow-wrap:anywhere; }
+.cf-sub-words button[data-active="true"] { box-shadow:inset 0 -2px var(--accent); }
+.cf-sub-words i { border-radius:50%; width:9px; height:9px; flex:none; }
+.cf-sub-hidden { text-decoration:line-through; opacity:.68; }
+.cf-app .cf-sub-pair .cf-sub-clock button, .cf-app .cf-sub-follow { min-height:25px; font-size:11px; padding:3px 6px; }
+.cf-app .cf-sub-grid input[type="color"] { padding:2px; height:34px; cursor:pointer; }
+.cf-app .cf-sub-grid input[type="file"] { font-size:11px; }
+.cf-sub-editor .cf-sub-color { grid-template-columns:1fr auto; align-items:stretch; }
+.cf-sub-presets,.cf-sub-compass { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.cf-app .cf-sub-presets button { flex-direction:column; gap:3px; padding:6px 4px; font-size:11px; }
+.cf-sub-presets span { font-size:17px; line-height:1.25; text-shadow:0 1px 3px #000; padding:1px 4px; border-radius:3px; }
+.cf-sub-position { grid-template-columns:108px 1fr; align-items:center; gap:14px; }
+.cf-sub-position .cf-sub-grid { gap:2px; }
+.cf-sub-position small { text-transform:capitalize; }
+.cf-sub-compass { padding:4px; border:1px solid var(--border); border-radius:9px; gap:2px; }
+.cf-app .cf-sub-compass button { padding:4px; min-height:27px; border-radius:4px; }
+.cf-sub-compass i { width:14px; height:4px; background:currentColor; border-radius:2px; opacity:.35; }
+.cf-sub-compass button[aria-pressed="true"] i { opacity:1; }
+.cf-replay,.cf-replay details[open] {display: grid;gap: 9px;}
+.cf-replay .cf-row > label {flex:1;}
+.cf-replay details > * + * {margin-block:0;}
+.cf-chat-styles {display:grid; grid-template-columns:repeat(3,1fr);gap:5px;}
+.cf-chat-styles button {padding:6px 3px;font-size:11px;}
+.cf-chat-styles i {width:7px;height:7px;flex-shrink:0;border-radius:50%;}
+.cf-replay .cf-message {justify-content:flex-start;text-align:left;}
+.cf-message time {color:var(--muted);font-variant-numeric:tabular-nums;}
+.cf-message span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .cf-source select {
   width: auto;
   max-width: 235px;
@@ -237,22 +377,109 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
 .cf-processing h3 {
   font-size: 23px;
 }
+.cf-app .cf-start {
+  width:100%;
+  max-width:none;
+  padding:clamp(24px,5vh,48px) 24px;
+  gap:12px;
+  background:var(--cf-panel);
+  border:1px dashed var(--border);
+  border-radius:8px;
+}
+.cf-start > svg {color:var(--accent)}
+.cf-start .cf-import-hints {display:grid;gap:4px}
+.cf-start .cf-source-actions {margin:8px 0}
+.cf-app .cf-start.dragging {background:var(--cf-active);border-color:var(--accent)}
+.cf-footer .cf-source-actions .cf-drop {
+  background:var(--cf-panel);
+  border:1px solid var(--border);
+  color:var(--text);
+  min-height:34px;
+  font-weight:580;
+}
+.cf-footer .cf-source-actions .cf-drop:hover:enabled {background:var(--panel-raised);color:var(--text)}
+.cf-app .cf-footer .cf-primary {min-width:130px}
+.cf-app .cf-block-reason {color:var(--accent);text-align:left;flex:1;max-width:640px}
+.cf-footer>button {flex-shrink:0}
 .cf-start p,
 .cf-processing p {
   font-size: 14px;
   max-width: 440px;
 }
-.cf-start .cf-drop {
+.cf-start .cf-source-actions {justify-content:center}
+.cf-start .cf-drop,
+.cf-start .cf-vod-button {
   padding: 14px 32px;
   font-size: 14px;
 }
+.cf-vod-shell {
+  display: flex;
+  flex: 1;
+  padding: 12px;
+}
+.cf-vod {
+  width: min(100%, 555px);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cf-vod h3 {font-size: 21px}
+.cf-vod > button {align-self: flex-start}
+.cf-vod-range {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr 1fr;
+  gap: 12px;
+}
+.cf-vod-chat {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--cf-panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.cf-vod-chat small {display:flex; gap:7px; align-items:center}
+.cf-vod-chat svg {flex-shrink:0}
+.cf-vod .cf-primary {min-width:140px}
+.cf-clip-access summary {cursor:pointer;font-weight:600}
+.cf-clip-access p {margin:8px 0}
+.cf-app .cf-start .cf-source-actions button {padding:11px 17px;font-size:14px}
+dialog.live-chat-dialog:has(.cf-library) {width:min(1000px,calc(100vw - 48px))}
+.cf-app:has(.cf-library) {height:min(700px,calc(100dvh - 160px))}
+.cf-library {
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+  height:100%;
+  min-height:0;
+}
+.cf-library header {padding-bottom:12px;border-bottom:1px solid var(--border)}
+.cf-library .cf-library-search {display:flex;flex-direction:row;position:relative;align-items:center}
+.cf-library-search svg {position:absolute;left:10px;color:var(--muted)}
+.cf-app .cf-library-search input {width:260px;padding-left:32px}
+.cf-library-list {flex:1;border-block:1px solid var(--border)}
+.cf-library-list article {padding:13px 4px}
+.cf-library-list article + article {border-top:1px solid var(--border)}
+.cf-library-list article:hover {background:var(--cf-panel)}
+.cf-library-list video {display:block;max-width:100%;max-height:300px;margin:12px auto 0;border-radius:8px;background:#101014}
+.cf-library-list article .cf-row {gap:10px}
+.cf-library-list article button[aria-expanded] {min-width:82px;font-variant-numeric:tabular-nums}
+.cf-library-list article span {font-size:12px;color:var(--muted)}
+.cf-library-info {flex:1 1 240px;overflow-wrap:anywhere}
+.cf-library-info small {margin-top:3px}
+.cf-library-message {padding:12px 14px;border-radius:8px;background:var(--cf-panel)}
+.cf-library-message p {margin-top:4px}
+.cf-library-empty {display:grid;gap:10px;justify-items:center;margin:auto;text-align:center;overflow-wrap:anywhere}
+.cf-library-empty svg {color:var(--muted)}
+.cf-footer .cf-source-actions {flex-shrink:0}
 .cf-app .cf-error,
 .cf-app [role='alert'] {
-  color: #ffbd9f;
+  color: var(--ui-error);
 }
 .cf-error {
   padding: 5px 10px;
-  background: #ee80331c;
+  background: var(--ui-error-bg);
   border-radius: 8px;
   max-height: 75px;
   overflow: auto;
@@ -263,19 +490,23 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
 .cf-config {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
-  gap: clamp(18px, 3vw, 48px);
-  padding: 10px 16px;
-  align-items: start;
+  grid-template-rows:minmax(0,1fr);
+  min-height:0;
+  flex:1;
+  gap: 12px;
+  padding: 2px 0;
 }
+.cf-config>section {padding:8px 14px 18px 4px;scrollbar-gutter:stable}
+.cf-config>section>* {flex-shrink:0}
 .cf-config section,
 .cf-detail .cf-scroll {
   display: flex;
   flex-direction: column;
   gap: 13px;
 }
-.cf-config section + section {
+.cf-config >section + section {
   border-left: 1px solid var(--border);
-  padding-left: clamp(18px, 3vw, 48px);
+  padding-left: clamp(16px, 2vw, 28px);
 }
 .cf-config .cf-numbers label,
 .cf-caption label,
@@ -292,9 +523,39 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
   padding: 4px 8px;
   min-height: 28px;
 }
-.cf-chips button {
-  border-radius: 18px;
-  min-height: 32px;
+.cf-app .cf-chips button {
+  border-radius:6px;
+  min-height:32px;
+  background:transparent;
+}
+.cf-app .cf-chips button[aria-pressed="true"] {
+  color:var(--text);
+  background:var(--cf-active);
+  border-color:color-mix(in srgb, var(--accent) 30%,var(--border));
+}
+.cf-app .cf-chips button[aria-pressed="true"] svg {color:var(--accent)}
+.cf-app .cf-chips button:hover:enabled {border-color:var(--accent)}
+.cf-app .cf-chips button svg {flex:none}
+.cf-app .cf-chips button:not([aria-pressed="true"])::before {
+  content:"";box-sizing:border-box;flex:none;width:13px;height:13px;border:1px solid var(--muted);border-radius:3px;
+}
+@media(prefers-reduced-motion:reduce) {
+  .cf-app :is(button,a) {transition:none}
+}
+.cf-modes button {
+  flex: 1 1 120px;
+}
+.cf-twitch {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cf-chat-status {
+  padding: 9px 12px;
+  background: var(--cf-active);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.cf-chat-status b {
+  color: var(--accent);
 }
 .cf-shape i {
   display: inline-block;
@@ -322,20 +583,20 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
   width: 34px;
 }
 .cf-presets .cf-screen {
-  fill: #9aaac0;
+  fill: var(--muted);
 }
 .cf-presets .cf-camera {
-  fill: #fdb692;
+  fill: var(--accent);
 }
 .cf-presets .cf-camera2 {
-  fill: #cd926f;
+  fill: color-mix(in srgb, var(--accent) 50%, var(--panel));
 }
 .cf-presets .cf-chat {
-  fill: #92caba;
+  fill: var(--ui-success);
 }
 .cf-presets .cf-object {
-  fill: #a7bbdd;
-  stroke: white;
+  fill: var(--text);
+  stroke: var(--panel);
   stroke-width: 1.5;
 }
 .cf-footer {
@@ -407,10 +668,10 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
   color: var(--text);
 }
 .cf-app .accepted {
-  color: #91dbbd;
+  color: var(--ui-success);
 }
 .cf-app .rejected {
-  color: #e7ae9f;
+  color: var(--ui-error);
 }
 .cf-stage {
   position: relative;
@@ -431,6 +692,7 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
   opacity: 0;
   pointer-events: none;
 }
+html[data-yap-theme=light] .cf-stage {color:var(--accent-ink)}
 .cf-picture {
   position: relative;
   overflow: hidden;
@@ -460,15 +722,53 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
   outline-offset: -2px;
   box-shadow: inset 0 0 0 3px #171a1e5e;
 }
-.arrange .cf-outline.selected:after {
-  content: '';
+.cf-outline.selected [data-corner] {
   position: absolute;
-  bottom: 0;
-  right: 0;
-  width: 12px;
-  height: 12px;
+  pointer-events: auto;
+  width: 13px;
+  height: 13px;
+  border: 1px solid #25150e;
+  border-radius: 3px;
   background: #ff9e76;
 }
+.cf-outline [data-corner='se'] {bottom:0;right:0;cursor:nwse-resize;}
+.cf-outline [data-corner='sw'] {bottom:0;left:0;cursor:nesw-resize;}
+.cf-outline [data-corner='ne'] {top:0;right:0;cursor:nesw-resize;}
+.cf-outline [data-corner='nw'] {top:0;left:0;cursor:nwse-resize;}
+.cf-layers, .cf-library, .cf-tracking, .cf-scan-layers[open],
+.cf-library details[open], .cf-layers details[open] {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:9px;
+}
+.cf-box-fields {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
+.cf-app .cf-box-fields input[type="number"] {padding-inline:4px;}
+.cf-layer-picker, .cf-tracking {
+  padding:10px;
+  border:1px solid var(--border);
+  background:var(--cf-panel);
+  border-radius:10px;
+}
+.cf-layers h4,.cf-tracking h4 {margin:0;}
+.cf-tracking span {color:var(--accent);font-size:12px;}
+.cf-placement {display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;}
+.cf-placement small {margin-top:5px;}
+.cf-anchor-grid {display:grid;grid-template-columns:repeat(3, 29px);gap:3px;}
+.cf-app .cf-anchor-grid button {min-height:29px; padding:0; border-radius:5px;}
+.cf-anchor-grid i {width:6px;height:6px;background:currentColor;border-radius:2px;}
+.cf-layout-item {display:flex;}
+.cf-layout-item button:first-child {overflow-wrap:anywhere;}
+.cf-layout-item button+button {padding-inline:5px;}
+.cf-app .cf-wire {position:relative;margin:auto;max-width:100%;background:#080c10;}
+.cf-app .cf-wire button {
+  position:absolute;min-height:0; padding:0; border-radius:2px;cursor:move;touch-action:none;user-select:none;
+  background:var(--panel-raised); overflow:hidden;
+}
+.cf-wire .cf-outline.selected {inset:0;border:0;}
+.cf-wire .cf-outline.selected [data-corner] {width:8px;height:8px;border-radius:1px;}
+.cf-app .cf-wire button[aria-pressed='true'] {background:color-mix(in srgb,var(--accent) 18%,var(--panel-raised));}
+.cf-detail .cf-presets {grid-template-columns:repeat(4,minmax(0,1fr));}
+.cf-detail .cf-presets button {padding:5px 2px;min-height:52px;gap:3px;}
 .cf-control {
   font-variant-numeric: tabular-nums;
   font-size: 12px;
@@ -499,14 +799,14 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
   font-size: 14px;
 }
 .cf-decide .cf-yes {
-  background: #a7e5ca;
-  color: #152921;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .cf-decide .cf-yes:hover:enabled {
-  background: #c1f3dd;
+  background: var(--accent-hover);
 }
 .cf-decide .cf-no {
-  color: #f4b59f;
+  color: var(--ui-error);
 }
 .cf-app kbd {
   background: transparent;
@@ -530,8 +830,33 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
 .cf-detail .cf-scroll > * + * {
   margin-top: 10px;
 }
-.cf-detail .cf-scroll > h3 {
+.cf-detail .cf-clip-title {
+  display: grid;
+  gap: 6px;
+}
+.cf-detail .cf-clip-title h3 {
   font-size: 15px;
+}
+.cf-detail .cf-clip-title textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  resize: vertical;
+  min-height: 58px;
+  padding: 8px 10px;
+  background: var(--panel-raised);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.cf-detail .cf-clip-title textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.cf-detail .cf-clip-title .cf-wrap small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 .cf-signals {
   display: flex;
@@ -579,11 +904,16 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
   width: 100%;
 }
 .cf-results {
-  padding: 10px 10px 24px;
+  padding: 0 10px 24px;
 }
-.cf-results > .cf-between {
-  margin-bottom: 16px;
+.cf-app .cf-result-header {
+  position:sticky;top:0;z-index:1;flex-wrap:wrap;
+  background:var(--panel-raised);padding:12px 14px;
+  border-radius:8px;border:1px solid var(--border);margin-bottom:12px;
 }
+.cf-result-header>div {flex:1;min-width:220px}
+.cf-export-state {min-width:64px;font-size:12px;font-weight:600;color:var(--accent)}
+.cf-export-state.ready {color:var(--ui-success)}
 .cf-export-item {
   border-top: 1px solid var(--border);
   padding: 12px 0;
@@ -619,6 +949,7 @@ dialog.live-chat-dialog:has(.cf-app) .live-chat-dialog-content {
   .cf-detail {
     padding-left: 8px;
   }
+  .cf-app .cf-detail .cf-tabs button { font-size:11px; padding-inline:2px; }
   .cf-config .cf-presets {
     grid-template-columns: repeat(3, 1fr);
   }

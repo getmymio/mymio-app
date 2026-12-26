@@ -6,6 +6,7 @@ import {appUrl} from '@/lib/application';
 import {useAddOns} from './add-ons-context';
 import {useHeart} from './heart-context';
 import {CameraStudio} from './camera-studio';
+import {FacecastGameTools} from './facecast-scoreboard';
 import './streamer-facecast.css';
 
 function FacecastAvailability({extension, version, checking}: {extension?: Extension; version: 'V1' | 'V2'; checking: boolean}) {
@@ -100,6 +101,7 @@ export function StreamerFacecast(){
         <a className="button" href={facecastV2+'?workspace=effects'} target="_blank" rel="noopener noreferrer">Open V2 camera effects <ExternalLink size={14} aria-hidden="true"/></a>
       </div>
     </section> : <FacecastAvailability extension={v2} version="V2" checking={checking}/>}
+    <FacecastGameTools/>
     <details className="panel facecast-entry-shared-help facecast-entry-help">
       <summary>Use a webcam already open in OBS</summary>
       <p>In OBS, open the gear next to <strong>Start Virtual Camera</strong>. Set <strong>Output Type</strong> to <strong>Source</strong> and choose your physical webcam. This keeps the Facecast output out of its own camera feed.</p>

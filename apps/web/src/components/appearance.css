@@ -1,0 +1,97 @@
+:root {
+  --console-sample-bg:#111519; --console-sample-accent:#7ce3c0;
+  --warm-sample-bg:#1d1918; --warm-sample-accent:#ffad8e;
+  --light-sample-bg:#f5f6f3; --light-sample-accent:#04665e;
+}
+/* Scope tool colors to the workspace. The OBS output runs on a separate canvas. */
+.workspace[data-interface-mode] {
+  --bg: var(--console-sample-bg);
+  --panel: #191e23;
+  --panel-raised: #21282e;
+  --border: #343d45;
+  --muted: #aab8c0;
+  --text: #f4f5f3;
+  --accent: var(--console-sample-accent);
+  --accent-ink: #0a2a21;
+  --accent-soft: #183a33;
+  --accent-hover: #9af2d3;
+  --accent-edge: #417966;
+  --rail: #0d1114;
+  --quiet: #93a3ad;
+  --ui-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --ui-field: #101519;
+  --ui-field-border: #596873;
+  --ui-hover: #293239;
+  --ui-success: #a0eed5;
+  --ui-success-bg: #162e29;
+  --ui-success-border: #406e60;
+  --ui-warning: #ffd593;
+  --ui-warning-bg: #33291c;
+  --ui-warning-border: #967347;
+  --ui-error: #ffbbb4;
+  --ui-error-bg: #392326;
+  --ui-error-border: #aa696d;
+  --console-fog: rgb(2 8 12 / 68%);
+  --canvas-text: #d6dfe8;
+  --canvas-bg: #1c232a;
+}
+html[data-yap-theme=warm] .workspace[data-interface-mode] {
+  --bg:var(--warm-sample-bg); --rail:#171312; --panel:#26211f; --panel-raised:#332c29;
+  --border:#50443f; --muted:#c8b8ad; --text:#fff7ed; --quiet:#b4a69b;
+  --accent:var(--warm-sample-accent); --accent-ink:#361b13; --accent-soft:#4a3028;
+  --accent-hover:#ffc2a8; --accent-edge:#965f4d;
+  --ui-field:#1c1715; --ui-field-border:#78675d; --ui-hover:#403530;
+  --ui-success:#b6e5bc; --ui-success-bg:#26332a; --ui-success-border:#597963;
+  --console-fog:rgb(15 8 5 / 70%);
+}
+html[data-yap-theme=light] .workspace[data-interface-mode] {
+  color-scheme:light;
+  --bg:var(--light-sample-bg); --rail:#edf0eb; --panel:#fff; --panel-raised:#f0f3ef;
+  --border:#cdd5ce; --muted:#47595a; --text:#162828; --quiet:#526364;
+  --accent:var(--light-sample-accent); --accent-ink:#fff; --accent-soft:#d9eee8;
+  --accent-hover:#074f4a; --accent-edge:#64968c; --green:#126451;
+  --ui-field:#fff; --ui-field-border:#83918e; --ui-hover:#e2e9e4;
+  --ui-success:#145c42; --ui-success-bg:#e5f4e8; --ui-success-border:#93bca1;
+  --ui-warning:#75410e; --ui-warning-bg:#fff4e1; --ui-warning-border:#cca366;
+  --ui-error:#982d34; --ui-error-bg:#ffedeb; --ui-error-border:#ce8883;
+  --console-fog:rgb(22 40 40 / 42%);
+}
+.workspace[data-interface-mode] {background:var(--bg); color:var(--text)}
+.workspace .main-shell, .workspace .main-shell > main {background:var(--bg)}
+.workspace :is(.local-pill,.panel,.tool-panel,.brand,.icon-button,dialog) {color:var(--text)}
+.workspace :is(.panel,.tool-panel) {background-color:var(--panel); border-color:var(--border)}
+.workspace :is(.panel-header,.panel-title) {border-color:var(--border)}
+.workspace .icon-button {color:var(--muted)}
+.workspace .icon-button[aria-expanded=true] {color:var(--accent); background-color:var(--accent-soft)}
+.workspace .theme-picker {position:relative; flex:none}
+.workspace .theme-popup {
+  position:absolute; z-index:80; top:calc(100% + 6px); right:0; width:268px;
+  padding:8px; background:var(--panel); color:var(--text);
+  border:1px solid var(--border); border-radius:12px;
+  box-shadow:0 12px 32px rgb(0 0 0 / 16%);
+}
+.theme-popup > strong {display:block; font-size:13px; padding:6px 10px 10px; color:var(--muted)}
+.theme-options {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr)); gap:16px; max-width:940px}
+.workspace .theme-options > button {
+  display:grid; grid-template-columns:1fr auto; align-items:center; gap:12px; padding:14px; text-align:left;
+  font-weight:600; font-size:15px; line-height:1.5; color:var(--text); background:var(--panel);
+  border:1px solid var(--border); border-radius:var(--ui-radius); cursor:pointer;
+}
+.workspace .theme-options > button[aria-pressed=true] {background:var(--accent-soft); border-color:var(--accent)}
+.workspace .theme-options > button:hover {background-color:var(--ui-hover); border-color:var(--ui-field-border)}
+.workspace .theme-options > button small {display:block; font-weight:400; color:var(--muted); font-size:13px}
+.workspace .theme-options > button > svg:last-child {color:var(--accent)}
+.workspace .theme-sample {display:block; width:100%; height:68px; grid-column:1/-1; border-radius:6px; border:1px solid rgb(128 128 128 / 24%)}
+[data-option=console] .theme-sample {background:var(--console-sample-bg); color:var(--console-sample-accent)}
+[data-option=warm] .theme-sample {background:var(--warm-sample-bg); color:var(--warm-sample-accent)}
+[data-option=light] .theme-sample {background:var(--light-sample-bg); color:var(--light-sample-accent)}
+.theme-popup .theme-options {grid-template-columns:1fr; gap:2px}
+.workspace .theme-popup .theme-options button {
+  grid-template-columns:42px 1fr 18px; padding:8px; border-color:transparent;
+  gap:10px; font-size:14px; border-radius:6px;
+}
+.workspace .theme-popup .theme-options button[aria-pressed=true] {border-color:transparent}
+.workspace .theme-popup .theme-sample {height:34px; grid-column:1; padding-inline:3px}
+.workspace .theme-popup .theme-options small {font-size:12px}
+.workspace .theme-popup .theme-sample path {stroke-width:4}
+.workspace .theme-picker:has(.theme-popup), .workspace header.topbar:has(.theme-popup) {z-index:90; overflow:visible; position:relative}

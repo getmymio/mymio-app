@@ -6,6 +6,8 @@ import {
   full,
   initialSpec,
   layout,
+  reframe,
+  mergeScenes,
   layouts,
   paintPanel,
   panel,
@@ -148,6 +150,60 @@ test('cutting entirely between tracking samples interpolates both new endpoints'
   }
   expect(cropScene(original, 3601, 3609).track).toEqual(original.track);
   expect(original).toEqual(shot());
+});
+
+test('camera layers interpolate independently, survive trimming and allow a fixed duplicate', () => {
+  const scene: Scene = {...shot(), camera_tracks:{
+    camera:[{time:3601,...right},{time:3609,...left}],
+    camera2:[{time:3601,...left},{time:3609,...right}],
+  }};
+  expect(region(scene,'camera',3605)).toEqual(middle);
+  expect(region(scene,'camera',3605,false)).toEqual(left);
+  const cut=cropScene(scene, 3603, 3607);
+  expect(cut.camera_tracks?.camera?.map(p=>p.time)).toEqual([3603,3607]);
+  expect(region(cut,'camera2',3604)).toEqual({x:0.1875,y:0.28125,w:0.34375,h:0.40625});
+  expect(region(cut,'camera',3604)).toEqual({x:0.3125,y:0.46875,w:0.40625,h:0.34375});
+  expect(scene.camera_tracks?.camera?.[0].time).toBe(3601);
+});
+
+test('camera framing follows the source through a preset and orientation change', () => {
+  const wide = reframe('duo','landscape',[{...panel('camera'),zoom:1.6,focus_y:.3,follow:false},panel('screen')]);
+  expect(wide[0]).toEqual(panel('screen',0,0,.69,1));
+  expect(wide[1]).toMatchObject({source:'camera',x:.69,zoom:1.6,focus_y:.3,follow:false});
+  expect(reframe('host','vertical',wide)[0]).toMatchObject({source:'camera',w:1,zoom:1.6,focus_y:.3,follow:false});
+});
+
+test('camera and subject motion survive splitting and merging scenes, including a jump cut',()=>{
+  const scene: Scene = {...shot(), camera_tracks:{camera:[{time:3600,...left},{time:3610,...right}]}};
+  const a=cropScene(scene,3600,3605);
+  const b=cropScene(scene,3605,3610);
+  const joined=mergeScenes(a,b);
+  for(const t of [3600,3603,3605,3607,3610]) {
+    for(const source of ['camera','object'] as const) {
+      const actual=region(joined,source,t)!,expected=region(scene,source,t)!;
+      for(const k of ['x','y','w','h'] as const) expect(actual[k]).toBeCloseTo(expected[k],10);
+    }
+  }
+  const cut=mergeScenes(a,{...b,regions:{camera:right},camera_tracks:undefined});
+  expect(region(cut,'camera',3605)).toEqual(right);
+  expect(region(cut,'camera',3604)?.x).toBeCloseTo(.2,3);
+});
+
+test('camera layout library applies placement without replacing scene detections',()=>{
+  const clip=candidate();
+  const cfg=startConfig(4000,1);
+  cfg.custom_panels=[panel('screen'),{...panel('camera2',0.2,0.1,0.25,0.4),zoom:1.4,focus_x:0.1}];
+  const spec=initialSpec(clip,cfg,'square','center');
+  expect(spec.panels[1]).toMatchObject({source:'camera2',x:0.2,zoom:1.4,focus_x:0.1});
+  expect(spec.scenes[1].regions.camera2).toEqual(left);
+});
+
+test('camera layer zoom and subject anchor determine the cover crop in source coordinates',()=>{
+  const draws:number[][]=[];
+  const ctx={canvas:{width:400,height:400},drawImage:(_:unknown,...args:number[])=>draws.push(args)} as unknown as CanvasRenderingContext2D;
+  const video={videoWidth:1600,videoHeight:900} as HTMLVideoElement;
+  paintPanel(ctx,video,{...panel('camera'),zoom:2,focus_x:1,focus_y:0},{x:.25,y:0,w:.5,h:.5});
+  expect(draws[0]).toEqual([975,0,225,225,0,0,400,400]);
 });
 
 test('manual trims preserve accepted layout and audio, discard empty scenes and retain absolute cuts', () => {

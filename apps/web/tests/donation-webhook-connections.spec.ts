@@ -167,7 +167,7 @@ test('a running Heart from before the Polish integrations prompts for a restart'
   await page.goto(prefix+'/streamer/?tab=connections');
   await page.getByRole('button',{name:'Set up Tipped',exact:true}).click();
   const dialog=page.getByRole('dialog');
-  await expect(dialog.getByRole('status')).toHaveText('Restart Mymio to load Tipped.');
+  await expect(dialog.getByRole('status')).toHaveText('Restart Yap! to load Tipped.');
   await expect(dialog.getByLabel('Private webhook key')).toHaveCount(0);
   expect(requests).toEqual([]);
 });

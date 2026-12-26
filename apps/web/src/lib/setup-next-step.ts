@@ -32,7 +32,7 @@ export function nextVoiceStep(profiles:Profile[],references:Reference[],checkpoi
     const suggested=ready.length===1||ready.length<profiles.length?ready[0].profile:null;
     if(suggested)query.set('voice',suggested.id);
     return {href:'/sandbox/?'+query, label:'Test a saved voice privately',
-      message:suggested?`Hear ${suggested.name} in the Greenroom before using it live.`:'Choose a saved voice in the Greenroom to hear a private test.'};
+      message:suggested?`Hear ${suggested.name} in Speech sandbox before using it live.`:'Choose a saved voice in Speech sandbox to hear a private test.'};
   }
   if(libraryError)return {href:'/voices/',label:'Open My Voices',message:'Open My Voices to check your saved recordings and profiles.'};
   const repair=choices[0];

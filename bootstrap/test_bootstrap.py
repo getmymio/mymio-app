@@ -29,6 +29,51 @@ def installer() -> Installer:
 
 
 class BootstrapTests(unittest.TestCase):
+    def test_source_setup_falls_back_when_system_node_has_no_usable_npm(self):
+        from setup_gui import NODE_VERSION
+        import platform
+        system = {'Windows': 'win', 'Darwin': 'darwin', 'Linux': 'linux'}[platform.system()]
+        machine = 'arm64' if platform.machine().lower() in {'arm64', 'aarch64'} else 'x64'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'Yap! first install'
+            public = root / 'public/node'
+            public.parent.mkdir(parents=True)
+            public.touch()
+            private = root / 'node' / f'node-v{NODE_VERSION}-{system}-{machine}' / ('node.exe' if os.name == 'nt' else 'bin/node')
+            private.parent.mkdir(parents=True)
+            private.touch()
+            npm = private.parent / ('node_modules/npm/bin/npm-cli.js' if os.name == 'nt' else '../lib/node_modules/npm/bin/npm-cli.js')
+            npm.parent.mkdir(parents=True)
+            npm.touch()
+            setup = installer()
+            setup.run = Mock(return_value='v22.22.0')
+            with patch('setup_gui.RUNTIME', root), patch('setup_gui.shutil.which', return_value=str(public)), \
+                    patch('setup_gui.urlopen', side_effect=AssertionError('Should reuse private Node')):
+                self.assertEqual(setup.node(), private)
+                public_npm = public.parent / ('node_modules/npm/bin/npm-cli.js' if os.name == 'nt' else '../lib/node_modules/npm/bin/npm-cli.js')
+                public_npm.parent.mkdir(parents=True)
+                public_npm.touch()
+                self.assertEqual(setup.node(), public)
+
+    def test_repair_uses_the_workspace_on_this_machine(self):
+        from setup_gui import installation_ready
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'Yap! voices'
+            live = root / 'apps/live/out/voices/index.html'
+            python = root / '.venv/python'
+            marker = root / '.runtime/installed.json'
+            for file in (python, marker, live):
+                file.parent.mkdir(parents=True)
+                file.touch()
+            marker.write_text('{"engine":false}')
+            self.assertTrue(installation_ready(root, python))
+            marker.write_text('{broken')
+            self.assertFalse(installation_ready(root, python))
+            marker.write_text('{"engine":true,"engine_id":"omnivoice"}')
+            self.assertTrue(installation_ready(root, python))
+            live.unlink()
+            self.assertFalse(installation_ready(root, python))
+
     def test_old_speech_install_needs_omnivoice_upgrade_without_forcing_workspace_only(self):
         with tempfile.TemporaryDirectory() as directory:
             marker = Path(directory) / 'installed.json'
@@ -349,6 +394,22 @@ class BootstrapTests(unittest.TestCase):
         env = runtime_env()
         self.assertTrue(env["HF_HOME"].endswith(str(Path("data/huggingface"))))
         self.assertTrue(env["MYMIO_DATA_DIR"].endswith("data"))
+
+    def test_runtime_cannot_import_an_unrelated_checkout_or_redirect_pip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            old = Path(directory) / 'old copy'
+            old.mkdir()
+            (old / 'yap_foreign_probe.py').write_text('stale = True')
+            foreign = {'PYTHONPATH': str(old), 'PIP_TARGET': str(old)}
+            with patch.dict(os.environ, foreign):
+                env = runtime_env()
+                result = subprocess.run([
+                    sys.executable, '-B', '-c',
+                    'import importlib.util, os; print(importlib.util.find_spec("yap_foreign_probe"), os.getenv("PIP_TARGET"))'
+                ], cwd=directory, env=env, capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), 'None None')
+                self.assertEqual(os.environ['PYTHONPATH'], str(old))
 
     def test_runtime_overrides_legacy_io_encoding_without_changing_parent(self):
         inherited = {'PYTHONUTF8': '0', 'PYTHONIOENCODING': 'cp1252:strict'}

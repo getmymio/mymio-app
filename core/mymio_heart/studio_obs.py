@@ -52,7 +52,7 @@ def validate_obs_media(directory, filename, recovery):
     root = local_path(directory, recovery)
     path = local_path(filename, recovery)
     if not root.is_dir() or not path.is_relative_to(root) or path.suffix.lower() not in CONTAINERS:
-        raise HTTPException(409, "Studio supports MP4, M4V, MOV, MKV and WebM from the local OBS recording folder. " + recovery)
+        raise HTTPException(409, "Studio supports MP4, M4V, MOV, MKV, WebM and TS from the local OBS recording folder. " + recovery)
     return path
 
 

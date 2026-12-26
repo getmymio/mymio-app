@@ -37,7 +37,7 @@ function CompatibilityResult({model}:{model:CatalogModel}){
   return <details className={`catalog-verification ${result.status}`} open={result.status!=='verified'}><summary>Compatibility checklist <span>{passed}/{result.checks.length} passed</span></summary><p>{result.reason}</p>{result.verification_tier==='tensor-metadata-and-user-configuration'&&<p className="catalog-user-configuration">Configuration chosen by you. Tensor structure and vocabulary were checked; the publisher has not confirmed this configuration.</p>}<ul aria-label="Compatibility checks">{result.checks.map((item,index)=><li key={`${item.name}:${index}`} className={item.status}><div><strong>{item.name}</strong><span>{item.status==='passed'?'Passed':item.status==='failed'?'Needs attention':'Not confirmed'}</span></div><p>{item.detail}</p></li>)}</ul>{checkedAt&&<small>Checked {checkedAt}</small>}{result.status==='verified'&&<small>Source files and configuration checked. Runtime behavior and speech quality have not been tested.</small>}</details>;
 }
 
-export function ModelHub({ jobs, onDownload, pending }: { jobs: Job[]; onDownload: (id: string) => Promise<void>; pending: string | null }) {
+export function ModelHub({ jobs, onDownload, pending, children }: { children?: React.ReactNode; jobs: Job[]; onDownload: (id: string) => Promise<void>; pending: string | null }) {
   const {advanced}=useInterfaceMode();
   const { health, refreshing, checkpoints, refresh } = useHeart();
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null), [refreshJob, setRefreshJob] = useState<Job | null>(null),[verificationJob,setVerificationJob]=useState<Job|null>(null);
@@ -171,6 +171,10 @@ export function ModelHub({ jobs, onDownload, pending }: { jobs: Job[]; onDownloa
   const speechReady=Boolean((health?.omnivoice_available??health?.engine_available)&&health?.ffmpeg_available!==false);
   const startJob=startModel?[...jobs].reverse().find(job=>job.kind===`download:${startModel.id}`):null;
   const startBusy=Boolean(startModel&&(pending===startModel.id||active(startJob)));
+  const hasOmni = checkpoints.some(item => item.status === 'ready' && item.model === 'OmniVoice')
+    || catalog?.models.some(model => state(model) === 'installed');
+  const engineStatus = !online ? 'Offline' : !speechReady ? 'Setup required' : hasOmni ? 'Ready'
+    : !catalog ? loading ? 'Checking…' : 'Status unavailable' : startBusy ? 'Downloading…' : 'Not installed';
 
   const showLinkResult = async (job: Job) => {
     setLinkDialog(false);
@@ -182,11 +186,32 @@ export function ModelHub({ jobs, onDownload, pending }: { jobs: Job[]; onDownloa
   };
 
   return <section className="catalog-hub" aria-label="Language and model catalog">
-    {startModel&&(!startInstalled||!speechReady)&&<aside data-simple className="catalog-continue" aria-label="Continue with a speech model">
-      <div><h2>{startInstalled?'Finish speech setup':`Get started with ${startModel.name}`}</h2><p>{!online?'Open Mymio from the desktop shortcut to check your speech setup.':!speechReady?'Your model choices are kept. Repair the speech runtime before generating audio.':`Download ${bytes(startModel.size_bytes)} once, then create a voice. ${startModel.license||'Review the model card for its license.'}`}</p></div>
-      <div className="catalog-continue-actions">{online&&!speechReady?<Link className="button primary" href="/settings/?returnTo=%2Fmodels%2F#workspace-status">Review speech setup<ArrowRight size={14}/></Link>:!startInstalled&&<button type="button" className="button primary" disabled={!online||!speechReady||Boolean(pending)||startBusy} onClick={()=>void onDownload(startModel.id).catch(failure=>{if(mounted.current)setError(message(failure));})}>{startBusy?<LoaderCircle size={15} className="spin"/>:<ArrowDownToLine size={15}/>} {startBusy?'Downloading model…':`Download ${startModel.name}`}</button>}</div>
-    </aside>}
-    <div className="catalog-heading"><div><span className="eyebrow">LANGUAGES & OMNIVOICE PACKAGES</span><h1>Speech models</h1><p>Browse, install and manage your speech models.</p></div><div className="catalog-header-actions">{startInstalled&&speechReady&&startModel&&<Link data-simple className="button primary" href={`/voices/?checkpoint=${encodeURIComponent(startModel.id)}#create-voice-profile`}>Continue to My Voices<ArrowRight size={14}/></Link>}<button type="button" className="button" onClick={()=>{setLinkVisited(true);setLinkDialog(true);}}>Add model</button><button type="button" className="button" onClick={()=>setToolsDialog(true)}>Catalog tools</button><a data-advanced className="button" href="#word-timing">Word timing</a></div></div>
+    <header className="tool-page-heading"><div><h1>Speech models</h1></div></header>
+    <div className="speech-engine-list">
+      <aside className="speech-engine" aria-label="Continue with a speech model">
+        <div className="engine-copy">
+          <div className="engine-heading"><h2>OmniVoice</h2>
+            <span className="engine-state" role="status" data-ready={engineStatus==='Ready'}>{engineStatus==='Ready'&&<Check size={15}/>}{engineStatus}</span>
+          </div>
+          <p>{!online?'Open Mymio Heart to check your local speech engines.':!speechReady?'Finish speech setup to generate audio. Your saved model choices are kept.':
+            'Start here for everyday speech, voice cloning and multiple speaking styles.'}</p>
+          {online&&speechReady&&startModel&&!startInstalled&&<p data-simple>Get started with {startModel.name}. Download {bytes(startModel.size_bytes)} once. {startModel.license||'Check the model license in Model details.'}</p>}
+        </div>
+        <div className="engine-actions">
+          {online&&!speechReady?<Link className="button primary" href="/settings/?returnTo=%2Fmodels%2F#workspace-status">Review speech setup<ArrowRight size={14}/></Link>:<>
+            {startInstalled&&speechReady&&startModel&&<Link data-simple className="button primary" href={`/voices/?checkpoint=${encodeURIComponent(startModel.id)}#create-voice-profile`}>Continue to My Voices<ArrowRight size={14}/></Link>}
+            {online&&startModel&&!startInstalled&&<button data-simple type="button" className="button primary" disabled={Boolean(pending)||startBusy}
+              onClick={()=>void onDownload(startModel.id).catch(failure=>{if(mounted.current)setError(message(failure));})}>
+              {startBusy?<LoaderCircle size={15} className="spin"/>:<ArrowDownToLine size={15}/>} {startBusy?'Downloading model…':`Download ${startModel.name}`}
+            </button>}
+            {online&&<a className="button" data-advanced href="#voice-model-catalog">Browse models<ArrowRight size={14}/></a>}
+          </>}
+        </div>
+      </aside>
+      {children}
+    </div>
+    <div className="catalog-heading" id="voice-model-catalog" tabIndex={-1}>
+      <h2>Model catalog</h2><div className="catalog-header-actions"><button type="button" className="button" onClick={()=>{setLinkVisited(true);setLinkDialog(true);}}>Add model</button><button type="button" className="button" onClick={()=>setToolsDialog(true)}>Catalog tools</button><a data-advanced className="button" href="#word-timing">Word timing</a></div></div>
     {catalog&&<div className="catalog-browse-bar">
       <label>Language<select aria-label="Browse models by language" value={language} onChange={event=>chooseLanguage(event.target.value)}><option value="all">All languages</option>{language!=='all'&&!selectedLanguage&&<option value={language}>{language}</option>}<optgroup label="Priority languages">{languages.filter(item=>item.favorite).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</optgroup><optgroup label="More languages">{languages.filter(item=>!item.favorite).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</optgroup></select></label>
       <label>Search models<input type="search" aria-label="Search models and repositories" placeholder="Name or repository" value={query} onChange={event=>setQuery(event.target.value)}/></label>

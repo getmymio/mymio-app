@@ -470,7 +470,7 @@ export function VoiceImportWorkspace({visible=true}:{visible?:boolean}={}){
   </div>;
   const progressGuide=<ProcessGuide compact label="Voice import progress" current={guideStep} state={guideState} steps={[
         {icon:Video,label:'Choose a recording',detail:working==='upload'?'Mymio is reading your file.':runtimeInstalling?'Installing the tools to analyse your recording.':'Paste one YouTube link or choose an audio or video file.'},
-        {icon:Scissors,label:'Find voice samples',detail:importStopped?'Retry this import or choose a different range below.':running&&!pollError&&online?importStageName(active!.stage):'Mymio finds clear speech and groups it by speaker.'},
+        {icon:Scissors,label:'Find voice samples',detail:importStopped?'Retry this import or choose a different range below.':running&&!pollError&&online?importStageName(active!.stage):'Yap! finds clear speech and groups it by speaker.'},
         {icon:ShieldCheck,label:'Check results',detail:createAutomatically?'Mymio checks the clips. Listen to any that need your review.':'Listen, check the words and choose which clips to keep.'},
         {icon:UserRound,label:'Create voices',detail:voicesSaved?'Open your saved voice in My Voices to try a private test.':publishUnconfirmed?'Check the previous save before trying again.':createAutomatically?'Clips that pass automatic checks can become voices.':'Save your chosen clips as voices in My Voices.'}
       ]}/>;
@@ -478,7 +478,7 @@ export function VoiceImportWorkspace({visible=true}:{visible?:boolean}={}){
     <section ref={panel} className="panel voice-import-entry" id="create-voices-from-video" data-import-kind={mode} data-guide-choice={chosenMode===mode?mode:undefined} aria-labelledby="voice-import-title">
     <div className="panel-content voice-import-workspace">
       <header className="voice-import-heading"><h2 id="voice-import-title" ref={heading} tabIndex={-1}>Create voices from media</h2>
-        {!active&&<p>Choose a video or recording you have permission to use. Mymio finds clear speech for each speaker and saves the voices in My Voices.</p>}</header>
+        {!active&&<p>Choose a video or recording you have permission to use. Yap! finds clear speech for each speaker and saves the voices in My Voices.</p>}</header>
       {active&&progressGuide}
 
       {!online&&<p className="notice" role="status">Heart is offline. Your import draft stays here. Start Mymio from its desktop launcher, then refresh the import.</p>}

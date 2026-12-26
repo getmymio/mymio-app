@@ -1,5 +1,7 @@
 param([switch]$Setup, [ValidateSet('Live', 'Studio')][string]$Application = 'Live')
 $env:MYMIO_LAUNCH_APP = $Application.ToLowerInvariant()
+# Do not pick up imports or a Python installation from another active project.
+Remove-Item -LiteralPath Env:PYTHONHOME, Env:PYTHONPATH -ErrorAction SilentlyContinue
 # Apply before the first Python process; hidden/redirected output must support
 # multilingual speech even when the Windows system code page is not UTF-8.
 $env:PYTHONUTF8 = '1'
@@ -19,7 +21,8 @@ try {
         (Join-Path $mymioRoot '.venv\Scripts\python.exe'),
         (Join-Path $pythonRoot 'python.exe'),
         (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python311\python.exe'),
-        'C:\Python311\python.exe'
+        (Join-Path $env:ProgramFiles 'Python311\python.exe'),
+        (Join-Path $env:SystemDrive 'Python311\python.exe')
     )
     if (Get-Command py.exe -ErrorAction SilentlyContinue) {
         try {
@@ -28,9 +31,10 @@ try {
         } catch { <# A missing 3.11 runtime is expected on first launch. #> }
     }
     foreach ($candidate in $candidates) {
-        if ($candidate -and (Test-Path -LiteralPath $candidate)) {
+        if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf) -and
+                (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $candidate) 'pythonw.exe') -PathType Leaf)) {
             try {
-                $version = & $candidate -c 'import sys, tkinter; print(sys.version_info.major, sys.version_info.minor, sep=chr(46))' 2>$null
+                $version = & $candidate -c 'import sys, tkinter; assert sys.maxsize > 2**32; print(sys.version_info.major, sys.version_info.minor, sep=chr(46))' 2>$null
                 if ($LASTEXITCODE -eq 0 -and $version -eq '3.11') { $pythonPath = $candidate; break }
             } catch { <# Try the next runtime, or install the private runtime. #> }
         }
@@ -87,9 +91,14 @@ try {
             $compatibleInstallation = ($installed.engine -is [bool]) -and (($installed.engine -eq $false) -or ($installed.engine -eq $true -and $installed.engine_id -eq 'omnivoice'))
         } catch { <# Corrupt installation metadata is repaired by setup. #> }
     }
-    $launchDirectly = -not $Setup -and $compatibleInstallation -and (Test-Path -LiteralPath $installedWindowless) -and (Test-Path -LiteralPath (Join-Path $mymioRoot 'apps\studio\out\voices\index.html')) -and (Test-Path -LiteralPath (Join-Path $mymioRoot 'apps\live\out\voices\index.html'))
+    # The core desktop build ships Live. Studio is an optional add-on.
+    $launchDirectly = -not $Setup -and $compatibleInstallation -and ($pythonWindowless -eq $installedWindowless) -and
+        (Test-Path -LiteralPath $installedWindowless -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $mymioRoot 'apps\live\out\voices\index.html') -PathType Leaf)
     $entryScript = if ($launchDirectly) { 'tray.py' } else { 'setup_gui.py' }
-    if ($launchDirectly) { $pythonWindowless = $installedWindowless }
+    if ($pythonWindowless -ne $installedWindowless -and (Test-Path -LiteralPath (Join-Path $mymioRoot '.venv\Scripts\python.exe'))) {
+        throw 'This folder has a Python environment that no longer works here. Close Yap!, rename its .venv folder to .venv-backup, then run setup.bat. Leave the data folder in place to keep your voices and models.'
+    }
     $launchId = [Guid]::NewGuid().ToString('N')
     $stdoutLog = Join-Path $logFolder ("launcher-$launchId.stdout.log")
     $stderrLog = Join-Path $logFolder ("launcher-$launchId.stderr.log")

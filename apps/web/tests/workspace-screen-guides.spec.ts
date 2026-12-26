@@ -10,7 +10,7 @@ test('desktop settings, model tools and activity explain the current screen and 
   test.setTimeout(90000);
   const heart=await mockHeart(page,{interfaceMode:'advanced'});
   for(const [route,id] of [
-    ['/settings/','settings-status'],['/settings/#processing','settings-processor'],
+    ['/settings/','settings-status'],['/settings/#appearance','settings-appearance'],['/settings/#processing','settings-processor'],
     ['/settings/#model-memory','settings-memory'],['/settings/#speech-backend','settings-backend'],
     ['/settings/#runtime-experiments','settings-experiment'],['/settings/#voice-expression','settings-expression'],
     ['/settings/#local-data','settings-data'],['/settings/#observability-settings','settings-logs'],
@@ -36,7 +36,7 @@ test('setup plays the current step inline, leaves navigation available and holds
   await page.emulateMedia({reducedMotion:'no-preference'});
   const heart=await mockHeart(page,{firstRun:true,interfaceMode:'simple'});
   await page.goto(prefix+'/voices/');
-  const wizard=page.getByRole('dialog',{name:'Set up Mymio'});
+  const wizard=page.getByRole('dialog',{name:'Set up Yap!'});
   const art=wizard.locator('.setup-step-illustration');
   await expect(art).toHaveAttribute('data-setup-art','0');
   await expect(art).toHaveAttribute('data-playing','true');
@@ -135,7 +135,7 @@ test('desktop artwork gets the full guide width while surrounding controls use t
     const art=el.querySelector('.tour-scene')!,body=el.querySelector('.screen-tour')!;
     const rgb=(variable:string)=>{
       const probe=document.createElement('span');probe.style.color='var('+variable+')';
-      document.body.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color;
+      document.querySelector('.workspace')!.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color;
     };
     const drawing=art.querySelector('[data-tool-art]')!.getBoundingClientRect();
     const swatch=document.createElement('span');art.append(swatch);swatch.style.color='var(--art-accent)';
@@ -147,8 +147,8 @@ test('desktop artwork gets the full guide width while surrounding controls use t
   expect(geometry.width/geometry.available).toBeGreaterThan(.98);
   expect(geometry.height).toBeGreaterThanOrEqual(245);
   expect(geometry.modal).toBe(geometry.panel);
-  expect(geometry.art).toBe('rgb(237, 244, 255)');
-  expect(geometry.focus).toBe('rgb(40, 77, 178)');
+  expect(geometry.art).toBe('rgb(247, 250, 249)');
+  expect(geometry.focus).toBe('rgb(0, 110, 97)');
   expect(geometry.drawingWidth/geometry.width).toBeGreaterThan(.5);
   expect(geometry.fit).toBe(true);
 });

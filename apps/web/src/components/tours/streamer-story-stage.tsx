@@ -8,6 +8,7 @@ import {renderAudioIllustration} from './streamer-audio-illustration';
 import {streamerContentIllustration} from './streamer-content-illustration';
 import {hasLiveWorkflowIllustration,LiveWorkflowIllustration} from './streamer-live-illustration';
 import {renderOverlayIllustration} from './streamer-overlay-illustration';
+import {GamePicture} from './streamer-game-picture';
 import './streamer-story-stage.css';
 
 const panelIcons = {list:List, form:Settings2, card:Wallet, overlay:Image, portrait:Radio,
@@ -28,15 +29,7 @@ function Wave({level, previous, playhead=false}:{level:number; previous:number; 
 }
 
 function StreamLandscape() {
-  return <svg className="story-landscape" viewBox="0 0 480 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <path d="M0 132 L110 64 L172 112 L260 39 L336 96 L419 61 L480 100 V250 H0Z" fill="#b7c9e4"/>
-    <path d="M0 170 L77 107 L181 154 L276 89 L363 132 L448 106 L480 121 V250 H0Z" fill="#8fa9cd"/>
-    <path d="M0 179 Q98 155 181 185T337 169T480 179V250H0Z" fill="#557d97"/>
-    <path d="M214 198 C290 178 371 179 480 198V250H18Z" fill="#8ab9c4"/>
-    <path d="M214 214h66 M273 228h40 M356 215h86 M17 225h59" fill="none" stroke="#d4e6e4" strokeWidth="2" opacity=".75"/>
-    <circle cx="389" cy="48" r="24" fill="#fff8df"/>
-    <path d="M20 31V20H33 M447 20h13v11 M20 219v11h13 M447 230h13v-11" fill="none" stroke="white" strokeWidth="2" opacity=".72"/>
-  </svg>;
+  return <GamePicture className="story-landscape"/>;
 }
 
 function TextChange({before,after}:{before:string;after:string}) {

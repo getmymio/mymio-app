@@ -5,12 +5,52 @@ import re
 
 from .engine import subtitle_timestamp
 from .studio_room_tone import PCM_INPUT, prepare_tone
-from .voice_import_source import ffmpeg_tool, run_process
+from .voice_import_source import MediaToolError, ffmpeg_tool, run_process
 
 
+# Input extension to playback type. TS uploads are indexed as MP4 during import.
 CONTAINERS = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime",
-              ".mkv": "video/x-matroska", ".webm": "video/webm"}
+              ".mkv": "video/x-matroska", ".webm": "video/webm", ".ts": "video/mp4"}
 LOCAL_INPUT = ["-protocol_whitelist", "file,pipe", "-format_whitelist", "mov,matroska,webm"]
+
+# Follow the demuxer's timeline after each seek, including a delayed microphone
+# and missing packets. FFmpeg's default 100 ms threshold loses short AAC gaps.
+AUDIO_CLOCK = "aresample=async=1:min_hard_comp=0.01:first_pts=0"
+
+
+def clip_audio_args(track, bitrate, *, intro_seconds=0, body_seconds=None, effects=()):
+    filters = AUDIO_CLOCK
+    if body_seconds is not None:
+        # Trim on the corrected clock before padding, so AAC packets crossing
+        # the end of the selection cannot leak into the closing screen.
+        filters += f",atrim=duration={body_seconds:.6f}"
+    if effects:
+        filters += "," + ",".join(effects)
+    if intro_seconds:
+        # adelay can emit its silent prefix without timestamps. Count samples
+        # after clock correction to keep that prefix in the encoded AAC.
+        filters += f",adelay={round(intro_seconds * 1000)}:all=1,asetpts=N/SR/TB"
+    # The output -t bounds the padding, even when audio ends before the picture.
+    return ["-map", f"0:a:{track}", "-af", f"{filters},apad",
+            "-c:a", "aac", "-b:a", bitrate, "-ar", "48000", "-ac", "2"]
+
+
+def _damaged_timestamps(source):
+    """Catch extreme MP4 composition offsets without decoding or scanning a long stream."""
+    try:
+        packets = run_process([ffmpeg_tool("ffmpeg"), "-v", "error", "-nostdin", *LOCAL_INPUT,
+                               "-i", source, "-map", "0:V:0", "-c:v", "copy", "-frames:v", "4",
+                               "-f", "framecrc", "-"], timeout=8)
+    except (MediaToolError, TimeoutError, OSError, ValueError):
+        return False  # Optional diagnostic. Don't prevent an otherwise valid import.
+    timebase = re.search(r"^#tb 0:\s*(\d+)/(\d+)", packets, re.M)
+    if not timebase or not int(timebase[2]):
+        return False
+    seconds = int(timebase[1]) / int(timebase[2])
+    # Compare presentation vs decode time *within* video packets. Separate
+    # microphone starts and ordinary B-frame reordering are both legitimate.
+    stamps = re.findall(r"^0,\s*(-?\d+),\s*(-?\d+),", packets, re.M)
+    return sum(abs(int(pts) - int(dts)) * seconds > 5 for dts, pts in stamps) >= 2
 
 
 def inspect_source(source):
@@ -18,12 +58,13 @@ def inspect_source(source):
     probe = ffmpeg_tool("ffprobe", required=False)
     if probe:
         report = json.loads(run_process([probe, "-v", "error", *LOCAL_INPUT, "-show_entries",
-            "format=duration:stream=index,codec_type,width,height,avg_frame_rate:stream_disposition=attached_pic:stream_tags=title,handler_name,language",
+            "format=duration:stream=index,codec_type,codec_name,sample_rate,width,height,avg_frame_rate:stream_disposition=attached_pic:stream_tags=title,handler_name,language",
             "-of", "json", source], timeout=25))
         streams = report.get("streams", [])
         video = next((s for s in streams if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic")), {})
         width, height = int(video.get("width", 0)), int(video.get("height", 0))
         frame_rate = video.get("avg_frame_rate", "")
+        video_codec = video.get("codec_name", "")
         try:
             duration = float(report.get("format", {}).get("duration", 0))
         except (ValueError, TypeError):
@@ -32,7 +73,8 @@ def inspect_source(source):
         for stream in streams:
             if stream.get("codec_type") == "audio":
                 tags = stream.get("tags", {})
-                tracks.append(audio_track_info(len(tracks), tags.get("title") or tags.get("handler_name"), tags.get("language")))
+                tracks.append(audio_track_info(len(tracks), tags.get("title") or tags.get("handler_name"),
+                                               tags.get("language"), stream.get("codec_name"), stream.get("sample_rate")))
     else:
         header = run_process([ffmpeg_tool("ffmpeg"), "-hide_banner", "-nostdin", *LOCAL_INPUT, "-i", source],
                              timeout=25, capture_stderr=True, accept_codes=(0, 1))
@@ -44,33 +86,42 @@ def inspect_source(source):
         width, height = map(int, size.groups()) if size else (0, 0)
         fps = re.search(r"(?:^|,\s*)(\d+(?:\.\d+)?)\s+fps(?:,|\s|$)", video)
         frame_rate = fps[1] if fps else ""
+        codec = re.search(r": Video: ([\w-]+)", video)
+        video_codec = codec[1] if codec else ""
         tracks = []
         for block in re.split(r"^\s*Stream #0:", header, flags=re.M)[1:]:
             first = block.splitlines()[0]
-            audio = re.match(r"\d+(?:\[[^\]]*\])?(?:\(([^)]+)\))?: Audio:", first)
+            audio = re.match(r"\d+(?:\[[^\]]*\])?(?:\(([^)]+)\))?: Audio:\s*([\w-]+)", first)
             if audio:
                 title = re.search(r"^\s*(?:title|handler_name)\s*:\s*(.+)$", block, re.M | re.I)
-                tracks.append(audio_track_info(len(tracks), title[1] if title else None, audio[1]))
+                rate = re.search(r"\b(\d+) Hz\b", first)
+                tracks.append(audio_track_info(len(tracks), title[1] if title else None, audio[1],
+                                               audio[2], rate[1] if rate else None))
     if not width or not height or not math.isfinite(duration) or duration <= 0:
-        raise ValueError("Choose a readable MP4, MOV, MKV or WebM with a video track and a known duration.")
+        raise ValueError("Choose a readable MP4, M4V, MOV, MKV, WebM or TS recording with a video track and a known duration.")
     if duration > 14400 or width * height > 8192 * 4320:
         raise ValueError("Choose a recording up to four hours and 8K resolution, or export a shorter excerpt.")
-    return {"duration": duration, "width": width, "height": height, "frame_rate": frame_rate,
-            "has_audio": bool(tracks), "audio_tracks": tracks}
+    result = {"duration": duration, "width": width, "height": height, "frame_rate": frame_rate,
+              "video_codec": video_codec, "has_audio": bool(tracks), "audio_tracks": tracks}
+    if tracks and _damaged_timestamps(source):
+        result["timing_warning"] = ("The video timestamps look damaged. Sound may drift and seeking may be slow. "
+                                    "Import the original recording directly, including .ts files, before scanning.")
+    return result
 
 
-def audio_track_info(index, title, language):
+def audio_track_info(index, title, language, codec, sample_rate):
     # Index is the audio ordinal for FFmpeg's 0:a:N selector, irrespective of other stream types.
     name = " ".join(str(title or "").split())[:80]
     if name.lower() in {"soundhandler", "sound handler"}:
         name = ""
     language = str(language or "").lower()
-    return {"index": index, "title": name, "language": language if language != "und" and re.fullmatch(r"[a-z]{2,3}", language) else ""}
+    return {"index": index, "title": name, "codec": codec or "",
+            "sample_rate": int(sample_rate) if str(sample_rate).isdecimal() else 0,
+            "language": language if language != "und" and re.fullmatch(r"[a-z]{2,3}", language) else ""}
 
 
-def make_srt(ranges, cues, room_tone=()):
+def make_srt(ranges, cues, room_tone=(), *, offset=0.):
     output = []
-    offset = 0.
     ordered = sorted(cues, key=lambda c: (c.start, c.end))
     for index, clip in enumerate(ranges):
         patches = [p for p in room_tone if p.cut == index]
@@ -200,7 +251,7 @@ def render(source, meta, folder, payload, threads, cancel, report):
                    "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-map_metadata", "-1", "-map_chapters", "-1"]
         if meta["has_audio"]:
             # Encode AAC only once, after the join, to avoid a fresh encoder delay on every cut.
-            command += ["-map", audio_map, "-af", "aresample=async=1:first_pts=0,apad", "-c:a", "flac", "-ar", "48000", "-ac", "2"]
+            command += ["-map", audio_map, "-af", f"{AUDIO_CLOCK},apad", "-c:a", "flac", "-ar", "48000", "-ac", "2"]
             # Match FLAC headers even if the untouched cuts came from a 24-bit source.
             if getattr(payload, 'room_tone', None):
                 command += ["-sample_fmt:a", "s32"]
