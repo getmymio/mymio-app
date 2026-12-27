@@ -1,6 +1,7 @@
 """Loopback app chooser owned by the MyMio Core desktop tray."""
 from __future__ import annotations
 
+from collections.abc import Callable
 import html
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -57,26 +58,36 @@ def launch_lyv(root: Path, port: int) -> bool:
 def home_page(ready: bool, installed: bool, mode: str, message: str = '') -> str:
     links = []
     for path, name, info, accent in (
-        ('yap', 'Yap!', 'Voices, live alerts and studio', '#ffac8b'),
+        ('yap', 'Yap!', 'Voices and live alerts', '#ffac8b'),
+        ('addons', 'Add-ons', 'Manage Studio, Akustia and Facecast in Yap!', '#ffac8b'),
         ('lyv', 'Lyv!', 'Live desk, chat and games', '#acf098'),
         ('launchpad', 'Launchpad', 'Pair a PC, phone or tablet', '#96cbff'),
         ('trivioza/studio', 'Trivioza', 'Set up and host a quiz', '#d1b8ff'),
     ):
-        launch = path != 'yap' and not ready and installed
+        launch = path not in ('yap', 'addons') and not ready and installed
         url = f'/{path}/?mode={mode}'
         label = 'Start Lyv!' if launch and path == 'lyv' else 'Open'
-        content = (f'<i style="background:{accent}"></i><span><strong>{name}</strong>'
-                   f'<small>{info}</small></span><b>{label} ↗</b>')
+        if path == 'addons':
+            url = YAP + '/live/addons/'
+        elif not ready and not installed and path == 'lyv':
+            url = 'https://github.com/getmymio/lyv/releases'
+            label = 'Get Lyv!'
+            info = 'Includes Launchpad, Trivioza and games'
+        elif not ready and not installed and path != 'yap':
+            continue
+        content = (f'<i aria-hidden="true" style="background:{accent}"></i><span><strong>{name}</strong>'
+                   f'<small>{info}</small></span><b>{label} <span aria-hidden="true">↗</span></b>')
         if launch:
             links.append(f'<form method="post" action="{url}"><button>{content}</button></form>')
         else:
             links.append(f'<a href="{url}">{content}</a>')
-    status = 'Lyv! connected' if ready else ('Lyv! stopped' if installed else 'Open Lyv! separately to use production tools')
+    status = 'Lyv! connected' if ready else ('Lyv! stopped' if installed else 'Lyv! not found on this computer')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>MyMio Core</title>
 <style>
-*{{box-sizing:border-box}}body{{margin:0;background:#111417;color:#f2f4f2;font:16px/1.45 system-ui,sans-serif}}
-main{{max-width:620px;margin:clamp(32px,12vh,145px) auto;padding:0 22px}}
+*{{box-sizing:border-box}}body{{margin:0;background:#111417;color:#f2f4f2;font:16px/1.45 system-ui,sans-serif;
+min-height:100vh;display:grid;align-content:center;padding:32px 0}}
+main{{width:100%;max-width:620px;margin:0 auto;padding:0 22px}}
 h1{{font-size:clamp(32px,7vw,46px);letter-spacing:-.05em;margin:0 0 28px}}
 p{{color:#b9c2c5}}main>small{{color:#b9c2c5;letter-spacing:.1em;text-transform:uppercase}}
 a,button{{color:inherit;font:inherit;text-decoration:none;display:flex;align-items:center;gap:16px;
@@ -133,7 +144,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
             return self.send(400)
         mode = 'rehearsal' if params.get('mode') == ['rehearsal'] else 'live'
         path = url.path.rstrip('/')
-        root = self.server.lyv_root
+        source = self.server.lyv_root
+        root = source() if callable(source) else source
         port = self.server.lyv_port
         if not post:
             if not path:
@@ -166,7 +178,7 @@ class DesktopServer(ThreadingHTTPServer):
     allow_reuse_address = False
 
 
-def start_home(lyv_root: Path | None, *, port=None, lyv_port=None):
+def start_home(lyv_root: Path | None | Callable[[], Path | None], *, port=None, lyv_port=None):
     """Port 80 is optional. A conflict never replaces another local service."""
     try:
         if port is None:

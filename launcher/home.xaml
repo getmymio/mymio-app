@@ -1,0 +1,46 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    Title="Mymio Core" Width="572" SizeToContent="Height" MinWidth="500" MaxHeight="720"
+    WindowStartupLocation="CenterScreen" Background="#151719" Foreground="#F7F6F3" FontFamily="Segoe UI" FontSize="14">
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="#EEEFEF"/>
+      <Setter Property="Background" Value="#303337"/>
+      <Setter Property="Padding" Value="14,9"/>
+      <Setter Property="Margin" Value="0,0,0,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Name="Box" Background="{TemplateBinding Background}" CornerRadius="7" BorderThickness="2" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Opacity" Value="0.85"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Opacity" Value="0.65"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value="0.48"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style TargetType="Expander"><Setter Property="Foreground" Value="#CBD1D3"/><Setter Property="Margin" Value="0,14,0,0"/></Style>
+    <Style TargetType="Border" x:Key="Panel" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+      <Setter Property="Background" Value="#202326"/><Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="Padding" Value="20,16"/><Setter Property="Margin" Value="0,10,0,0"/>
+    </Style>
+  </Window.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Background="#151719">
+    <StackPanel Margin="24,22,24,20">
+      <DockPanel Margin="0,0,0,10">
+        <Path Width="29" Height="27" Margin="0,0,13,0" Stroke="#FAAD91" StrokeThickness="3.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,10 V17 M9,6 V21 M15,3 V24 M21,7 V20 M27,11 V16"/>
+        <Button DockPanel.Dock="Right" Name="Options" Padding="12,5" Content="More" AutomationProperties.Name="More launcher actions"/>
+        <TextBlock FontSize="23" FontWeight="SemiBold" Text="Mymio Core"/>
+      </DockPanel>
+      <!-- PRODUCTS -->
+      <ProgressBar Name="Bar" Height="4" Margin="0,16,0,0" Foreground="#AAD79E" Visibility="Collapsed"/>
+      <TextBlock Name="Note" Margin="2,16,0,0" Foreground="#C5CACC" FontSize="13" Text="Close this window to keep Core in the system tray."/>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

@@ -1,6 +1,7 @@
 """Launch destination checks do not open browsers or start a real engine."""
 from http.client import HTTPSConnection
 import json
+import os
 from pathlib import Path
 import socket
 import tempfile
@@ -61,7 +62,27 @@ class LaunchHomeTests(unittest.TestCase):
             browser.assert_called_once_with(BASE + '/studio/editor/')
             browser.reset_mock()
             self.tray.open_extensions()
-            browser.assert_called_once_with(BASE + '/live/settings/#extensions')
+            browser.assert_called_once_with(BASE + '/live/addons/')
+
+    def test_addons_request_only_changes_the_initial_destination(self):
+        with patch.dict(os.environ, MYMIO_OPEN_ADDONS='1'), patch('tray.webbrowser.open') as browser:
+            tray = MymioTray()
+            self.addCleanup(tray.lock.close)
+            tray.start_server()
+            tray.open_voices()
+        self.assertEqual([call.args[0] for call in browser.call_args_list], [
+            BASE + '/live/addons/', BASE + '/live/voices/',
+        ])
+
+    def test_core_can_open_only_known_yap_panels_on_cold_start(self):
+        for panel, path in (('alerts', '/live/streamer/'), ('studio', '/studio/editor/'),
+                            ('//other.example', '/live/voices/'), ('Studio', '/live/voices/')):
+            with self.subTest(panel=panel), patch.dict(os.environ, MYMIO_OPEN_PANEL=panel,
+                    MYMIO_OPEN_ADDONS='', MYMIO_LAUNCH_APP='live'), patch('tray.webbrowser.open') as browser:
+                tray = MymioTray()
+                self.addCleanup(tray.lock.close)
+                tray.heart_ready()
+                browser.assert_called_once_with(BASE + path)
 
     def test_new_heart_uses_named_loopback_for_all_destinations(self):
         self.report.return_value['desktop_browser_origin'] = NAMED_ORIGIN

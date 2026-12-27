@@ -1,4 +1,4 @@
-import {Clapperboard, Grid2X2, Music, Palette, Puzzle, ScanFace, Trophy} from 'lucide-react';
+import {Clapperboard, Languages, Music, Palette, Puzzle, ScanFace} from 'lucide-react';
 import {appUrl} from './application';
 
 type ExtensionStatus = 'available' | 'bundled' | 'installing' | 'installed' | 'error';
@@ -30,12 +30,12 @@ export type Extension = {
 const icons: Record<string, typeof Puzzle> = {
   'facecast-v1': ScanFace,
   'facecast-v2': Palette,
-  launchpad: Grid2X2,
+  revoice: Languages,
   studio: Clapperboard,
-  trivioza: Trophy,
   akustia: Music,
 };
 
+export const isYapAddOn = (extension: Extension) => Object.hasOwn(icons, extension.id);
 export const addOnIcons = (id: string) => Object.hasOwn(icons, id) ? icons[id] : Puzzle;
 export const addOnsHref = appUrl('live', '/addons/');
 

@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT / 'bootstrap'))
 from release_ui import EXPORT, STAMP, fingerprint, packaged_ui_ready
 
 REQUIRED = {'setup.bat', 'setup.command', 'setup.sh', 'Start Mymio.ps1', 'Open Yap!.cmd',
+            'Open Mymio.cmd', 'launcher/LICENSE', 'launcher/core.ps1', 'launcher/packages.ps1',
+            'launcher/home.xaml', 'launcher/product.xaml',
             'bootstrap/windows.ps1', 'bootstrap/tray.py', 'bootstrap/setup_gui.py',
             'bootstrap/release_ui.py', 'core/pyproject.toml', 'package-lock.json', 'LICENSE'}
 LOCAL = {'.git', '.codex', '.agents', '.claude', '.runtime', '.mymio', '.venv', '.next',

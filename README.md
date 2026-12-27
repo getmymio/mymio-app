@@ -4,6 +4,12 @@ Create a voice from a recording, try it privately and use it to read stream aler
 
 ## Get started
 
+On **Windows x64**, download [Mymio Launcher](https://github.com/getmymio/mymio-app/releases/download/v0.2.3/Mymio-Launcher.zip). If Windows blocks a trusted ZIP, choose **Properties → Unblock** before extracting. Extract the entire folder and run **Open Mymio.cmd**. Select **Install Yap!**, confirm the download, then **Open Yap!** to set up speech. You can install Lyv! separately in the same window.
+
+Find **Mymio Core** in Start or the system tray. Expand a row to locate a trusted existing folder or check for updates. Quit older trays before switching. Core updates only the copies it installed in your local application data folder. Stop the app before updating. Keep a backup of your work.
+
+### Separate downloads
+
 1. Open [GitHub Releases](https://github.com/getmymio/mymio-app/releases) and pick **Yap-desktop.zip** under **Assets** if available. It includes the built interface. You can also [download the current source ZIP](https://github.com/getmymio/mymio-app/archive/refs/heads/main.zip). The source installer builds the interface on your computer and takes longer.
 2. Extract the **entire ZIP** to a writable folder you plan to keep, such as a new folder in Documents. Keep the setup file with the other files. Setup needs an internet connection for downloads.
 3. Start setup for your computer.
@@ -40,7 +46,7 @@ On Windows x64, **Voice models → Fish Audio Drama 3** adds an optional express
 
 In **Streamer**, choose an alert voice, check message filters, and connect your donation provider. Add the Browser Source from **Overlay & OBS**. Start with a private donation in **Speech sandbox**, then send a test from **Streamer → Dashboard** to confirm the picture and sound in OBS.
 
-**MyMio Core** keeps running in the system tray when you close the launcher. Choose **Open MyMio Home** to find your apps. [MyMio Home](http://mymio.localhost/) uses port 80 when available. You can always reach a running [Yap!](http://mymio.localhost:8765/) through its [direct local link](http://127.0.0.1:8765/). For `https://mymio.local`, see [desktop address setup](docs/architecture.md#desktop-address).
+**MyMio Core** keeps running in the system tray when you close the launcher. Double-click the tray icon to find your apps. Use **More** for logs, source files, shortcuts and recovery. [MyMio Home](http://mymio.localhost/) uses port 80 when available. You can always reach a running [Yap!](http://mymio.localhost:8765/) through its [direct local link](http://127.0.0.1:8765/). For `https://mymio.local`, see [desktop address setup](docs/architecture.md#desktop-address).
 
 Before repairing the installation, choose **Quit MyMio Core** in the tray menu and wait for it to stop.
 
@@ -50,7 +56,7 @@ Open **Add-ons** in Live or choose **Manage add-ons** in the launcher. You can t
 
 ## Optional Lyv! connection
 
-Show planning, Launchpad and other production tools belong to **Lyv! by Mymio**. With Lyv! installed beside Yap!, choose **Open Lyv!** in the **MyMio Core** tray menu to launch [its local workspace](http://mymio.localhost:8780/). Yap! opens your existing local voice and video library.
+Show planning, Launchpad and other production tools belong to **Lyv! by Mymio**. With Lyv! registered in Core, choose **Start Lyv!** in the **MyMio Core** tray menu to launch [its local workspace](http://mymio.localhost:8780/). Yap! opens your existing local voice and video library.
 
 Yap! shortcuts open [Lyv!](http://mymio.localhost:8765/lyv/), [Launchpad](http://mymio.localhost:8765/launchpad/) and the [Trivioza studio](http://mymio.localhost:8765/trivioza/studio/). Use [the Trivioza overlay](http://mymio.localhost:8765/trivioza/) in OBS. Existing chat, counter and countdown sources redirect to Lyv! while activity and Facecast scores stay in Yap!.
 
@@ -73,7 +79,7 @@ Yap! keeps recordings, profiles, downloaded models and add-ons in `data/` by def
 
 ## Earlier downloads
 
-The [v0.2.2 ZIP](https://github.com/getmymio/mymio-app/releases/download/v0.2.2/Mymio-0.2.2-source.zip) and its installer use the original **Mymio** name. The current source checkout uses **Yap! by Mymio**. [View the v0.2.2 release](https://github.com/getmymio/mymio-app/releases/tag/v0.2.2)
+[View the v0.2.3 release](https://github.com/getmymio/mymio-app/releases/tag/v0.2.3) or [download the v0.2.3 source ZIP](https://github.com/getmymio/mymio-app/releases/download/v0.2.3/Mymio-0.2.3-source.zip).
 
 ## Contributing
 

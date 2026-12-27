@@ -24,6 +24,82 @@ const list = [
 ];
 const fulfill = (route: Route, json?: unknown, status = 200) => route.fulfill({headers, json, status});
 
+test('opens included Revoice and local workspaces without offering package downloads', async ({page}) => {
+  await mockHeart(page, {interfaceMode: 'simple'});
+  const revoice = extension('revoice', 'Revoice', '/live/revoice/');
+  let missing = false;
+  await page.route(`${HEART}/api/extensions`, route => fulfill(route, {extensions: [
+    {...revoice, status: missing ? 'error' : 'bundled', open_available: !missing,
+      message: missing ? 'Reinstall Yap! to restore Revoice.' : null},
+    {...list[3], status: 'bundled', open_available: true},
+  ]}));
+  await page.goto(`${live}/addons/`);
+  const pane = page.getByRole('region', {name: 'Manage add-ons'});
+  const row = pane.getByRole('listitem', {name: 'Revoice'});
+  await expect(row.getByRole('status')).toContainText('Included');
+  await expect(row.getByText(/updates with Yap!/)).toBeVisible();
+  await expect(row.getByRole('link', {name: 'Open Revoice'})).toHaveAttribute('href', '/live/revoice/');
+  await expect(row.locator('a[href*="mymio-revoice"]')).toHaveCount(0);
+  await expect(pane.getByRole('link', {name: 'Open Studio'})).toHaveAttribute('href', '/studio/editor/');
+  await pane.getByRole('button', {name: 'Details for Studio'}).click();
+  await expect(pane.getByRole('button', {name: /Install|Check|Update/})).toHaveCount(0);
+  missing = true;
+  await page.reload();
+  await expect(row.getByRole('alert')).toContainText('Reinstall Yap!');
+  await expect(row.getByRole('link', {name: 'Open Revoice'})).toHaveCount(0);
+  await expect(pane.getByRole('heading', {name: 'Available to install'})).toHaveCount(0);
+  await expect(row.getByRole('button', {name: /Install|Check|Update|Try again/})).toHaveCount(0);
+});
+
+test('reports failed checks and offers a separate, pinned update only when newer', async ({page}) => {
+  await mockHeart(page, {interfaceMode: 'simple'});
+  const url = `${HEART}/api/extensions/studio`;
+  const target = '1.2.4-' + 'a'.repeat(64);
+  let checks = 0;
+  let installs = 0;
+  await page.route(`${HEART}/api/extensions`, route => fulfill(route, {extensions: [
+    {...list[3], status: 'installed', open_available: true, version: installs ? '1.2.4' : '1.2.3'},
+  ]}));
+  await page.route(`${url}/check`, route => {
+    if (route.request().method() === 'OPTIONS') return fulfill(route, undefined, 204);
+    expect(route.request().method()).toBe('GET');
+    expect(route.request().headers()['x-mymio-launchpad']).toBe('1');
+    if (++checks === 1) return fulfill(route, {detail: 'Could not reach GitHub.'}, 502);
+    return fulfill(route, {latest_version: '1.2.4', update_target: installs ? null : target});
+  });
+  await page.route(`${url}/install**`, route => {
+    if (route.request().method() === 'OPTIONS') return fulfill(route, undefined, 204);
+    installs++;
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().headers()['x-mymio-launchpad']).toBe('1');
+    expect(new URL(route.request().url()).searchParams.get('target')).toBe(target);
+    return fulfill(route, {status: 'installing'}, 202);
+  });
+  await page.goto(`${live}/addons/`);
+  const studio = page.getByRole('listitem', {name: 'Studio', exact: true});
+  const check = studio.getByRole('button', {name: 'Check for Studio updates'});
+  await expect(check).toBeVisible();
+  const open = studio.getByRole('link', {name: 'Open Studio'});
+  if ((page.viewportSize()?.width ?? 0) >= 1280) {
+    expect((await check.boundingBox())?.y).toBe((await open.boundingBox())?.y);
+  }
+  expect(checks).toBe(0);
+  await check.click();
+  await expect(studio.getByRole('alert')).toContainText('Could not reach GitHub.');
+  await expect(open).toBeVisible();
+  await check.press('Enter');
+  const update = studio.getByRole('button', {name: 'Update Studio to 1.2.4'});
+  await expect(update).toBeFocused();
+  await expect(studio.getByRole('status')).toContainText('1.2.3');
+  expect(installs).toBe(0);
+  await update.click();
+  await expect(studio.getByRole('status')).toContainText('Installed · 1.2.4');
+  await check.click();
+  await expect(studio.getByRole('status')).toContainText('Up to date');
+  await expect(update).toHaveCount(0);
+  expect(installs).toBe(1);
+});
+
 test('opens Add-ons from My Voices and adds only the installed shortcut', async ({page}) => {
   const heart = await mockHeart(page, {interfaceMode: 'simple'});
   heart.profiles.push({id: 'existing-voice', name: 'My existing voice', reference_id: 'ref-test', checkpoint_id: 'omnivoice', speed: 1});

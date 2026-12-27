@@ -8,6 +8,8 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 
+from .extensions import CATALOG
+
 LYV_HOME = 'http://mymio.localhost:8780/'
 LYV_SHORTCUTS = {
     'lyv': '?mode={mode}',
@@ -67,12 +69,15 @@ class ExtensionFiles:
             return
         manager = getattr(self.application.state, 'extensions', None)
         directory = (manager.site(self.identifier) if manager else None) or self.bundled
+        if self.identifier == 'revoice' and self.bundled:
+            # Old installations may still have a separate copy. Prefer the one shipped with Yap!
+            directory = self.bundled
         if self.identifier in ('trivioza', 'akustia'):
             runtime = getattr(self.application.state, self.identifier, None)
             if runtime is not None and runtime.site is not None:
                 directory = runtime.site
         if directory is None:
-            await RedirectResponse('/live/settings/#extensions', status_code=302)(scope, receive, send)
+            await RedirectResponse(self.application.state.addons_url, status_code=302)(scope, receive, send)
             return
         if directory != self.selected:
             self.server = StaticFiles(directory=directory, html=True)
@@ -96,6 +101,9 @@ def mount_applications(application: FastAPI) -> None:
         name: Path(os.getenv(f"MYMIO_{name.upper()}_DIR") or root / "apps" / name / "out")
         for name in ("studio", "live")
     }
+    # Earlier Live bundles put the add-on manager inside Settings.
+    legacy_settings = (exports['live'] / 'settings/index.html').is_file() and not (exports['live'] / 'addons/index.html').is_file()
+    application.state.addons_url = '/live/settings/#extensions' if legacy_settings else '/live/addons/'
     optional_routes = {
         'facecast-v1': ('/live/facecast', exports['live'] / 'facecast'),
         'facecast-v2': ('/live/facecast-v2', exports['live'] / 'facecast-v2'),
@@ -108,6 +116,8 @@ def mount_applications(application: FastAPI) -> None:
     application.state.bundled_extensions = {
         name: directory for name, (_, directory) in optional_routes.items()
         if (directory / 'index.html').is_file()
+        and (name != 'revoice' or all((directory / file).is_file() and (directory / file).stat().st_size
+                                     for file in CATALOG[name].required_files))
     }
     async def extension_root(request: Request):
         return RedirectResponse(request.url.replace(path=request.url.path + '/'), status_code=307)

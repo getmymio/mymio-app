@@ -1,4 +1,4 @@
-"""Lyv desktop integration. Heart remains the sole owner of AI models."""
+"""Desktop Core integration. Heart remains the sole owner of AI models."""
 from __future__ import annotations
 
 from contextlib import closing
@@ -9,20 +9,125 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 from setup_gui import CREATE_NO_WINDOW, stop_process_tree
 
+if os.name == "nt":
+    import _winapi
+    import ctypes
+    from ctypes.wintypes import BOOL, DWORD, HANDLE, LPCWSTR, LPVOID
 
-def find_lyv(yap_root: Path) -> Path | None:
+    # Python 3.11 exposes the wait helpers but not CreateEventW or OpenEventW.
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateEventW.argtypes = (LPVOID, BOOL, BOOL, LPCWSTR)
+    kernel.CreateEventW.restype = HANDLE
+    kernel.OpenEventW.argtypes = (DWORD, BOOL, LPCWSTR)
+    kernel.OpenEventW.restype = HANDLE
+
+EVENT_PREFIX = r"Local\Mymio"
+
+
+class SharedCore:
+    """One Yap! worker per desktop session, controlled by the shared tray."""
+
+    actions = ("Quit", "Repair", "Alias")
+
+    def __init__(self):
+        self.events = []
+        self.registration = None
+
+    @staticmethod
+    def ready() -> bool:
+        # Open only for this probe. Holding a reference after a Core crash
+        # would keep its signalled event alive indefinitely.
+        event = kernel.OpenEventW(_winapi.SYNCHRONIZE, False, f"{EVENT_PREFIX}.Core.Ready.v1")
+        if not event:
+            return False
+        try:
+            return _winapi.WaitForSingleObject(event, 0) == _winapi.WAIT_OBJECT_0
+        finally:
+            _winapi.CloseHandle(event)
+
+    def attach(self, root: Path) -> bool:
+        script = root / "launcher/core.ps1"
+        if os.name != "nt" or not script.is_file():
+            return False
+        try:
+            for action in self.actions:
+                event = kernel.CreateEventW(None, False, False, f"{EVENT_PREFIX}.Yap.{action}.v1")
+                if not event:
+                    raise ctypes.WinError(ctypes.get_last_error())
+                self.events.append(event)
+            powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+            env = os.environ.copy()
+            env.pop("MYMIO_OPEN_ADDONS", None)
+            env.pop("MYMIO_OPEN_PANEL", None)
+            self.registration = subprocess.Popen(
+                [str(powershell), "-NoProfile", "-STA", "-ExecutionPolicy", "RemoteSigned",
+                 "-File", str(script), "-Register", "yap", "-Background"],
+                cwd=root, env=env, creationflags=CREATE_NO_WINDOW, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            deadline = time.monotonic() + 12
+            while time.monotonic() < deadline:
+                if self.ready():
+                    return True
+                if self.registration.poll() not in (None, 0):
+                    break
+                time.sleep(0.1)
+        except OSError:
+            pass
+        self.close()
+        return False
+
+    def wait(self) -> str | None:
+        result = _winapi.WaitForMultipleObjects(self.events, False, 500)
+        if result == _winapi.WAIT_TIMEOUT:
+            return None if self.ready() else "Quit"
+        return self.actions[result - _winapi.WAIT_OBJECT_0]
+
+    def close(self) -> None:
+        while self.events:
+            _winapi.CloseHandle(self.events.pop())
+        # Registration can become the long-lived Core. Never terminate it.
+        if self.registration:
+            self.registration.poll()
+
+
+def find_lyv(yap_root: Path | None = None) -> Path | None:
+    """Only the standalone tray supplies a Yap! root for legacy paired folders."""
     explicit = os.environ.get("MYMIO_LYV_ROOT")
-    roots = [Path(explicit)] if explicit else [yap_root.parent / name for name in ("lyv!", "lyv")]
+    roots = [Path(explicit)] if explicit else []
+    if not explicit and yap_root:
+        roots = [yap_root.parent / name for name in ("lyv!", "lyv")]
+    required = ("Open Lyv!.ps1", "server.mjs", "mymio-core/agent.py")
+    local = os.environ.get("LOCALAPPDATA")
+    registration = Path(local) / "Mymio/Core/lyv.json" if local else None
+    registered = not explicit and registration is not None and registration.is_file()
+    if registered:
+        # Do not silently substitute a neighbouring copy for a moved installation.
+        try:
+            record = json.loads(registration.read_text(encoding="utf-8-sig"))
+            saved = record.get("root") if isinstance(record, dict) else None
+            if not isinstance(saved, str) or not Path(saved).is_absolute() or saved.startswith(("\\\\", "//")):
+                return None
+            roots = [Path(saved)]
+            required += ("Open Lyv!.cmd", "tools/start-desktop.mjs")
+        except (OSError, ValueError):
+            return None
     for root in roots:
         try:
-            package = json.loads((root / "package.json").read_text(encoding="utf-8-sig"))
+            root = root.resolve()
+            manifest = root / "package.json"
+            if manifest.stat().st_size > 1024 * 1024:
+                continue
+            package = json.loads(manifest.read_text(encoding="utf-8-sig"))
             if (isinstance(package, dict) and package.get("name") == "lyv-by-mymio"
-                    and all((root / name).is_file() for name in ("Open Lyv!.ps1", "server.mjs", "mymio-core/agent.py"))):
-                return root.resolve()
-        except (OSError, ValueError):
+                    and (not registered or re.fullmatch(r"\d{1,6}\.\d{1,6}\.\d{1,6}", str(package.get("version"))))
+                    and all((root / name).is_file() and (root / name).resolve() == root / name for name in required)):
+                return root
+        except (OSError, ValueError, RuntimeError):
             continue
     return None
 

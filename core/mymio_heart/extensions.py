@@ -87,11 +87,13 @@ class Extension:
 
     @property
     def repository(self) -> str:
+        if self.id == 'revoice':
+            return f'{GITHUB}/mymio-app'
         return f'{GITHUB}/mymio-{self.id}'
 
     @property
     def website(self) -> str:
-        return self.website_url or f'https://getmymio.github.io/addons/#{self.id}'
+        return self.website_url or f'https://getmymio.github.io/addons/{self.id}/'
 
 
 CATALOG = {item.id: item for item in (
@@ -126,7 +128,8 @@ CATALOG = {item.id: item for item in (
                                 'revoice-timeline.js', 'revoice-timeline.css', 'revoice-comparison.js',
                                 'revoice-context-menu.js', 'revoice-context-menu.css', 'revoice-keymap.js', 'revoice-keymap.css',
                                 'revoice-audio-tools.js', 'revoice-audio-tools.css',
-                                'revoice-project-drawers.css', 'revoice-overview-layout.css')),
+                                'revoice-project-drawers.css', 'revoice-overview-layout.css'),
+              website_url='https://getmymio.github.io/downloads/'),
 )}
 
 
@@ -175,6 +178,13 @@ class Release:
     asset_url: str
     digest: str
     size: int
+
+    @property
+    def target(self) -> str:
+        return f'{self.version}-{self.digest}'
+
+    def newer_than(self, version: str) -> bool:
+        return tuple(map(int, self.version.split('.'))) > tuple(map(int, version.split('.')))
 
 
 def _release(extension: Extension) -> Release:
@@ -331,17 +341,26 @@ class Extensions:
     def published(self, identifier: str, *, verify_bundle=False) -> tuple[str, Path] | None:
         return self._installed(identifier, 'active.json', verify_bundle=verify_bundle)
 
-    def _installed(self, identifier: str, record_name: str, *, verify_bundle=False) -> tuple[str, Path] | None:
-        extension = CATALOG[identifier]
+    def _record(self, identifier: str, record_name: str = 'active.json') -> tuple[str, Path] | None:
+        # Keep the version for downgrade protection even if the package needs repair.
         folder = self.directory / identifier
         try:
             record = json.loads((folder / record_name).read_text(encoding='utf-8'))
             version, digest = record['version'], record['digest']
             if VERSION.fullmatch(version) and SHA256.fullmatch(digest):
                 site = folder / f'{version}-{digest}' / 'site'
-                if site.resolve().is_relative_to(folder.resolve()) and extension.complete(site.parent, verify_bundle=verify_bundle):
+                if site.resolve().is_relative_to(folder.resolve()):
                     return version, site
         except (OSError, KeyError, TypeError, ValueError):
+            pass
+        return None
+
+    def _installed(self, identifier: str, record_name: str, *, verify_bundle=False) -> tuple[str, Path] | None:
+        record = self._record(identifier, record_name)
+        try:
+            if record and CATALOG[identifier].complete(record[1].parent, verify_bundle=verify_bundle):
+                return record
+        except OSError:
             pass
         return None
 
@@ -362,18 +381,30 @@ class Extensions:
         self.errors['akustia'] = 'The update could not open. Mymio restored the previous Akustia build.'
         return previous[1]
 
-    def _install(self, extension: Extension, job: Installation) -> tuple[str, Path]:
+    def _install(self, extension: Extension, job: Installation, target: str | None) -> tuple[str, Path]:
         deadline = time.monotonic() + MAX_TIME
         _check_stop(job.stop, deadline)
         release = _release(extension)
         _check_stop(job.stop, deadline)
+        active = self.active.get(extension.id)
+        recorded = self._record(extension.id)
+        current = self.published(extension.id, verify_bundle=True)
+        if recorded and recorded[0] != release.version and not release.newer_than(recorded[0]):
+            raise ExtensionError('The available release is older than your installed build.')
+        if target is not None:
+            if (release.target != target or not current or current != active or not release.newer_than(current[0])):
+                raise ExtensionError('The release changed. Check for updates again.')
+        elif current or (active and active[1].parent.name != release.target):
+            # An unpinned install can only add a missing package or repair the exact active build.
+            raise ExtensionError('Check for updates before replacing this build.')
         folder = self.directory / extension.id
         folder.mkdir(parents=True, exist_ok=True)
-        published = folder / f'{release.version}-{release.digest}'
+        published = folder / release.target
         if published.resolve().parent != folder.resolve():
             raise ExtensionError('The existing package points outside the extension folder. Move that link before retrying.')
         with tempfile.TemporaryDirectory(prefix='install-', dir=folder) as temp:
             working = Path(temp)
+            staging = None
             if not extension.complete(published, verify_bundle=True):
                 archive = working / 'download.zip'
                 job.progress = ('downloading', 0, release.size)
@@ -381,7 +412,11 @@ class Extensions:
                 staging = working / 'package'
                 job.progress = ('verifying', 0, None)
                 _unpack(archive, staging, extension, release, job.stop, deadline)
-                job.publish(deadline)
+            if (self._record(extension.id) != recorded or
+                    self.published(extension.id, verify_bundle=True) != current):
+                raise ExtensionError('The installed build changed. Check for updates again.')
+            job.publish(deadline)
+            if staging is not None:
                 if published.exists() or published.is_symlink():
                     damaged = folder / f'damaged-{uuid4().hex}'
                     published.replace(damaged)
@@ -392,9 +427,6 @@ class Extensions:
                         raise
                 else:
                     staging.replace(published)
-            else:
-                job.publish(deadline)
-            active = self.active.get(extension.id)
             if extension.id == 'akustia' and active and active[1].parent != published:
                 previous_digest = active[1].parent.name.removeprefix(active[0] + '-')
                 if SHA256.fullmatch(previous_digest):
@@ -406,7 +438,7 @@ class Extensions:
             record.replace(folder / 'active.json')
         return release.version, published / 'site'
 
-    def start(self, extension: Extension) -> None:
+    def start(self, extension: Extension, target: str | None = None) -> None:
         identifier = extension.id
         if identifier in self.tasks:
             return
@@ -424,7 +456,7 @@ class Extensions:
 
         async def install():
             try:
-                installed = await asyncio.to_thread(self._install, extension, job)
+                installed = await asyncio.to_thread(self._install, extension, job, target)
                 if identifier != 'akustia' or identifier not in self.active:
                     self.active[identifier] = installed
             except InstallationCancelled:
@@ -450,9 +482,9 @@ class Extensions:
             await asyncio.gather(*self.tasks.values(), return_exceptions=True)
 
 
-def _manager(request: AppRequest, *, changing=False) -> Extensions:
+def _manager(request: AppRequest, *, require_header=False) -> Extensions:
     origins = request.headers.getlist('origin')
-    if (not desktop(request) or (changing and request.headers.get('x-mymio-launchpad') != '1') or
+    if (not desktop(request) or (require_header and request.headers.get('x-mymio-launchpad') != '1') or
             origins and (len(origins) != 1 or origins[0] not in request.app.state.allowed_origins)):
         # The launcher is a native loopback client. Browser requests are limited
         # to Heart's configured origins and require the mutation header.
@@ -468,8 +500,8 @@ async def catalog(request: AppRequest):
         identifier = extension.id
         if identifier in RETIRED_EXTENSIONS:
             continue
-        active = manager.active.get(identifier)
         bundled = identifier in request.app.state.bundled_extensions
+        active = None if identifier == 'revoice' and bundled else manager.active.get(identifier)
         message = manager.errors.get(identifier)
         job = manager.installations.get(identifier)
         installation = None
@@ -489,13 +521,16 @@ async def catalog(request: AppRequest):
             status = 'installed'
         elif bundled:
             status = 'bundled'
+        elif identifier == 'revoice':
+            status = 'error'
+            message = 'Reinstall Yap! to restore the missing Revoice files.'
         else:
             status = 'available'
         if job is None and not message:
             message = manager.notices.get(identifier)
         runtime = getattr(request.app.state, identifier, None) if extension.private_files else None
         if identifier == 'akustia':
-            installed = manager.published(identifier)
+            installed = manager.published(identifier) if active else None
             versions = {'host_api': HOST_API, 'installed_version': installed[0] if installed else None,
                         'active_build': active[1].parent.name.rsplit('-', 1)[-1][:12] if active else None,
                         'installed_build': installed[1].parent.name.rsplit('-', 1)[-1][:12] if installed else None}
@@ -513,20 +548,52 @@ async def catalog(request: AppRequest):
     return JSONResponse({'extensions': entries}, headers={'Cache-Control': 'no-store'})
 
 
-@router.post('/{identifier}/install', status_code=202)
-async def install_extension(identifier: str, request: AppRequest):
-    manager = _manager(request, changing=True)
+def _package(identifier: str, request: AppRequest, manager: Extensions) -> Extension:
     if identifier in RETIRED_EXTENSIONS:
         raise HTTPException(410, 'Start Lyv! by Mymio separately to use production tools.')
+    if identifier == 'revoice':
+        raise HTTPException(410, 'Revoice is included with Yap! Update Yap! to update Revoice.')
     if identifier not in CATALOG:
         raise HTTPException(404, 'Choose an extension from the Mymio catalog.')
-    manager.start(CATALOG[identifier])
+    if identifier not in manager.active and identifier in request.app.state.bundled_extensions:
+        raise HTTPException(409, 'This local build is managed outside the add-on catalog.')
+    if identifier == 'akustia' and request.app.state.akustia.restart_required:
+        raise HTTPException(409, 'Restart Yap! to use your downloaded Akustia update first.')
+    return CATALOG[identifier]
+
+
+@router.get('/{identifier}/check')
+async def check_extension(identifier: str, request: AppRequest):
+    manager = _manager(request, require_header=True)
+    extension = _package(identifier, request, manager)
+    current = manager.active.get(identifier)
+    if not current or identifier in manager.tasks:
+        raise HTTPException(409, 'Finish installing this add-on before checking for updates.')
+    try:
+        release = await asyncio.to_thread(_release, extension)
+    except ExtensionError as error:
+        raise HTTPException(502, str(error)) from error
+    except OSError as error:
+        raise HTTPException(502, 'Yap! could not reach GitHub. Check your connection and try again.') from error
+    return JSONResponse({
+        'latest_version': release.version,
+        'update_target': release.target if release.newer_than(current[0]) else None,
+    }, headers={'Cache-Control': 'no-store'})
+
+
+@router.post('/{identifier}/install', status_code=202)
+async def install_extension(identifier: str, request: AppRequest, target: str | None = None):
+    manager = _manager(request, require_header=True)
+    extension = _package(identifier, request, manager)
+    if target is None and await asyncio.to_thread(manager.published, identifier, verify_bundle=True):
+        raise HTTPException(409, 'Check for updates and choose the version to install.')
+    manager.start(extension, target)
     return {'id': identifier, 'status': 'installing'}
 
 
 @router.post('/{identifier}/cancel', status_code=202)
 async def cancel_extension(identifier: str, request: AppRequest):
-    manager = _manager(request, changing=True)
+    manager = _manager(request, require_header=True)
     if identifier in RETIRED_EXTENSIONS or identifier not in CATALOG:
         raise HTTPException(404, 'Choose an extension from the Yap! catalog.')
     job = manager.installations.get(identifier)

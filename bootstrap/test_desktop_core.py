@@ -48,6 +48,38 @@ class DesktopCoreTests(unittest.TestCase):
         (elsewhere / "mymio-core/agent.py").unlink()
         self.assertIsNone(find_lyv(self.root))
 
+    def test_lyv_registration_survives_relocation_and_respects_explicit_overrides(self):
+        local = self.root.parent / "Local"
+        os.environ["LOCALAPPDATA"] = str(local)
+        registration = local / "Mymio/Core/lyv.json"
+        registration.parent.mkdir(parents=True)
+        elsewhere = self.lyv.rename(self.lyv.parent / "new home")
+        for invalid in ('{', '[]', '{"root":false}', '{"root":"."}'):
+            registration.write_text(invalid)
+            self.assertIsNone(find_lyv(self.root))
+        registration.write_text(json.dumps({"root": str(elsewhere)}), encoding="utf-8-sig")
+        self.assertIsNone(find_lyv(self.root), "Core registration needs the complete Lyv! desktop entry points")
+        (elsewhere / "Open Lyv!.cmd").touch()
+        (elsewhere / "tools").mkdir()
+        (elsewhere / "tools/start-desktop.mjs").touch()
+        (elsewhere / "package.json").write_text('{"name":"lyv-by-mymio","version":"0.3.2"}')
+        self.assertEqual(find_lyv(self.root), elsewhere)
+        with patch.dict(os.environ, MYMIO_LYV_ROOT=str(self.lyv)):
+            self.assertIsNone(find_lyv(self.root))
+        (elsewhere / "package.json").write_text('{"name":"unrelated"}')
+        self.assertIsNone(find_lyv(self.root))
+
+    def test_shared_home_does_not_launch_unregistered_neighbours(self):
+        tray = self.tray()
+        tray.shared = True
+        tray.worker = None
+        with patch("tray.start_home") as home, patch.object(tray, "start_server"):
+            tray.start_services()
+        resolve = home.call_args.args[0]
+        self.assertIsNone(resolve())
+        with patch.dict(os.environ, MYMIO_LYV_ROOT=str(self.lyv)):
+            self.assertEqual(resolve(), self.lyv)
+
     def test_health_matches_current_instance_and_never_sends_the_token(self):
         data = dict(product="MyMio Core", version=1, instance="a"*32, pid=42, port=31411, token="b"*64)
         file = Path(f"{self.worker.workspace}.core.json")

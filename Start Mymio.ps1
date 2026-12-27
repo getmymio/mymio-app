@@ -14,6 +14,7 @@ param(
     [switch]$ShortcutOnly,
     [string]$ShortcutDirectory,
     [switch]$NoOpen,
+    [switch]$FromCore,
     [switch]$SmokeTest,
     [switch]$FunctionsOnly
 )
@@ -207,6 +208,36 @@ if ($FunctionsOnly) { return }
 if ($CreateShortcuts -or $ShortcutOnly) {
     New-MymioShortcuts -Directory $ShortcutDirectory
     if ($ShortcutOnly) { return }
+}
+
+if ($FromCore -and -not $SmokeTest -and -not $Setup) {
+    # Core already owns the desktop UI. On first launch the bootstrapper
+    # opens setup or the worker, which opens the requested page when ready.
+    $handler = New-Object Net.Http.HttpClientHandler
+    $handler.AllowAutoRedirect = $false
+    $handler.UseProxy = $false
+    $probe = New-Object Net.Http.HttpClient($handler)
+    try {
+        $probe.Timeout = [TimeSpan]::FromSeconds(2)
+        $report = $probe.GetStringAsync($MymioHeartOrigin + '/api/health').GetAwaiter().GetResult() | ConvertFrom-Json
+        if (Test-MymioHealth $report) { $script:MymioHealthReport = $report }
+    } catch { <# Cold start or incomplete health response. #> }
+    finally { $probe.Dispose() }
+    if ($MymioHealthReport) {
+        if (-not $NoOpen) {
+            if ($env:MYMIO_OPEN_ADDONS -ceq '1') { Open-MymioPage '/live/addons/' }
+            elseif ($env:MYMIO_OPEN_PANEL -ceq 'alerts') { Open-MymioPage '/live/streamer/' }
+            elseif ($env:MYMIO_OPEN_PANEL -ceq 'studio') { Open-MymioPage '/studio/editor/' }
+            else { Open-MymioVoices }
+        }
+        return
+    }
+    $bootstrap = Start-MymioBootstrap
+    try {
+        $bootstrap.WaitForExit()
+        if ($bootstrap.ExitCode) { exit $bootstrap.ExitCode }
+    } finally { $bootstrap.Dispose() }
+    return
 }
 
 [Windows.Forms.Application]::EnableVisualStyles()

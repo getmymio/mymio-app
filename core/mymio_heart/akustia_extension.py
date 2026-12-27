@@ -484,6 +484,8 @@ class AkustiaExtension:
     def restart_required(self):
         manager = self.app.state.extensions
         current = manager.site('akustia')
+        if current is None:
+            return False
         published = manager.published('akustia')
         return bool((published and published[1] != current) or (self.site is not None and self.site != current))
 

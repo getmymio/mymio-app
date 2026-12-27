@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "bootstrap"))
 from setup_gui import (  # noqa: E402
     CREATE_NO_WINDOW, live_available, local_port_in_use, runtime_env, show_error, stop_process_tree,
 )
-from desktop_core import LyvWorker, find_lyv  # noqa: E402
+from desktop_core import LyvWorker, SharedCore, find_lyv  # noqa: E402
 from desktop_home import start_home  # noqa: E402
 
 BASE = "http://127.0.0.1:8765"
@@ -105,10 +105,17 @@ class MymioTray:
         self.from_lyv = from_lyv
         self.lyv_root = find_lyv(ROOT)
         self.worker = LyvWorker(self.lyv_root, ROOT, LOG.parent) if self.lyv_root else None
+        self.shared = False
         self.home_server = None
         self.heart_failed = False
         self.quiz_failed = False
         self.home_path = "/studio/voices/" if os.getenv("MYMIO_LAUNCH_APP") == "studio" else "/live/voices/"
+        self.start_path = {
+            "alerts": "/live/streamer/",
+            "studio": "/studio/editor/",
+        }.get(os.getenv("MYMIO_OPEN_PANEL"), self.home_path)
+        if os.getenv("MYMIO_OPEN_ADDONS") == "1":
+            self.start_path = "/live/addons/"
         self.server: subprocess.Popen[bytes] | None = None
         self.stopping = threading.Event()
         self.ready = threading.Event()
@@ -134,7 +141,7 @@ class MymioTray:
                 self.lock.close()
                 return False
             if healthy():
-                self.open_page(self.home_path)
+                self.open_page(self.start_path)
             else:
                 show_error("Yap! is already starting, or its local control port is busy. Wait a moment and open Yap! again.")
             self.lock.close()
@@ -168,7 +175,7 @@ class MymioTray:
                 return
             self.ensure_quiz()
             try:
-                self.home_server = start_home(self.lyv_root)
+                self.home_server = start_home(find_lyv if self.shared else self.lyv_root)
             except Exception:
                 log_failure()
         self.start_server()
@@ -191,6 +198,8 @@ class MymioTray:
         self.start_services()
         while not self.stopping.wait(3):
             self.check_children()
+            if self.shared and self.heart_failed:
+                return  # Release the worker lock so Open Yap! can retry.
 
     def heart_ready(self) -> None:
         with self.lifecycle_lock:
@@ -199,8 +208,8 @@ class MymioTray:
             self.ready.set()
             self.heart_failed = False
             self.update_title()
-        if not self.from_lyv:
-            self.open_voices()
+        if not self.from_lyv and self.ready.is_set():
+            self.open_page(self.start_path)
 
     def start_server(self) -> None:
         try:
@@ -292,7 +301,7 @@ class MymioTray:
 
     def open_extensions(self, *args) -> None:
         if self.ready.is_set():
-            self.open_page("/live/settings/#extensions")
+            self.open_page("/live/addons/")
 
     def open_setup(self, *args) -> None:
         # Menu callbacks may run on a native event thread. Queue the handoff;
@@ -369,12 +378,36 @@ class MymioTray:
             self.lock.close()
             self.stop_lock.release()
 
+    def run_shared(self, core: SharedCore) -> None:
+        # Lyv! owns its quiz worker. On Windows Core supplies the only icon.
+        self.shared = True
+        self.worker = None
+        supervisor = threading.Thread(target=self.supervise, daemon=True)
+        try:
+            supervisor.start()
+            while not self.stopping.is_set() and supervisor.is_alive():
+                action = core.wait()
+                if action == "Quit":
+                    break
+                if action == "Repair":
+                    self.open_setup()
+                elif action == "Alias":
+                    self.setup_local_alias()
+        finally:
+            self.stop()
+            core.close()
+            self.finish_repair()
+
     def run(self) -> None:
         if not self.acquire():
             return
         if not self.worker and not live_available(ROOT):
             show_error("Yap! is missing its Live workspace. Run setup again and choose Repair and open Yap!.")
             self.lock.close()
+            return
+        core = SharedCore()
+        if core.attach(ROOT):
+            self.run_shared(core)
             return
         try:
             import pystray

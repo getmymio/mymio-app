@@ -70,6 +70,9 @@ def test_fresh_live_workspace_ignores_empty_data_and_missing_legacy_web_override
     voices = checkout / "apps/live/out/voices"
     voices.mkdir(parents=True)
     (voices / "index.html").write_text("<h1>My voices</h1>", encoding="utf-8")
+    addons = checkout / "apps/live/out/addons"
+    addons.mkdir()
+    (addons / "index.html").write_text("<h1>Add-ons</h1>", encoding="utf-8")
     unrelated = tmp_path / "shortcut working directory"
     unrelated.mkdir()
     monkeypatch.chdir(unrelated)
@@ -85,5 +88,6 @@ def test_fresh_live_workspace_ignores_empty_data_and_missing_legacy_web_override
         assert client.get("/").text == "<h1>My voices</h1>"
         assert client.get("/api/health").json()["status"] == "ok"
         assert client.get("/api/profiles").json() == []
-        assert client.get("/studio/", follow_redirects=False).headers["location"] == "/live/settings/#extensions"
+        assert client.get("/studio/", follow_redirects=False).headers["location"] == "/live/addons/"
+        assert client.get("/studio/editor/").text == "<h1>Add-ons</h1>"
     assert not list(unrelated.iterdir())

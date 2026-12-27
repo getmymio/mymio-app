@@ -1,49 +1,60 @@
 'use client';
 
 import {useEffect, useRef, useState} from 'react';
-import {ArrowDownToLine, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleAlert, Languages, LoaderCircle} from 'lucide-react';
+import {ArrowDownToLine, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleAlert, LoaderCircle} from 'lucide-react';
 import {addOnIcons, canOpenAddOn, type Extension} from '@/lib/add-ons';
 import {api} from '@/lib/api';
 import {useAddOns} from './add-ons-context';
 import './extensions-settings.css';
 
 const statusLabels = {
-  available: 'Available', bundled: 'Built in', installing: 'Installing', installed: 'Installed', error: 'Install failed',
-};
-const installLabels = {
-  available: 'Install', bundled: 'Install from GitHub', installing: 'Installing…', installed: 'Check for update', error: 'Try again',
+  available: 'Available', bundled: 'Local build', installing: 'Installing', installed: 'Installed', error: 'Install failed',
 };
 type InstallFocus = {id: string; trigger: HTMLButtonElement};
+type Submission = {id: string; checking: boolean};
+type ReleaseCheck = {latest_version: string; update_target: string | null};
 
-function AddOnRow({extension, submitting, cancelling, install, cancel, installError}: {
+function AddOnRow({extension, submitting, cancelling, submit, cancel, actionError, result}: {
   extension: Extension;
-  submitting: string | null;
+  submitting: Submission | null;
   cancelling: string | null;
-  install: (extension: Extension, trigger: HTMLButtonElement) => void;
+  submit: (extension: Extension, trigger: HTMLButtonElement, target?: string | null) => void;
   cancel: (extension: Extension) => void;
-  installError?: string;
+  actionError?: string;
+  result?: ReleaseCheck;
 }) {
   const [expanded, setExpanded] = useState(false);
   const detailsButton = useRef<HTMLButtonElement>(null);
-  const Icon = extension.id === 'revoice' ? Languages : addOnIcons(extension.id);
+  const included = extension.id === 'revoice';
+  const Icon = addOnIcons(extension.id);
   const open = canOpenAddOn(extension);
   const progress = extension.installation;
-  const working = submitting === extension.id || extension.status === 'installing';
+  const checking = submitting?.id === extension.id && submitting.checking;
+  const working = submitting?.id === extension.id || extension.status === 'installing';
   const stopping = cancelling === extension.id || progress?.phase === 'cancelling';
-  const status = stopping ? 'Stopping installation' : working ? 'Installing'
+  const failed = !working && !result && extension.status === 'error';
+  const status = included ? (open ? 'Included' : 'Files missing')
+    : stopping ? 'Stopping installation' : checking ? 'Checking' : working ? 'Installing'
     : extension.restart_required ? 'Restart required'
-    : extension.status === 'error' && open ? 'Update failed'
+    : result ? (result.update_target ? 'Update available' : 'Up to date')
+    : failed && open ? 'Update failed'
     : statusLabels[extension.status];
-  const label = working ? 'Installing…' : installLabels[extension.status];
-  const message = installError || (stopping ? 'Waiting for the download to stop…' : extension.message) || (extension.restart_required ? 'Restart Yap! to use the downloaded build.' : null);
+  const label = checking ? 'Checking…' : working ? 'Installing…'
+    : result?.update_target ? `Update to ${result.latest_version}`
+    : open ? 'Check for update' : failed ? 'Try again' : 'Install';
+  const actionName = !open || working ? `${label} ${extension.name}`
+    : result?.update_target ? `Update ${extension.name} to ${result.latest_version}` : `Check for ${extension.name} updates`;
+  const message = actionError || (stopping ? 'Waiting for the download to stop…' : null)
+    || (extension.restart_required ? 'Restart Yap! to use the downloaded build.' : null)
+    || (result || checking ? null : extension.message);
   const headingId = `extension-${extension.id}`;
   const detailsId = `${headingId}-details`;
-  const issue = Boolean(installError || extension.status === 'error' || extension.restart_required);
+  const issue = Boolean(actionError || failed || extension.restart_required || (included && !open));
   const total = progress?.phase === 'downloading' ? progress.total_bytes : null;
   const percent = total && progress ? Math.min(100, Math.floor(100 * progress.downloaded_bytes / total)) : null;
-  const installButton = <button type="button" className={`button small${open ? '' : ' primary'}`}
-      aria-label={`${label} ${extension.name}`} aria-disabled={working || Boolean(submitting)}
-      onClick={event => install(extension, event.currentTarget)}>
+  const actionButton = <button type="button" className={`button small${open ? '' : ' primary'}`}
+      aria-label={actionName} aria-disabled={working || Boolean(submitting)}
+      onClick={event => submit(extension, event.currentTarget, result?.update_target)}>
     {!open && !working && <ArrowDownToLine size={15} aria-hidden="true"/>}{label}
   </button>;
 
@@ -51,8 +62,8 @@ function AddOnRow({extension, submitting, cancelling, install, cancel, installEr
     <div className="extension-icon"><Icon size={22} aria-hidden="true"/></div>
     <div className="extension-content">
       <div className="extension-heading"><h3 id={headingId} tabIndex={-1}>{extension.name}</h3></div>
-      <p>{extension.description}</p>
-      {message && <p className="extension-message" role={installError || extension.status === 'error' ? 'alert' : undefined}>{message}</p>}
+      <p>{extension.description}{included && open && ' Revoice updates with Yap!'}</p>
+      {message && <p className="extension-message" role={actionError || failed ? 'alert' : undefined}>{message}</p>}
       {percent !== null && total && progress && <div className="extension-download">
         <progress aria-label={`Downloading ${extension.name}`} className="extension-progress"
           max={total} value={progress.downloaded_bytes}/>
@@ -65,18 +76,19 @@ function AddOnRow({extension, submitting, cancelling, install, cancel, installEr
       <span>{status}{extension.version && !working ? <span className="extension-version"> · {extension.version}</span> : null}</span>
     </span>
     <div className="extension-actions">
-      <button ref={detailsButton} type="button" className="extension-more" aria-label={`Details for ${extension.name}`}
+      {!included && <button ref={detailsButton} type="button" className="extension-more" aria-label={`Details for ${extension.name}`}
         aria-controls={detailsId} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
         Details<ChevronDown size={15} aria-hidden="true"/>
-      </button>
+      </button>}
       {progress?.can_cancel && <button type="button" className="button small" disabled={Boolean(cancelling) || stopping}
         onClick={() => cancel(extension)} aria-label={`Cancel installation of ${extension.name}`}>Cancel install</button>}
+      {!included && extension.status !== 'bundled' && !extension.restart_required && !progress?.can_cancel &&
+        (!open || (extension.version && (!working || checking))) && actionButton}
       {open && <a className="button small" href={extension.open_path} aria-label={`Open ${extension.name}`} data-add-on-open>
         Open<ArrowRight size={15} aria-hidden="true"/>
       </a>}
-      {!open && !extension.restart_required && !progress?.can_cancel && installButton}
     </div>
-    <div className="extension-details" id={detailsId} hidden={!expanded} onKeyDown={event => {
+    {!included && <div className="extension-details" id={detailsId} hidden={!expanded} onKeyDown={event => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();
       setExpanded(false);
@@ -89,18 +101,18 @@ function AddOnRow({extension, submitting, cancelling, install, cancel, installEr
         {extension.host_api && <li>Mymio host API {extension.host_api}</li>}
       </ul>}
       <div className="extension-options">
-        {open && !extension.restart_required && !working && installButton}
         <a href={extension.website} aria-label={`About ${extension.name}`} target="_blank" rel="noreferrer">Website <ArrowUpRight size={13} aria-hidden="true"/></a>
         <a href={extension.repository} aria-label={`${extension.name} on GitHub`} target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={13} aria-hidden="true"/></a>
       </div>
-    </div>
+    </div>}
   </li>;
 }
 
 export function ExtensionsSettings() {
   const {extensions, loadError, refresh, markInstalling} = useAddOns();
-  const [installErrors, setInstallErrors] = useState<Partial<Record<string, string>>>({});
-  const [submitting, setSubmitting] = useState<string | null>(null);
+  const [actionErrors, setActionErrors] = useState<Partial<Record<string, string>>>({});
+  const [checks, setChecks] = useState<Partial<Record<string, ReleaseCheck & {version: string | null}>>>({});
+  const [submitting, setSubmitting] = useState<Submission | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const installRequest = useRef<AbortController | null>(null);
   const cancelRequest = useRef<AbortController | null>(null);
@@ -141,27 +153,36 @@ export function ExtensionsSettings() {
     (openButton ?? heading)?.focus({preventScroll: true});
   }, [extensions, submitting]);
 
-  async function install(extension: Extension, trigger: HTMLButtonElement) {
-    if (installRequest.current || extension.status === 'installing' || extension.restart_required) return;
+  async function submit(extension: Extension, trigger: HTMLButtonElement, target?: string | null) {
+    if (installRequest.current || extension.status === 'installing' || extension.restart_required ||
+        extension.id === 'revoice' || extension.status === 'bundled') return;
     const controller = new AbortController();
     installRequest.current = controller;
-    if (document.activeElement === trigger) installFocus.current = {id: extension.id, trigger};
-    setSubmitting(extension.id);
-    setInstallErrors(previous => ({...previous, [extension.id]: undefined}));
+    const checking = canOpenAddOn(extension) && !target;
+    if (!checking && document.activeElement === trigger) installFocus.current = {id: extension.id, trigger};
+    setSubmitting({id: extension.id, checking});
+    setActionErrors(previous => ({...previous, [extension.id]: undefined}));
+    setChecks(previous => ({...previous, [extension.id]: undefined}));
     try {
-      await api(`/api/extensions/${encodeURIComponent(extension.id)}/install`, {
-        method: 'POST',
-        headers: {'X-Mymio-Launchpad': '1'},
-        signal: controller.signal,
-      });
+      const path = `/api/extensions/${encodeURIComponent(extension.id)}`;
+      const options = {headers: {'X-Mymio-Launchpad': '1'}, signal: controller.signal};
+      if (checking) {
+        const result = await api<ReleaseCheck>(`${path}/check`, {...options, cache: 'no-store'});
+        if (!controller.signal.aborted) {
+          setChecks(previous => ({...previous, [extension.id]: {...result, version: extension.version}}));
+        }
+        return;
+      }
+      const query = target ? `?target=${encodeURIComponent(target)}` : '';
+      await api(`${path}/install${query}`, {...options, method: 'POST'});
       if (!controller.signal.aborted) {
         markInstalling(extension.id);
         await refresh();
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        setInstallErrors(previous => ({
-          ...previous, [extension.id]: error instanceof Error ? error.message : 'Could not start the installation. Try again.',
+        setActionErrors(previous => ({
+          ...previous, [extension.id]: error instanceof Error ? error.message : 'Could not reach Yap! Try again.',
         }));
       }
     } finally {
@@ -177,13 +198,13 @@ export function ExtensionsSettings() {
     const controller = new AbortController();
     cancelRequest.current = controller;
     setCancelling(extension.id);
-    setInstallErrors(previous => ({...previous, [extension.id]: undefined}));
+    setActionErrors(previous => ({...previous, [extension.id]: undefined}));
     try {
       await api(`/api/extensions/${encodeURIComponent(extension.id)}/cancel`, {
         method: 'POST', headers: {'X-Mymio-Launchpad':'1'}, signal: controller.signal,
       });
     } catch (error) {
-      if (!controller.signal.aborted) setInstallErrors(previous => ({...previous,
+      if (!controller.signal.aborted) setActionErrors(previous => ({...previous,
         [extension.id]: error instanceof Error ? error.message : 'Could not stop the installation. Try again.'}));
     } finally {
       if (!controller.signal.aborted) {
@@ -196,10 +217,12 @@ export function ExtensionsSettings() {
     }
   }
 
-  const yours = extensions?.filter(extension => canOpenAddOn(extension) || extension.restart_required) ?? [];
-  const available = extensions?.filter(extension => !canOpenAddOn(extension) && !extension.restart_required) ?? [];
+  const owned = (extension: Extension) => extension.id === 'revoice' || canOpenAddOn(extension) || extension.restart_required;
+  const yours = extensions?.filter(owned) ?? [];
+  const available = extensions?.filter(extension => !owned(extension)) ?? [];
   const row = (extension: Extension) => <AddOnRow key={extension.id} extension={extension}
-    submitting={submitting} cancelling={cancelling} install={install} cancel={cancel} installError={installErrors[extension.id]}/>;
+    submitting={submitting} cancelling={cancelling} submit={submit} cancel={cancel} actionError={actionErrors[extension.id]}
+    result={checks[extension.id]?.version === extension.version ? checks[extension.id] : undefined}/>;
 
   return <section ref={panel} className="extensions-panel" aria-label="Manage add-ons">
     {loadError && <div className="panel extensions-notice">

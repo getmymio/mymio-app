@@ -1,10 +1,13 @@
+import json
 import os
+import tempfile
 import unittest
 from http.client import HTTPConnection
 from pathlib import Path
 from unittest.mock import patch
 
 import desktop_home
+from desktop_core import find_lyv
 
 
 class HomeTests(unittest.TestCase):
@@ -41,6 +44,39 @@ class HomeTests(unittest.TestCase):
             self.assertEqual(status, 307)
             self.assertEqual(headers['Location'], 'http://mymio.localhost:' + destination)
             self.assertEqual(headers['Referrer-Policy'], 'no-referrer')
+
+    @patch('desktop_home.launch_lyv', return_value=True)
+    @patch('desktop_home.lyv_ready', return_value=False)
+    def test_missing_lyv_offers_download_and_addons_until_valid_registration(self, _, launch):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'LOCALAPPDATA': folder}, clear=True):
+            root = Path(folder).resolve()
+            self.server.lyv_root = find_lyv
+            status, _, page = self.request()
+            self.assertEqual(status, 200)
+            self.assertIn('Get Lyv!', page)
+            self.assertIn('href="https://github.com/getmymio/lyv/releases"', page)
+            self.assertIn('Add-ons', page)
+            self.assertIn('href="http://mymio.localhost:8765/live/addons/"', page)
+            self.assertNotIn('action="/lyv/', page)
+            self.assertNotIn('/trivioza/studio/', page)
+            self.assertNotIn('/launchpad/', page)
+            location = root / 'somewhere else' / 'Lyv!'
+            (location / 'mymio-core').mkdir(parents=True)
+            (location / 'tools').mkdir()
+            for name in ('Open Lyv!.ps1', 'Open Lyv!.cmd', 'server.mjs', 'mymio-core/agent.py', 'tools/start-desktop.mjs'):
+                (location / name).touch()
+            (location / 'package.json').write_text('{"name":"lyv-by-mymio","version":"0.3.2"}')
+            registration = root / 'Mymio/Core/lyv.json'
+            registration.parent.mkdir(parents=True)
+            registration.write_text(json.dumps({'root': str(location)}))
+            self.assertIn('action="/lyv/', self.request()[2])
+            launch.assert_not_called()
+            origin = {'Origin': self.origin}
+            self.assertEqual(self.request('/lyv/?root=other', 'POST', origin)[0], 303)
+            launch.assert_called_once_with(location, 12345)
+            (location / 'server.mjs').unlink()
+            self.assertEqual(self.request('/lyv/', 'POST', origin)[0], 503)
+            launch.assert_called_once()
 
     @patch('desktop_home.launch_lyv', return_value=True)
     @patch('desktop_home.lyv_ready', return_value=False)

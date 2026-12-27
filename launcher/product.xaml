@@ -1,0 +1,25 @@
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Style="{StaticResource Panel}">
+  <StackPanel>
+    <DockPanel>
+      <Button Name="@id@Main" DockPanel.Dock="Right" Width="123" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#17191B" Background="@color@"/>
+      <StackPanel Margin="0,0,14,0">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock FontSize="25" FontWeight="SemiBold" Text="@name@"/>
+          <TextBlock Name="@id@State" Margin="10,8,0,0" Foreground="#C4C9CA" FontSize="13"/>
+        </StackPanel>
+        <TextBlock Margin="0,4,0,0" Foreground="#D3D7DA" Text="@intro@"/>
+      </StackPanel>
+    </DockPanel>
+    <Expander Header="@expander@">
+      <StackPanel Margin="0,12,0,0">
+        <TextBlock Margin="0,0,0,6" Text="@tools@"/>
+        <TextBlock Foreground="#BDC3C6" Name="@id@Path" FontSize="12"/>
+        <WrapPanel Margin="0,12,0,0">
+          <Button Name="@id@Tools" Content="@link@" Margin="0,0,6,4"/>
+          <Button Name="@id@Locate" Content="Locate" Margin="0,0,6,4"/>
+          <Button Name="@id@Update" Content="Check for updates" Margin="0,0,6,4"/>
+        </WrapPanel>
+      </StackPanel>
+    </Expander>
+  </StackPanel>
+</Border>

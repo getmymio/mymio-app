@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3
+
+Windows users can download **Mymio-Launcher.zip** to install Yap! and Lyv! independently. Extract the whole ZIP and open **Open Mymio.cmd**. The same Core is included in **Yap-desktop.zip**. Closing its window keeps one tray icon for both apps.
+
+In Yap!, open Add-ons to manage Studio, Akustia and the two Facecast editions. Revoice comes with Yap! Checking an update leaves the current build running until you choose to install it.
+
 ## 0.2.2
 
 - **Avatar studio.** Choose or customize a character, add a companion, set up tracking, and publish the avatar to OBS. The preview stays visible as you work through the controls.

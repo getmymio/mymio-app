@@ -19,6 +19,8 @@ class ReleaseArchiveTest(unittest.TestCase):
         self.output = self.root / 'Yap-desktop.zip'
         with ZipFile(self.source, 'w') as files:
             for path in ['setup.bat', 'Open Yap!.cmd', 'setup.sh', 'setup.command', 'bootstrap/setup_gui.py',
+                         'Open Mymio.cmd', 'launcher/LICENSE', 'launcher/core.ps1', 'launcher/packages.ps1',
+                         'launcher/home.xaml', 'launcher/product.xaml',
                          'Start Mymio.ps1', 'bootstrap/tray.py', 'bootstrap/release_ui.py', 'package-lock.json',
                          'bootstrap/windows.ps1', 'core/pyproject.toml', 'apps/web/src/voice.tsx', 'LICENSE']:
                 files.writestr('yap/' + path, path)
@@ -60,6 +62,15 @@ class ReleaseArchiveTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.package(self.source, self.output, self.root)
         self.assertFalse(self.output.exists())
+
+    def test_missing_tray_script_blocks_publication(self):
+        source = self.root / 'incomplete.zip'
+        with ZipFile(self.source) as src, ZipFile(source, 'w') as dst:
+            for name in src.namelist():
+                if name != 'yap/launcher/core.ps1':
+                    dst.writestr(name, src.read(name))
+        with self.assertRaisesRegex(ValueError, 'launcher/core.ps1'):
+            self.package(source, self.output, self.root)
 
     def test_incomplete_export_does_not_create_a_desktop_zip(self):
         (self.root / 'apps/live/out/voices/index.html').unlink()

@@ -42,6 +42,8 @@ jobs:
           npm ci --include=dev --no-fund --no-audit
           npm run build:desktop
           python -B scripts/package_desktop.py "Mymio-$version-source.zip" Yap-desktop.zip
+          python -B scripts/package_launcher.py --output Mymio-Launcher.zip
+          sha256sum Yap-desktop.zip Mymio-Launcher.zip > SHA256SUMS.txt
       - name: Start the desktop archive without a model or a sibling app
         run: |
           dest="$RUNNER_TEMP/New user Łukasz"
@@ -54,6 +56,8 @@ jobs:
           name: yap-packages
           path: |
             Yap-desktop.zip
+            Mymio-Launcher.zip
+            SHA256SUMS.txt
             Mymio-*-source.zip
           compression-level: 0
           if-no-files-found: error
@@ -79,7 +83,7 @@ jobs:
         run: |
           archive="Mymio-${RELEASE_TAG#v}-source.zip"
           if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
-            for asset in "$archive" Yap-desktop.zip; do
+            for asset in "$archive" Yap-desktop.zip Mymio-Launcher.zip SHA256SUMS.txt; do
               if ! gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | grep -Fx "$asset"; then
                 gh release upload "$RELEASE_TAG" "$asset"
               fi
@@ -104,4 +108,4 @@ jobs:
             options+=(--prerelease)
           fi
           gh release create "$RELEASE_TAG" --verify-tag --title "Yap! by Mymio $RELEASE_TAG" \
-            --notes-file "$notes" "${options[@]}" "Yap-desktop.zip" "${archive}#Mymio source ZIP"
+            --notes-file "$notes" "${options[@]}" "Yap-desktop.zip" Mymio-Launcher.zip SHA256SUMS.txt "${archive}#Mymio source ZIP"

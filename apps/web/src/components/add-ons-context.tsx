@@ -2,7 +2,7 @@
 
 import {createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode} from 'react';
 import {api} from '@/lib/api';
-import {canOpenAddOn, type Extension} from '@/lib/add-ons';
+import {canOpenAddOn, isYapAddOn, type Extension} from '@/lib/add-ons';
 import {pollWhileVisible} from '@/lib/visible-polling';
 
 type Catalog = {
@@ -31,7 +31,7 @@ export function AddOnsProvider({children}: {children: ReactNode}) {
       const catalog = await api<{extensions: Extension[]}>('/api/extensions', {signal: controller.signal});
       if (controller.signal.aborted) return;
       if (!Array.isArray(catalog.extensions)) throw new Error('Mymio returned an incomplete add-ons list.');
-      setExtensions(catalog.extensions.filter(extension=>!['launchpad','trivioza'].includes(extension.id)));
+      setExtensions(catalog.extensions.filter(isYapAddOn));
       setLoadError('');
     } catch (error) {
       if (controller.signal.aborted) return;
