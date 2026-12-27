@@ -15,7 +15,7 @@ export type Clip = {
   id:string; revision:number; status:string; title:string; description:string; score?:number;
   format:string; reason?:string; notes:string[]; source_name:string; source_link?:string; duration:number; mp4_url:string;
   url?:string; message?:string; progress:number; channel_title?:string; publish_at?:string;
-  made_for_kids?:boolean; privacy?:Visibility;
+  made_for_kids?:boolean; privacy?:Visibility; channel_id?:string; schedule_existing?:boolean;
 };
 const base='/api/studio/video';
 const root=base+'/clip-week';
@@ -31,6 +31,69 @@ const slotDate=(day:string,hour:string,delta:number)=>{
   date.setDate(date.getDate()+delta);
   return localDate(date)+'T'+hour;
 };
+const plannedKey='yap.studio.release-plans.v1';
+type ScheduleRule={start:string;hours:string[];interval:number;weekdays:number[]};
+type Cadence=ScheduleRule & {shorts?:ScheduleRule;excluded:string[];changes:Record<string,string>};
+type LocalPlan=Cadence & {ids:string};
+const isShort=(item:Clip)=>['vertical','square'].includes(item.format)&&item.duration>0&&item.duration<=180;
+const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const validRule=(rule:ScheduleRule)=>rule && typeof rule.start==='string' &&
+  Array.isArray(rule.hours) && rule.hours.length>=1 && rule.hours.length<=4 &&
+  rule.hours.every(h=>typeof h==='string') && [0,1,2,3,7,14].includes(rule.interval) &&
+  (rule.weekdays===undefined?rule.interval!==0:Array.isArray(rule.weekdays)&&
+    rule.weekdays.every(d=>Number.isInteger(d)&&d>=0&&d<7));
+
+// Count calendar days in the browser's time zone so 18:00 stays 18:00 across DST.
+function releaseSlots(rule:ScheduleRule) {
+  const {hours,start,interval,weekdays}=rule;
+  const firstDay=(new Date(start+'T12:00').getDay()+6)%7;
+  const offsets=days.map((_,i)=>i).filter(i=>weekdays.includes((firstDay+i)%7));
+  let position=0;
+  return ()=>{
+    if(!start || (!interval && !offsets.length))return '';
+    const dateIndex=Math.floor(position/hours.length);
+    const delta=interval?interval*dateIndex:Math.floor(dateIndex/offsets.length)*7+offsets[dateIndex%offsets.length];
+    return slotDate(start,hours[position++%hours.length],delta);
+  };
+}
+
+function ScheduleFields({rule,update,name}:{rule:ScheduleRule;update:(r:ScheduleRule)=>void;name:string}){
+  const {start,hours,interval,weekdays}=rule;
+  const presets=[['18:00'],['12:00','18:00'],['10:00','14:00','18:00'],['09:00','12:00','15:00','18:00']];
+  return <div role="group" aria-label={name||'Release times'} className="cw-rule">
+    {name&&<strong>{name}</strong>}
+    <div className="cw-fields">
+      <label>First date<input type="date" value={start} onChange={e=>update({...rule,start:e.target.value})}/></label>
+      <label>Release every<select value={interval} onChange={e=>update({...rule,interval:Number(e.target.value)})}>
+        <option value="1">Day</option><option value="0">Selected weekdays</option>
+        <option value="2">2 days</option><option value="3">3 days</option>
+        <option value="7">Week</option><option value="14">2 weeks</option>
+      </select></label>
+      <label>Videos per day<select value={hours.length} onChange={e=>update({...rule,hours:presets[Number(e.target.value)-1]})}>
+        {[1,2,3,4].map(n=><option key={n}>{n}</option>)}</select></label>
+      {hours.map((hour,i)=><label key={i}>Time {i+1}<input type="time" value={hour} onChange={e=>
+        update({...rule,hours:hours.map((v,j)=>j===i?e.target.value:v)})}/></label>)}
+    </div>
+    {!interval&&<div className="cf-row cf-wrap cw-weekdays">
+      {days.map((day,i)=><button key={day} type="button" aria-pressed={weekdays.includes(i)} onClick={()=>
+        update({...rule,weekdays:weekdays.includes(i)?weekdays.filter(d=>d!==i):[...weekdays,i]})}>{day}</button>)}
+    </div>}
+  </div>;
+}
+// Persist only dates and local video identifiers. Never store consent, OAuth information or a send action.
+function readPlans():LocalPlan[] {
+  try {
+    const saved=JSON.parse(localStorage.getItem(plannedKey)||'[]');
+    return Array.isArray(saved)?saved.filter(p=>p && typeof p.ids==='string' && validRule(p) &&
+      (!p.shorts||validRule(p.shorts)) && Array.isArray(p.excluded) && p.changes && typeof p.changes==='object' &&
+      Object.values(p.changes).every(t=>typeof t==='string')):[];
+  }catch{return [];}
+}
+function remember(ids:string,plan?:Cadence) {
+  const rest=readPlans().filter(p=>p.ids!==ids);
+  if(plan)rest.unshift({ids,...plan});
+  localStorage.setItem(plannedKey,JSON.stringify(rest.slice(0,10)));
+}
 const post=<T,>(path:string,data:unknown,id?:string)=>api<T>(root+path,{
   method:'POST',headers:{'X-Mymio-YouTube':'1',...(id?{'X-Mymio-Request-Id':id}:{})},body:JSON.stringify(data)
 });
@@ -69,40 +132,93 @@ export function Schedule({items,channel,done,edit,retry,connect}:{
   items:Clip[];channel?:YouTubeStatus;done:(sent:Clip[])=>void;edit:(clip:Clip)=>void;retry:boolean;connect:()=>void
 }) {
   const first=items[0];
-  const [visibility,visibilityTo]=useState<Visibility>(retry ? first.publish_at?'scheduled':first.privacy ?? 'private':'private');
+  const existing=first.status==='private';
+  const planning=existing||items.some(item=>item.status==='draft')||items.length>60;
+  const ids=(existing?'private:':'')+items.map(item=>item.id).join(',');
+  const [saved]=useState(()=>retry?undefined:readPlans().find(p=>p.ids===ids));
+  const [visibility,visibilityTo]=useState<Visibility>(retry ? first.publish_at?'scheduled':first.privacy ?? 'private':planning||saved?'scheduled':'private');
   const [audience,choose]=useState(retry ? first.made_for_kids?'kids':'general':'');
-  const [start,day]=useState(()=>slotDate(localDate(new Date()),'12:00',1).slice(0,10));
-  const [hours,times]=useState(['12:00','18:00']);
-  const [excluded,exclude]=useState<string[]>([]);
+  const [rule,setRule]=useState<ScheduleRule>(()=>({
+    start:saved?.start??slotDate(localDate(new Date()),'12:00',1).slice(0,10),
+    hours:saved?.hours??(planning?['18:00']:['12:00','18:00']),
+    interval:saved?.interval??1,weekdays:saved?.weekdays??[],
+  }));
+  const [shorts,setShorts]=useState<ScheduleRule|undefined>(saved?.shorts);
+  const [excluded,exclude]=useState<string[]>(saved?.excluded??[]);
+  const [canSave,setCanSave]=useState(true);
+  const [page,setPage]=useState(0);
+  const [find,search]=useState('');
   const [changes,adjust]=useState<Record<string,string>>(()=>retry && first.publish_at ? {
     [first.id]:localDate(new Date(first.publish_at))+'T'+new Date(first.publish_at).toTimeString().slice(0,5),
-  }:{});
+  }: saved?.changes??{});
   const [sending,busy]=useState(false);
   const [error,warn]=useState('');
   const [summary,confirm]=useState('');
   const scheduled=visibility==='scheduled';
-  const selected=items.filter(item=>!excluded.includes(item.id));
-  const dates=selected.map((item,i)=>changes[item.id] ?? slotDate(start,hours[i%hours.length],Math.floor(i/hours.length)));
-  const valid=dates.every(stamp=>{
-    const value=new Date(stamp);
-    return value.getTime()>Date.now()+600000 && localDate(value)+'T'+value.toTimeString().slice(0,5)===stamp;
+  useEffect(()=>{
+    if(!scheduled||retry)return;
+    try{remember(ids,{...rule,shorts,excluded,changes});setCanSave(true);}
+    catch{setCanSave(false);}
+  },[ids,rule,shorts,excluded,changes,scheduled,retry]);
+  const omitted=new Set(excluded);
+  const selected=items.filter(item=>!omitted.has(item.id));
+  const positions=new Map(selected.map((item,pos)=>[item.id,pos]));
+  const drafts=selected.filter(item=>item.status==='draft').length;
+  const next=releaseSlots(rule), nextShort=shorts&&releaseSlots(shorts);
+  const dates=selected.map(item=>{
+    const stamp=nextShort&&isShort(item)?nextShort():next();
+    return changes[item.id]??stamp;
   });
-  const problem= !selected.length?'Select at least one video.':selected.length>60?'Choose up to 60 videos per upload.':
-    scheduled && !valid?'Pick valid local times at least ten minutes ahead.':
-    scheduled && new Set(dates).size!==dates.length?'Give each release its own time.':'';
+  const shortCount=selected.filter(isShort).length;
+  const mixed=items.some(isShort)&&items.some(i=>!isShort(i));
+  const invalidIndex=dates.findIndex(stamp=>{
+    const value=new Date(stamp);
+    return !(value.getTime()>Date.now()+600000 && localDate(value)+'T'+value.toTimeString().slice(0,5)===stamp);
+  });
+  const used=new Set<string>();
+  const duplicate=dates.findIndex(date=>{if(used.has(date))return true;used.add(date);return false;});
+  const valid=invalidIndex===-1;
+  const missingDays=(r:ScheduleRule)=>!r.interval&&!r.weekdays.length;
+  // Older hosts omit this field. False on a current host means Google permission is still needed.
+  const needsUpdate=channel!=null&&channel.can_schedule_private===undefined&&(existing||drafts>0||selected.length>60);
+  const problem= !selected.length?'Select at least one video.':selected.length>1000?'Choose up to 1,000 videos per upload.':
+    needsUpdate?'Update Yap! to 0.2.4 or later and restart to schedule private uploads, include drafts or send more than 60 videos.':
+    existing&&channel?.connected&&selected.some(v=>v.channel_id!==channel.channel_id)?'Connect the channel that owns these private uploads.':
+    scheduled&&((!shorts||selected.length>shortCount)&&missingDays(rule)||shorts&&shortCount&&missingDays(shorts))?'Choose at least one weekday for each schedule.':
+    scheduled && !valid?'Pick a valid local time at least ten minutes ahead for “'+selected[invalidIndex].title+'”.':
+    scheduled && duplicate!==-1?'Give “'+selected[duplicate].title+'” a different time. Two videos share a slot.':'';
   const payload={
-    channel_id:channel?.channel_id, made_for_kids:audience==='kids', confirmed:true,
-    privacy:scheduled?'private':visibility,
+    channel_id:channel?.channel_id, confirmed:true,
+    ...(!existing?{made_for_kids:audience==='kids',privacy:scheduled?'private':visibility}:{}),
+    ...(drafts?{approve_drafts:true}:{}),
     items:selected.map((r,i)=>({...version(r),publish_at:scheduled && valid ? new Date(dates[i]).toISOString():null})),
   };
   const signature=JSON.stringify(payload);
-  const ready=summary===signature && !!audience && channel?.connected && !problem;
+  const authorized=channel?.connected&&(!existing||channel.can_schedule_private);
+  const ready=summary===signature && (existing||!!audience) && authorized && !problem;
   const count=selected.length;
+  const needle=find.trim().toLowerCase();
+  const preview=ready?selected.slice():items;
+  if(ready&&scheduled)preview.sort((a,b)=>dates[positions.get(a.id)!].localeCompare(dates[positions.get(b.id)!]));
+  const filtered=preview.filter(item=>!needle||[item.title,item.source_name].some(text=>text?.toLowerCase().includes(needle)));
+  const pageSize=12;
+  const offset=page*pageSize;
+  const ordered=scheduled&&valid&&count ? [...dates].sort():[];
+  const label=(value:string)=>new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
   const action=(scheduled?'Schedule ':'Upload ')+count+(count===1?' video':' videos');
+  function setSchedule(value:ScheduleRule,short=false) {
+    if(short)setShorts(value);else setRule(value);
+    // Editing one calendar must not discard the other format's manual overrides.
+    adjust(old=>Object.fromEntries(items.filter(i=>shorts&&isShort(i)!==short&&i.id in old).map(i=>[i.id,old[i.id]])));
+  }
   const send=async()=>{
     if(!ready || sending) return;
     busy(true);warn('');
-    try {await post('/send',payload);done(selected);}
+    try {
+      await post(existing?'/schedule-private':'/send',payload);
+      try{remember(ids);}catch{/* The queue is already persisted by Studio. */}
+      done(selected);
+    }
     catch(e){warn(message(e));confirm('');}
     finally{busy(false);}
   };
@@ -111,8 +227,8 @@ export function Schedule({items,channel,done,edit,retry,connect}:{
       <h3>{retry?'Retry upload':count+' selected'}</h3>
       <span className="cw-muted">{channel?.connected ? 'YouTube · '+channel.channel_title:'YouTube disconnected'}</span>
     </div>
-    <fieldset disabled={!!ready || sending} className="cw-stack">
-      <div className="cw-fields">
+    {!ready&&<fieldset disabled={sending} className="cw-stack">
+      {existing?<p>Schedule private uploads that have never been public. Yap! only changes the release dates on YouTube. No files will be uploaded again.</p>:<div className="cw-fields">
         <label>Visibility<select aria-label="Visibility" value={visibility} onChange={e=>visibilityTo(e.target.value as Visibility)}>
           <option value="private">Private</option><option value="scheduled">Schedule public releases</option>
           <option value="unlisted">Unlisted</option><option value="public">Public immediately</option>
@@ -121,48 +237,78 @@ export function Schedule({items,channel,done,edit,retry,connect}:{
           <option value="">Choose for this batch</option><option value="general">Not made for kids</option>
           <option value="kids">Made for kids</option>
         </select></label>
-      </div>
+      </div>}
       {scheduled && items.length > 1 && <>
-        <div className="cw-fields">
-          <label>First date<input type="date" value={start} onChange={e=>{day(e.target.value);adjust({});}}/></label>
-          <label>Videos per day<select value={hours.length} onChange={e=>{
-            times([['18:00'],['12:00','18:00'],['10:00','14:00','18:00'],['09:00','12:00','15:00','18:00']][Number(e.target.value)-1]);adjust({});
-          }}>{[1,2,3,4].map(n=><option key={n}>{n}</option>)}</select></label>
-          {hours.map((hour,i)=><label key={i}>Time {i+1}<input type="time" value={hour} onChange={e=>{
-            times(hours.map((v,j)=>j===i?e.target.value:v));adjust({});
-          }}/></label>)}
-        </div>
-        <small>{Intl.DateTimeFormat().resolvedOptions().timeZone} · Edit individual releases below. Changing the daily plan resets manual times.</small>
+        {mixed&&<div className="cf-row cf-wrap cf-between">
+          <label className="cw-split"><input type="checkbox" checked={!!shorts} onChange={e=>{
+            setShorts(e.target.checked?{start:rule.start,interval:1,hours:[rule.hours.includes('12:00')?'09:00':'12:00'],weekdays:[]}:undefined);
+            adjust({});
+          }}/>Separate schedule for Shorts</label>
+          <small>{count-shortCount} long · {shortCount} Shorts</small>
+        </div>}
+        <ScheduleFields rule={rule} update={value=>setSchedule(value)} name={shorts?'Long videos':''}/>
+        {shorts&&<ScheduleFields rule={shorts} update={value=>setSchedule(value,true)} name="Shorts"/>}
+        <small>{Intl.DateTimeFormat().resolvedOptions().timeZone} · Changing a schedule clears its individual time edits.
+          {' '}{canSave?'Dates saved in this browser for this list.':'Local saving unavailable. Keep this window open.'}</small>
       </>}
       {scheduled && items.length === 1 && <small>Local release time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small>}
-      <div className="cw-lineup">
-        {items.map(item=>{
-          const i=selected.indexOf(item);
+      {items.length>1&&<div className="cf-row cf-wrap cw-selection">
+        <button onClick={()=>exclude([])}>Select all</button>
+        <button onClick={()=>exclude(items.map(i=>i.id))}>Clear selection</button>
+        {mixed&&<>
+          <button onClick={()=>exclude(items.filter(v=>!isShort(v)).map(i=>i.id))}>Shorts only</button>
+          <button onClick={()=>exclude(items.filter(isShort).map(i=>i.id))}>Long videos only</button>
+        </>}
+      </div>}
+    </fieldset>}
+    {ready&&scheduled&&<strong>Publication order · {Intl.DateTimeFormat().resolvedOptions().timeZone}</strong>}
+    {ordered.length>1&&<strong className="cw-range">{label(ordered[0])} – {label(ordered[ordered.length-1])}</strong>}
+    {items.length>pageSize&&<div className="cf-row cf-wrap cw-pages">
+      <input type="search" aria-label="Find a release" placeholder="Find in plan" value={find}
+        onChange={e=>{search(e.target.value);setPage(0);}}/>
+      <span>{filtered.length?offset+1:0}–{Math.min(offset+pageSize,filtered.length)} of {filtered.length}</span>
+      <button disabled={!page} onClick={()=>setPage(page-1)}>Previous page</button>
+      <button disabled={offset+pageSize>=filtered.length} onClick={()=>setPage(page+1)}>Next page</button>
+    </div>}
+    <fieldset disabled={sending} className="cw-stack">
+      <div className="cw-lineup" key={String(!!ready)+page}>
+        {filtered.slice(offset,offset+pageSize).map(item=>{
+          const i=positions.get(item.id)??-1;
           return <div key={item.id} className="cf-row cw-slot">
-            <label>{items.length > 1 && <input type="checkbox" checked={i>=0} onChange={()=>exclude(old=>i<0?old.filter(id=>id!==item.id):[...old,item.id])}/>}
-              <span>{item.title}<small>{[item.source_name,item.format,videoTime(item.duration)].filter(Boolean).join(' · ')}</small></span>
+            <label>{!ready&&items.length > 1 && <input type="checkbox" checked={i>=0} onChange={()=>exclude(old=>i<0?old.filter(id=>id!==item.id):[...old,item.id])}/>}
+              <span>{item.title}<small>{[item.source_name,isShort(item)?'Short':item.format,videoTime(item.duration)].filter(Boolean).join(' · ')}</small></span>
             </label>
-            {scheduled && i>=0 && <input className="cw-time" type="datetime-local" aria-label={'Release '+item.title+' · '+item.source_name}
-              value={dates[i]} onChange={e=>adjust({...changes,[item.id]:e.target.value})}/>}
-            {!retry && <button onClick={()=>edit(item)}>Review again</button>}
+            {scheduled && i>=0 && (ready?<time dateTime={dates[i]}>{label(dates[i])}</time>:
+              <input className="cw-time" type="datetime-local" aria-label={'Release '+item.title+' · '+item.source_name}
+                value={dates[i]} onChange={e=>adjust({...changes,[item.id]:e.target.value})}/>)}
+            {!ready&&!retry&&!existing && <button onClick={()=>edit(item)}>{item.status==='draft'?'Edit details':'Review again'}</button>}
           </div>;
         })}
       </div>
     </fieldset>
     {error && <div role="alert" className="cw-error">{error}</div>}
-    {problem && <span className="cf-warn">{problem}</span>}
+    {problem && <span role="alert" className="cf-warn">{problem}
+      {scheduled&&count>0&&(!valid||duplicate>=0)&&<button onClick={()=>{
+        search('');setPage(Math.floor(items.indexOf(selected[valid?duplicate:invalidIndex])/pageSize));
+      }}>Show video</button>}
+    </span>}
     {ready ? <div className="cw-confirm cw-stack">
-      <b>{action} to {channel?.channel_title} · {audience==='kids'?'Made for kids':'Not made for kids'}</b>
-      <span>{scheduled?'YouTube will receive the videos now and make them public at the times above.':
+      <b>{action} to {channel?.channel_title}{!existing&&' · '+(audience==='kids'?'Made for kids':'Not made for kids')}</b>
+      {!!drafts&&<span>Confirming also approves {drafts} {drafts===1?'draft':'drafts'} with their saved titles and descriptions.</span>}
+      <span>{existing?'YouTube will make each selected video public at the time shown. Keep Yap! open until the dates are confirmed.':
+        scheduled?'Yap! uploads privately starting seven days before each release. Keep Yap! running when transfers are due. YouTube makes each video public at its scheduled time.':
         visibility==='public'?'These videos will be public immediately.':visibility==='unlisted'?'Anyone with the link can watch.':'These uploads will stay private.'}</span>
       <div className="cf-row cf-wrap">
         <button className="cf-primary" disabled={sending} onClick={()=>void send()}><Upload size={14}/>{action}</button>
-        <button disabled={sending} onClick={()=>confirm('')}>Back to settings</button>
+        <button disabled={sending} onClick={()=>{search('');setPage(0);confirm('');}}>Back to settings</button>
       </div>
     </div> : <div className="cf-row cf-wrap">
-      {channel?.connected?<button className="cf-primary" disabled={!!problem || !audience || sending} onClick={()=>confirm(signature)}>Review upload</button>:
-        <button className="cf-primary" onClick={connect}>Set up YouTube</button>}
-      <small>Only upload videos you have permission to share.</small>
+      {authorized?<button className="cf-primary" disabled={!!problem || (!existing&&!audience) || sending}
+        onClick={()=>{search('');setPage(0);confirm(signature);}}>{existing?'Review schedule':'Review upload'}</button>:
+        !needsUpdate&&<button className="cf-primary" onClick={connect}>{existing&&channel?.connected?'Allow scheduling':'Set up YouTube'}</button>}
+      <small>{needsUpdate?'You can still upload up to 60 approved videos at a time.':
+        existing?'Google requires permission to edit an existing video. You’ll confirm dates separately.':
+        scheduled?'Uploads start only after you confirm.':'Only upload videos you have permission to share.'}</small>
     </div>}
   </div>;
 }

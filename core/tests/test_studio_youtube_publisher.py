@@ -198,6 +198,85 @@ def test_refresh_rechecks_authorized_channel_before_sending_bytes(connected):
     assert all(request[0] != 'PUT' for request in app.requests)
 
 
+def test_revoked_oauth_grant_requires_new_sign_in_and_preserves_client(connected):
+    app = connected
+    app.responses.extend([(401, {}, {}), (400, {}, {'error':'invalid_grant'})])
+    with pytest.raises(yt.PublishError, match='[Rr]econnect'):
+        yt.upload_video(app.store, app.path, **OPTIONS)
+    status = app.client.get(ROOT+'/status').json()
+    assert status['configured'] and not status['connected']
+    assert 'reconnect' in status['message'].lower()
+    assert 'REFRESH' not in str(status)
+    assert all(request[0]!='PUT' for request in app.requests)
+    start = app.client.post(ROOT+'/connect').raise_for_status().json()
+    app.responses.extend([(200, {}, {'access_token':'NEW', 'refresh_token':'NEW_REFRESH'}), CHANNEL])
+    assert callback(parse_qs(urlsplit(start['auth_url']).query)) == 200
+    assert app.client.get(ROOT+'/status').json()['channel_id']=='UC_test'
+
+
+def management_grant(app, channel=CHANNEL):
+    url = app.client.post(ROOT+'/connect?manage=true').raise_for_status().json()['auth_url']
+    query = parse_qs(urlsplit(url).query)
+    assert 'https://www.googleapis.com/auth/youtube.force-ssl' in query['scope'][0].split()
+    app.responses.extend([(200, {}, {'access_token':'NEW', 'refresh_token':'NEW_REFRESH',
+                                     'scope':query['scope'][0]}), channel])
+    return callback(query)
+
+
+def test_management_consent_is_optional_and_must_preserve_the_original_channel(connected):
+    app = connected
+    assert not yt.status(app.store).get('can_schedule_private')
+    other = (200, {}, {'items':[{'id':'other', 'snippet':{'title':'Another channel'}}]})
+    assert management_grant(app, other)==400
+    status = yt.status(app.store)
+    assert status['connected'] and status['channel_id']=='UC_test' and not status['can_schedule_private']
+    assert management_grant(app)==200 and yt.status(app.store)['can_schedule_private']
+
+
+AT = '2099-09-04T15:45:00Z'
+STATUS = dict(privacyStatus='private', embeddable=True, publicStatsViewable=False,
+              selfDeclaredMadeForKids=False, license='creativeCommon', containsSyntheticMedia=True)
+
+
+def existing_video(**fields):
+    return dict(id='example', snippet=dict(channelId='UC_test',title='Do not change'),
+                status=dict(STATUS, uploadStatus='processed', madeForKids=False, **fields))
+
+
+def set_date(app):
+    return yt.schedule_video(app.store, video_id='example', channel_id='UC_test', publish_at=AT)
+
+
+def test_private_schedule_updates_only_writable_status_and_is_safe_to_reconcile(connected):
+    app = connected
+    assert management_grant(app)==200
+    updated = existing_video(publishAt=AT)
+    app.responses.extend([(200, {}, {'items':[existing_video()]}), (200, {}, updated)])
+    assert set_date(app)['publish_at']==AT
+    method, url, _, raw = app.requests[-1]
+    assert method=='PUT' and url.endswith('/youtube/v3/videos?part=status')
+    assert json.loads(raw)==dict(id='example',status=dict(STATUS,publishAt=AT))
+    app.responses.append((200, {}, {'items':[updated]}))
+    assert set_date(app)['publish_at']==AT
+    assert [req[0] for req in app.requests[-3:]]==['GET','PUT','GET']
+
+
+def test_wrong_channel_public_and_already_scheduled_video_never_write(connected):
+    app = connected
+    with pytest.raises(yt.PublishError):
+        set_date(app)
+    assert management_grant(app)==200
+    other = existing_video()
+    other['snippet']['channelId']='another'
+    public = existing_video()
+    public['status']['privacyStatus']='public'
+    for obj in (other, public, existing_video(publishAt='2099-11-01T13:00:00Z')):
+        app.responses.append((200, {}, {'items':[obj]}))
+        with pytest.raises(yt.PublishError):
+            set_date(app)
+    assert all(r[0]!='PUT' for r in app.requests)
+
+
 @pytest.mark.skipif(sys.platform != 'win32', reason='Windows account credential storage')
 def test_desktop_restart_can_resume_after_last_chunk_acknowledgement_was_lost(connected):
     app = connected

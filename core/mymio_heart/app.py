@@ -87,7 +87,7 @@ from .storage import Store, new_id, safe_id
 from .observability import Observer, current_operation_id, get_observer, observe, observer_scope, operation, router as observability_router
 from .observability_integration import ProjectLogHandler, WorkspaceActivity, router as diagnostics_router
 
-APP_VERSION = "0.2.3"
+APP_VERSION = "0.2.4"
 MAX_UPLOAD = 25 * 1024 * 1024
 DEFAULT_ORIGINS = {
     "http://localhost:3000", "http://127.0.0.1:3000",

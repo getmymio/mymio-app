@@ -25,6 +25,7 @@ ID = r'^[a-f0-9]{32}$'
 FINAL = {'scheduled', 'private', 'public', 'unlisted'}
 EDITABLE = {'draft', 'approved', 'rejected'}
 BUSY = {'uploading', 'queued'}
+UPLOAD_WINDOW = timedelta(days=7)
 
 
 class Input(BaseModel):
@@ -53,10 +54,14 @@ class Slot(Version):
     publish_at: str | None = Field(default=None, max_length=50)
 
 
-class Send(Input):
-    items: list[Slot] = Field(min_length=1, max_length=60)
+class PrivateSchedule(Input):
+    items: list[Slot] = Field(min_length=1, max_length=1000)
     channel_id: str = Field(min_length=1, max_length=100)
     confirmed: bool
+
+
+class Send(PrivateSchedule):
+    approve_drafts: bool = False
     made_for_kids: bool
     privacy: Literal['private','public','unlisted'] = 'private'
 
@@ -73,6 +78,7 @@ def transaction(store):
     try:
         with db:
             db.execute('CREATE TABLE IF NOT EXISTS clips (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS upload_limits (channel TEXT PRIMARY KEY, retry_at REAL NOT NULL)')
             db.execute('BEGIN IMMEDIATE')
             yield db
     finally:
@@ -253,26 +259,42 @@ def enqueue(store, body):
     channel = publisher.status(store)
     if not channel.get('connected') or channel.get('channel_id') != body.channel_id:
         raise HTTPException(409, 'Reconnect the selected YouTube channel and confirm again.')
+    allowed = {'approved', 'failed'}
+    if body.approve_drafts:
+        allowed.add('draft')
     with transaction(store) as db:
         reserved = [r for r in _rows(db) if r['status'] in BUSY | FINAL and r['channel_id']==body.channel_id]
+        times = {r.get('publish_at') for r in reserved}
+        digests = {r['digest'] for r in reserved}
+        window = datetime.now(timezone.utc) + UPLOAD_WINDOW
         for slot in body.items:
             row = current(db, slot.id, slot.revision)
-            if row['status'] not in ('approved','failed'):
+            if row['status'] not in allowed or row.get('video_id') or row.get('schedule_existing'):
                 raise HTTPException(409, 'Approve each selected clip first. Check for clips already sent.')
             when = _when(slot.publish_at)
             if when and body.privacy != 'private':
                 raise HTTPException(422, 'Scheduled videos must start as private uploads.')
             if row['status']=='failed' and body.channel_id != row['channel_id']:
                 raise HTTPException(409, 'Retry on the original channel to avoid duplicate uploads.')
-            if any(r['id']==row['id'] or (when and r['publish_at']==when) for r in reserved):
+            if when and when in times:
                 raise HTTPException(409, 'A slot is already taken. Choose another date or time.')
-            if any(overlaps(r, row if 'origin' in row else None) for r in reserved):
+            if row['digest'] in digests:
+                raise HTTPException(409, 'This video has already been queued or uploaded.')
+            if 'origin' in row and any(overlaps(r, row) for r in reserved):
                 raise HTTPException(409, f'Another cut of “{row["title"]}” is already scheduled or uploaded.')
+            try:
+                publisher._metadata(row['title'], row['description'], None, when, body.made_for_kids, body.privacy)
+            except publisher.PublishError as error:
+                raise HTTPException(422, f'{row["title"]}: {error}') from None
             media(store, row['id'])
+            waiting = when and datetime.fromisoformat(when) > window
             put(db, row, status='queued', channel_id=body.channel_id, channel_title=channel.get('channel_title',''),
                 privacy=body.privacy,
-                publish_at=when, made_for_kids=body.made_for_kids, progress=0, message='Waiting to upload.')
+                publish_at=when, made_for_kids=body.made_for_kids, progress=0,
+                message='Waiting to upload seven days before release.' if waiting else 'Waiting to upload.')
             reserved.append(row)
+            times.add(when)
+            digests.add(row['digest'])
 
 
 @router.post('/send', status_code=202)
@@ -284,18 +306,61 @@ async def send(body: Send, request: Request):
     return dict(queued=len(body.items))
 
 
+def enqueue_private(store, body):
+    if not body.confirmed:
+        raise HTTPException(400, 'Confirm the channel and release dates first.')
+    channel = publisher.status(store)
+    if not channel.get('connected') or channel.get('channel_id') != body.channel_id:
+        raise HTTPException(409, 'Reconnect the channel that owns these private videos.')
+    if not channel.get('can_schedule_private'):
+        raise HTTPException(409, 'Allow video management before scheduling existing private videos.')
+    with transaction(store) as db:
+        receipts = [r for r in _rows(db) if r.get('channel_id')==body.channel_id]
+        times = {r.get('publish_at') for r in receipts if r['status'] in BUSY | FINAL}
+        scheduled = {r.get('video_id') for r in receipts if r['status'] in BUSY | {'scheduled'}}
+        for slot in body.items:
+            row = current(db, slot.id, slot.revision)
+            video = row.get('video_id')
+            if (row['status']!='private' or row.get('channel_id')!=body.channel_id or row.get('publish_at')
+                    or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', video or '') or video in scheduled):
+                raise HTTPException(409, 'Choose unscheduled private videos on the connected channel.')
+            when = _when(slot.publish_at)
+            if not when or when in times:
+                raise HTTPException(409, 'Choose a different future time for every release.')
+            times.add(when)
+            scheduled.add(video)
+            put(db, row, status='queued', schedule_existing=True, publish_at=when, progress=0,
+                message='Waiting to set the date on the existing YouTube video.')
+
+
+@router.post('/schedule-private', status_code=202)
+async def schedule_private(body: PrivateSchedule, request: Request):
+    publisher.require_desktop(request)
+    state = request.app.state
+    await asyncio.to_thread(enqueue_private, state.store, body)
+    state.clip_outbox.start()
+    return dict(queued=len(body.items))
+
+
 @router.post('/cancel')
 def cancel(body: Version, request: Request):
     publisher.require_desktop(request)
     worker = request.app.state.clip_outbox
     with transaction(worker.store) as db:
         row = current(db, body.id, body.revision)
-        if row['status']=='queued':
+        if row['status']=='queued' and row.get('schedule_existing'):
+            put(db, row, status='private', schedule_existing=False, publish_at=None,
+                progress=100, message='Removed from the local schedule. Check YouTube Studio for any earlier update.')
+        elif row['status']=='queued':
             put(db, row, status='approved', publish_at=None, message='Removed from upload queue.')
         elif row['status']=='uploading' and worker.active==row['id']:
+            worker.user_stopped = True
             worker.stop.set()
         else:
             raise HTTPException(409, 'This upload has stopped or finished. Check its status.')
+    # This endpoint runs on a FastAPI worker thread.
+    if worker.task and not worker.task.done():
+        worker.task.get_loop().call_soon_threadsafe(worker.wake.set)
     return row
 
 
@@ -305,43 +370,99 @@ class Outbox:
         self.store = store
         self.task = self.active = None
         self.stop = threading.Event()
+        self.user_stopped = False
         self.closing = False
+        self.wake = asyncio.Event()
+        self.delay = None
 
     def start(self):
+        self.wake.set()
         if not self.closing and _file(self.store).is_file() and (not self.task or self.task.done()):
             self.task = asyncio.create_task(self.run())
 
     async def close(self):
         self.closing = True
+        self.wake.set()
         self.stop.set()
         if self.task:
             await self.task
         publisher.close(self.store)
 
     def take(self):
+        self.delay = None
         with transaction(self.store) as db:
             items = _rows(db)
             for row in items:
-                if row['status']=='uploading':
+                if row['status']=='uploading' and row.get('schedule_existing'):
+                    put(db, row, status='queued', message='Checking the existing publication date on YouTube.')
+                elif row['status']=='uploading':
                     put(db, row, status='failed', message='Upload was interrupted. Check YouTube Studio and retry.')
             queue = [row for row in reversed(items) if row['status']=='queued']
             if not queue or self.closing:
                 return None
-            item = min(queue, key=lambda r:r['publish_at'] or 'z')
+            now = datetime.now(timezone.utc)
+            db.execute('DELETE FROM upload_limits WHERE retry_at <= ?', (now.timestamp(),))
+            limits = dict(db.execute('SELECT channel, retry_at FROM upload_limits'))
+            eligible = []
+            for row in queue:
+                release = datetime.fromisoformat(row['publish_at']) if row['publish_at'] else None
+                # Late slots must reach the existing deadline check, never become immediate uploads.
+                delay = limits.get(row['channel_id'], 0) - now.timestamp()
+                if release:
+                    if not row.get('schedule_existing'):
+                        delay = max(delay, (release-now-UPLOAD_WINDOW).total_seconds())
+                    delay = min(delay, (release-now-timedelta(minutes=10)).total_seconds()+1)
+                if delay <= 0:
+                    eligible.append(row)
+                elif self.delay is None or delay < self.delay:
+                    self.delay = delay
+            if not eligible:
+                return None
+            account = publisher.status(self.store)
+            connected = account.get('channel_id') if account.get('connected') else None
+            paused = set()
+            for item in sorted(eligible, key=lambda r:r['publish_at'] or 'z'):
+                if item['publish_at'] and datetime.fromisoformat(item['publish_at']) <= now+timedelta(minutes=10):
+                    break  # The transfer deadline check reports the missed slot without uploading.
+                channel = item['channel_id']
+                needs_permission = connected == channel and item.get('schedule_existing') and not account.get('can_schedule_private')
+                if connected == channel and not needs_permission:
+                    break
+                if channel not in paused:
+                    paused.add(channel)
+                    name = item.get('channel_title') or 'the original YouTube channel'
+                    message = f'Uploads paused. Reconnect {name} to resume this schedule.'
+                    if needs_permission:
+                        message = 'Allow video management on the connected channel to resume scheduling private videos.'
+                    if item.get('message') != message:
+                        put(db, item, message=message)
+                    self.delay = min(self.delay or 15, 15)
+            else:
+                return None
             self.stop.clear()
+            if self.closing:
+                return None
+            self.user_stopped = False
             self.active = item['id']
-            put(db, item, status='uploading', message='Checking export and destination.')
+            message = 'Checking the existing video on YouTube.' if item.get('schedule_existing') else 'Checking export and destination.'
+            put(db, item, status='uploading', message=message)
             return item
 
     async def run(self):
         while not self.closing:
+            self.wake.clear()
             item = await asyncio.to_thread(self.take)
             if not item:
-                # A confirmation can arrive during the last database read.
-                self.task = None
-                if not self.closing and any(r['status']=='queued' for r in rows(self.store)):
-                    self.start()
-                break
+                # A confirmation or cancellation can arrive during the database read.
+                if self.wake.is_set():
+                    continue
+                if self.delay is None or self.closing:
+                    return
+                try:
+                    await asyncio.wait_for(self.wake.wait(), timeout=min(self.delay, 1800))
+                except asyncio.TimeoutError:
+                    pass
+                continue
             try:
                 await asyncio.to_thread(self.transfer, item)
             finally:
@@ -350,9 +471,16 @@ class Outbox:
     def transfer(self, item):
         key = item['id']
 
-        def update(**changes):
+        def update(*, retry_at=None, **changes):
             with transaction(self.store) as db:
                 row = current(db, key)
+                if retry_at:
+                    db.execute('INSERT OR REPLACE INTO upload_limits VALUES (?, ?)',
+                               (item['channel_id'], retry_at.timestamp()))
+                if changes.get('status')=='queued' and self.user_stopped:
+                    changes.update(status='failed', message='Stopped. Check YouTube Studio before retrying.')
+                if item.get('schedule_existing') and changes.get('status')=='failed':
+                    changes.update(status='private', schedule_existing=False, publish_at=None, progress=100)
                 put(db, row, **changes)
 
         previous = -1
@@ -368,12 +496,20 @@ class Outbox:
                     put(db, row)
 
         try:
-            _, path = media(self.store, key)
-            if digest(path) != item['digest']:
-                raise publisher.PublishError('The exported file changed after review. Export and review a new copy.')
+            if not item.get('schedule_existing'):
+                _, path = media(self.store, key)
+                if digest(path) != item['digest']:
+                    raise publisher.PublishError('The exported file changed after review. Export and review a new copy.')
             for attempt in range(3):
                 try:
                     when = _when(item['publish_at'])
+                    if item.get('schedule_existing'):
+                        result = publisher.schedule_video(
+                            self.store, video_id=item['video_id'], channel_id=item['channel_id'],
+                            publish_at=when, stop=self.stop)
+                        update(status='scheduled', schedule_existing=False, progress=100,
+                               publish_at=result['publish_at'], message='Release date confirmed on YouTube.')
+                        return
                     result = publisher.upload_video(
                         self.store, path, upload_id=key, channel_id=item['channel_id'], title=item['title'],
                         description=item['description'], publish_at=when, made_for_kids=item['made_for_kids'],
@@ -394,7 +530,16 @@ class Outbox:
                    message='Scheduled on YouTube.' if scheduled else
                    ('Check the release date in YouTube Studio.' if when else f'Uploaded as {privacy}.'))
         except ImportCancelled:
-            update(status='failed', message='Stopped. Check YouTube Studio before retrying.')
+            if self.closing:
+                update(status='queued', message='Paused when Yap! closed. Waiting to resume.')
+            else:
+                update(status='failed', message='Stopped. Check YouTube Studio before retrying.')
+        except publisher.ReconnectRequired as exc:
+            update(status='queued', progress=0, message=str(exc))
+        except publisher.UploadLimit as exc:
+            retry = datetime.now(timezone.utc)+timedelta(seconds=exc.delay_seconds)
+            update(status='queued', progress=0, retry_at=retry,
+                   message=f'{exc} Will retry after {retry:%Y-%m-%d %H:%M} UTC.')
         except (publisher.PublishError, HTTPException) as exc:
             update(status='failed', message=str(exc.detail if isinstance(exc, HTTPException) else exc))
         except Exception:

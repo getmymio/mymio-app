@@ -1,6 +1,6 @@
 {
   "name": "@mymio/live",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "scripts": {
     "prepare:facecast-v2": "node scripts/prepare-facecast-v2.mjs",

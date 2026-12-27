@@ -4,7 +4,7 @@ Create a voice from a recording, try it privately and use it to read stream aler
 
 ## Get started
 
-On **Windows x64**, download [Mymio Launcher](https://github.com/getmymio/mymio-app/releases/download/v0.2.3/Mymio-Launcher.zip). If Windows blocks a trusted ZIP, choose **Properties → Unblock** before extracting. Extract the entire folder and run **Open Mymio.cmd**. Select **Install Yap!**, confirm the download, then **Open Yap!** to set up speech. You can install Lyv! separately in the same window.
+On **Windows x64**, download [Mymio Launcher](https://github.com/getmymio/mymio-app/releases/download/v0.2.4/Mymio-Launcher.zip). If Windows blocks a trusted ZIP, choose **Properties → Unblock** before extracting. Extract the entire folder and run **Open Mymio.cmd**. Select **Install Yap!**, confirm the download, then **Open Yap!** to set up speech. You can install Lyv! separately in the same window.
 
 Find **Mymio Core** in Start or the system tray. Expand a row to locate a trusted existing folder or check for updates. Quit older trays before switching. Core updates only the copies it installed in your local application data folder. Stop the app before updating. Keep a backup of your work.
 
@@ -41,6 +41,8 @@ On Windows, open `Open Yap!.cmd` or use the desktop shortcut next time. Keep the
 ## More tools
 
 Open **Add-ons** to install Studio for clips, captions and voiceovers. Revoice handles dubbing. You can add music and avatar tools when you need them.
+
+In **Studio → YouTube**, prepare a release calendar for full videos and Shorts. Choose **Connect YouTube** to set up Google sign-in, then review the channel and dates before confirming. [Studio setup and scheduling guide](https://github.com/getmymio/mymio-studio#plan-youtube-releases)
 
 On Windows x64, **Voice models → Fish Audio Drama 3** adds an optional expressive speech engine. Install the 17.1 GB model or point Yap! at the matching GGUF you already have, then select it for a voice in **My Voices**. That voice is available for private tests, live alerts, spoken persona replies and Studio voiceovers. Speech runs locally using Vulkan or CPU and needs about 6 GB of free system RAM when starting. Voice design and adapter training use OmniVoice. Built with Fish Audio. [Fish Audio Community License](https://huggingface.co/fishaudio/drama-3/blob/main/LICENSE)
 
@@ -79,7 +81,7 @@ Yap! keeps recordings, profiles, downloaded models and add-ons in `data/` by def
 
 ## Earlier downloads
 
-[View the v0.2.3 release](https://github.com/getmymio/mymio-app/releases/tag/v0.2.3) or [download the v0.2.3 source ZIP](https://github.com/getmymio/mymio-app/releases/download/v0.2.3/Mymio-0.2.3-source.zip).
+[View the v0.2.4 release](https://github.com/getmymio/mymio-app/releases/tag/v0.2.4) or [download the v0.2.4 source ZIP](https://github.com/getmymio/mymio-app/releases/download/v0.2.4/Mymio-0.2.4-source.zip).
 
 ## Contributing
 

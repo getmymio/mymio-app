@@ -43,10 +43,18 @@ test('Clip Farm connects from a desktop client file, recovers a blocked sign-in,
   await expect(summary).toBeVisible();
   if (!await setup.isVisible()) await summary.click();
   const input = setup.getByLabel('Desktop OAuth client JSON');
+  await expect(setup.getByText('One-time Google setup')).toBeVisible();
+  await expect(setup.getByRole('link',{name:'Google Personal setup'})).toHaveAttribute('href',/overview\/personal/);
+  await setup.getByText(/Already using External/).click();
+  await expect(setup.getByRole('link',{name:'Create a desktop client'})).toHaveAttribute('href',/auth\/clients/);
+  await input.setInputFiles({ name:'web.json',mimeType:'application/json',buffer:Buffer.from('{"web":{}}') });
+  await expect(setup.getByRole('alert')).toContainText('Web application');
+  expect(mutations).toHaveLength(0);
   await input.setInputFiles({ name: 'wrong.json', mimeType: 'application/json', buffer: Buffer.alloc(20000) });
   await expect(setup.getByRole('alert')).toContainText('16 KB');
   expect(mutations).toHaveLength(0);
   await input.setInputFiles({ name: 'client.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(credentials)) });
+  await expect(setup.getByText('Sign in with Google')).toBeVisible();
   await setup.getByRole('button', { name: 'Connect YouTube' }).click();
   await expect(setup.getByRole('link', { name: 'Continue on Google' })).toHaveAttribute('href', authUrl);
   account = { ...account, connected: true, pending: false, channel_id: 'UCdemo', channel_title: 'Demo channel' };

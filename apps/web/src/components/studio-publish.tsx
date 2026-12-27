@@ -33,6 +33,7 @@ const defaults=(row:Video):Draft=>({
 });
 const problem=(e:unknown)=>e instanceof Error?e.message:'Could not update the library. Refresh and try again.';
 const heading=(v:Video)=>[origins[v.kind],v.format,videoTime(v.duration)].filter(Boolean).join(' · ');
+const publishingStatus=(v:Video,now:number)=>v.schedule_existing&&v.status==='uploading'?'Scheduling':statusText(v,now);
 function displayName(v:Video) {
   if(v.source_name && ((v.kind==='edit'&&v.title==='Studio edit') || (v.kind==='local'&&v.title==='Local video')))return v.source_name;
   return v.title;
@@ -69,6 +70,7 @@ export function StudioPublish({active,focusVideo,onFocusHandled,onOpenEditor}:Pr
   const file=useRef<HTMLInputElement>(null);
   const room=useRef<HTMLElement>(null);
   const waiting=items.some(isSending);
+  const transferring=items.some(v=>v.status==='uploading');
   const reload=useCallback(()=>refresh(n=>n+1),[]);
   const showVideo=useCallback((id:string)=>{
     setStage('all');setQuery('');setOrigin('');select(id);setError('');
@@ -111,13 +113,13 @@ export function StudioPublish({active,focusVideo,onFocusHandled,onOpenEditor}:Pr
         setLoadError((e as {status?:number}).status===404?
           'Restart Yap! to load the updated publishing tools. If this continues, update the desktop app.':problem(e));
       }
-      if(!signal.aborted && waiting)timer=window.setTimeout(load,2400);
+      if(!signal.aborted && waiting)timer=window.setTimeout(load,transferring?2400:30000);
     }
     void load();
     const visible=()=>{if(!document.hidden)reload();};
     document.addEventListener('visibilitychange',visible);
     return ()=>{controller.abort();window.clearTimeout(timer);document.removeEventListener('visibilitychange',visible);};
-  },[active,busy,revision,waiting,reload,focusVideo,onFocusHandled,showVideo]);
+  },[active,busy,revision,waiting,transferring,reload,focusVideo,onFocusHandled,showVideo]);
 
   useEffect(()=>{
     if(!active)return;
@@ -144,6 +146,9 @@ export function StudioPublish({active,focusVideo,onFocusHandled,onOpenEditor}:Pr
   const row=seen.find(v=>v.id===chosen)??seen[0];
   const detached=Object.entries(drafts).filter(([id])=>!items.some(v=>v.id===id));
   const ready=seen.filter(v=>v.status==='approved'&&!v.missing&&!drafts[v.id]);
+  const plannable=seen.filter(v=>(v.status==='draft'||v.status==='approved')&&!v.missing&&!drafts[v.id]);
+  const privateUploads=seen.filter(v=>v.status==='private'&&(!channel?.connected||v.channel_id===channel.channel_id));
+  const changingDates=lineup[0]?.status==='private';
   const dirty=row && drafts[row.id];
   const fields=row && (dirty || defaults(row));
   const stale=dirty && (dirty.revision!==row.revision || !['available','draft'].includes(row.status));
@@ -187,6 +192,7 @@ export function StudioPublish({active,focusVideo,onFocusHandled,onOpenEditor}:Pr
   }
   function reviewAgain(item:Clip){
     setLineup([]);showVideo(item.id);
+    if(item.status==='draft')return;
     void run('Opening draft…',async()=>{
       await post('/review',{...revisionOf(item),status:'draft',title:item.title,description:item.description});
       say('Back in review. Approve your changes before uploading.');
@@ -226,6 +232,13 @@ export function StudioPublish({active,focusVideo,onFocusHandled,onOpenEditor}:Pr
         <button onClick={()=>{room.current?.querySelector('video')?.pause();setConnect(true);}}>
           <SquarePlay size={17}/>{channel?.connected?channel.channel_title:'Connect YouTube'}<ChevronDown size={14}/>
         </button>
+        {(stage==='all'||stage==='review')&&plannable.length>0&&
+          <button className="cf-primary" disabled={!!busy} onClick={()=>openSchedule(plannable)}
+            title="Plan saved drafts and ready videos in the current list order. Unsaved edits are excluded.">
+            <CalendarClock size={16}/>Plan {plannable.length} {plannable.length===1?'release':'releases'}
+          </button>}
+        {stage==='history'&&privateUploads.length>0&&<button className="cf-primary" disabled={!!busy}
+          onClick={()=>openSchedule(privateUploads)}><CalendarClock size={16}/>Plan private uploads ({privateUploads.length})</button>}
         <button className="cf-primary" disabled={!!busy} onClick={()=>file.current?.click()} title="Save a local MP4 up to 2 GB">
           <FolderPlus size={16}/>Add MP4
         </button>
@@ -280,9 +293,9 @@ export function StudioPublish({active,focusVideo,onFocusHandled,onOpenEditor}:Pr
               <span className="pub-icon" data-format={v.format}><Film size={16}/></span>
               <span className="pub-row-copy"><strong title={displayName(v)}>{displayName(v)}</strong>
                 <small>{heading(v)}</small>
-                <small>{v.status==='scheduled'?stamp(v.publish_at):stamp(v.uploaded_at||v.created_at)}</small>
+                <small>{v.publish_at&&['queued','uploading','scheduled'].includes(v.status)?stamp(v.publish_at):stamp(v.uploaded_at||v.created_at)}</small>
               </span>
-              <span className="pub-badge" data-stage={stageOf(v,now)}>{drafts[v.id]?'Unsaved':statusText(v,now)}</span>
+              <span className="pub-badge" data-stage={stageOf(v,now)}>{drafts[v.id]?'Unsaved':publishingStatus(v,now)}</span>
             </button>)}
           </div>
           {stage==='ready'&&ready.length>1&&<button disabled={!!busy} onClick={()=>openSchedule(ready)}>
@@ -320,13 +333,13 @@ export function StudioPublish({active,focusVideo,onFocusHandled,onOpenEditor}:Pr
               </div>:<div className="pub-receipt">
                 <h3>{row.title}</h3>
                 {row.description&&<p>{row.description}</p>}
-                {row.channel_title&&<strong>{row.channel_title} · {statusText(row,now)}</strong>}
+                {row.channel_title&&<strong>{row.channel_title} · {publishingStatus(row,now)}</strong>}
                 {row.uploaded_at&&<p>Uploaded {stamp(row.uploaded_at)}</p>}
                 {row.publish_at&&<p>{row.status==='scheduled'?'Release':'Requested release'} · {stamp(row.publish_at)}</p>}
                 {row.status==='scheduled'&&stageOf(row,now)==='history'?
                   <p>The scheduled time has passed. Check the current visibility in YouTube Studio.</p>:
                   row.message&&<p role="status">{row.message}</p>}
-                {isSending(row)&&<progress aria-label="Upload progress" value={row.progress} max={100}/>}
+                {isSending(row)&&!row.schedule_existing&&<progress aria-label="Upload progress" value={row.progress} max={100}/>}
                 {row.status==='failed'&&<p>Check your channel before retrying to avoid a second upload.</p>}
               </div>}
           </div>
@@ -346,8 +359,12 @@ export function StudioPublish({active,focusVideo,onFocusHandled,onOpenEditor}:Pr
             {editable&&row.status==='rejected'&&<button disabled={!!busy||!!dirty} onClick={()=>save('draft')}>Restore draft</button>}
             {isSending(row)&&<button disabled={!!busy} onClick={()=>void run('Stopping transfer…',async()=>{
               await post('/cancel',revisionOf(row));showVideo(row.id);
-            })}>{row.status==='queued'?'Remove from queue':'Stop upload'}</button>}
-            {row.status==='failed'&&!row.missing&&<button disabled={!!busy} onClick={()=>openSchedule([row])}>Retry upload</button>}
+            })}>{row.status==='queued'?'Remove from queue':row.schedule_existing?'Stop scheduling':'Stop upload'}</button>}
+            {row.status==='failed'&&!row.schedule_existing&&!row.missing&&<button disabled={!!busy} onClick={()=>openSchedule([row])}>Retry upload</button>}
+            {row.status==='private'&&<button className="cf-primary" disabled={!!busy} onClick={()=>openSchedule([row])}>
+              <CalendarClock size={16}/>Schedule release</button>}
+            {row.status==='queued'&&row.schedule_existing&&!channel?.can_schedule_private&&
+              <button disabled={!!busy} onClick={()=>setConnect(true)}>Allow scheduling</button>}
             {isReceipt(row)&&row.url&&<a href={row.url} rel="noopener noreferrer" target="_blank">Watch on YouTube <ArrowUpRight size={14}/></a>}
             {(isReceipt(row)||row.status==='failed')&&<a href="https://studio.youtube.com/" rel="noopener noreferrer" target="_blank">YouTube Studio <ArrowUpRight size={14}/></a>}
           </div>
@@ -355,18 +372,19 @@ export function StudioPublish({active,focusVideo,onFocusHandled,onOpenEditor}:Pr
       </div>}
     {active&&(connect||lineup.length>0)&&
       <ChatDialog id="studio-publish-settings" eyebrow="YAP! STUDIO" english
-        title={connect?'Connect YouTube':lineup.length>1?'Plan releases':'Upload or schedule'}
+        title={connect?'Connect YouTube':changingDates?'Schedule private uploads':lineup.length>1?'Plan releases':'Upload or schedule'}
         onClose={()=>{setLineup([]);setConnect(false);}}>
         <div className="pub-dialog cw-main">
-          {connect&&<YouTubeConnect onStatus={setChannel}/>}
-          {connect&&lineup.length>0&&<button onClick={()=>setConnect(false)}>Back to upload settings</button>}
+          {connect&&<YouTubeConnect onStatus={setChannel} manage={changingDates||!!(row?.status==='queued'&&row.schedule_existing)}/>}
+          {connect&&lineup.length>0&&<button onClick={()=>setConnect(false)}>{changingDates?'Back to schedule':'Back to upload settings'}</button>}
           {lineup.length>0&&<div hidden={connect}>
             <Schedule items={lineup} channel={channel} retry={lineup[0].status==='failed'}
               connect={()=>setConnect(true)}
               edit={reviewAgain}
               done={sent=>{
                 setLineup([]);showVideo(sent[0].id);reload();
-                say('Queued for YouTube. Keep Yap! open until the transfer finishes.');
+                say(changingDates?'Updating dates on YouTube. Check Transfers, then Upcoming.':
+                  'Queued for YouTube. Open Transfers to check progress. Keep Yap! running when uploads are due.');
               }}/>
           </div>}
         </div>

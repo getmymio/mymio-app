@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.4
+
+Open **Add-ons** and update **[Studio](https://github.com/getmymio/mymio-studio/releases/tag/v0.1.1)** to 0.1.1 for the new YouTube planner.
+
+- **Plan a series.** Set different release days and times for full videos and Shorts. Preview up to 1,000 releases in date order, adjust individual times and confirm the batch.
+- **Schedule private uploads.** In **Studio → YouTube → History**, choose private videos you uploaded through Yap! that have never been public. Grant the extra Google permission to schedule them without uploading the files again.
+- **Connect a channel.** The setup guide walks you through creating a Google desktop client and signing in. You can prepare drafts and dates before connecting.
+
+Keep Yap! running when transfers are due. New uploads start up to seven days before release. The queue resumes after a restart and retries when quota becomes available. YouTube handles publication once it confirms the date.
+
 ## 0.2.3
 
 Windows users can download **Mymio-Launcher.zip** to install Yap! and Lyv! independently. Extract the whole ZIP and open **Open Mymio.cmd**. The same Core is included in **Yap-desktop.zip**. Closing its window keeps one tray icon for both apps.
