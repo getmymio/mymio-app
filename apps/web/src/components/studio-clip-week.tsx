@@ -10,7 +10,8 @@ import './studio-clip-week.css';
 
 type Tab = 'Review'|'Approved'|'Uploads'|'Rejected';
 type Visibility = 'private'|'unlisted'|'public'|'scheduled';
-type Clip = {
+export type Clip = {
+  kind?:'clip'|'local'|'edit'|'voiceover';
   id:string; revision:number; status:string; title:string; description:string; score?:number;
   format:string; reason?:string; notes:string[]; source_name:string; source_link?:string; duration:number; mp4_url:string;
   url?:string; message?:string; progress:number; channel_title?:string; publish_at?:string;
@@ -64,8 +65,8 @@ function Review({item,onChange,skip,busy}:{item:Clip;onChange:(values:Partial<Cl
   </section>;
 }
 
-function Schedule({items,channel,done,edit,retry,connect}:{
-  items:Clip[];channel?:YouTubeStatus;done:()=>void;edit:(clip:Clip)=>void;retry:boolean;connect:()=>void
+export function Schedule({items,channel,done,edit,retry,connect}:{
+  items:Clip[];channel?:YouTubeStatus;done:(sent:Clip[])=>void;edit:(clip:Clip)=>void;retry:boolean;connect:()=>void
 }) {
   const first=items[0];
   const [visibility,visibilityTo]=useState<Visibility>(retry ? first.publish_at?'scheduled':first.privacy ?? 'private':'private');
@@ -86,7 +87,7 @@ function Schedule({items,channel,done,edit,retry,connect}:{
     const value=new Date(stamp);
     return value.getTime()>Date.now()+600000 && localDate(value)+'T'+value.toTimeString().slice(0,5)===stamp;
   });
-  const problem= !selected.length?'Select at least one clip.':selected.length>60?'Choose up to 60 clips per upload.':
+  const problem= !selected.length?'Select at least one video.':selected.length>60?'Choose up to 60 videos per upload.':
     scheduled && !valid?'Pick valid local times at least ten minutes ahead.':
     scheduled && new Set(dates).size!==dates.length?'Give each release its own time.':'';
   const payload={
@@ -101,7 +102,7 @@ function Schedule({items,channel,done,edit,retry,connect}:{
   const send=async()=>{
     if(!ready || sending) return;
     busy(true);warn('');
-    try {await post('/send',payload);done();}
+    try {await post('/send',payload);done(selected);}
     catch(e){warn(message(e));confirm('');}
     finally{busy(false);}
   };
@@ -121,7 +122,7 @@ function Schedule({items,channel,done,edit,retry,connect}:{
           <option value="kids">Made for kids</option>
         </select></label>
       </div>
-      {scheduled && <>
+      {scheduled && items.length > 1 && <>
         <div className="cw-fields">
           <label>First date<input type="date" value={start} onChange={e=>{day(e.target.value);adjust({});}}/></label>
           <label>Videos per day<select value={hours.length} onChange={e=>{
@@ -133,12 +134,15 @@ function Schedule({items,channel,done,edit,retry,connect}:{
         </div>
         <small>{Intl.DateTimeFormat().resolvedOptions().timeZone} · Edit individual releases below. Changing the daily plan resets manual times.</small>
       </>}
+      {scheduled && items.length === 1 && <small>Local release time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small>}
       <div className="cw-lineup">
         {items.map(item=>{
           const i=selected.indexOf(item);
-            return <div key={item.id} className="cf-row cw-slot">
-            <label><input type="checkbox" checked={i>=0} onChange={()=>exclude(old=>i<0?old.filter(id=>id!==item.id):[...old,item.id])}/>{item.title}</label>
-            {scheduled && i>=0 && <input className="cw-time" type="datetime-local" aria-label={'Release '+item.title}
+          return <div key={item.id} className="cf-row cw-slot">
+            <label>{items.length > 1 && <input type="checkbox" checked={i>=0} onChange={()=>exclude(old=>i<0?old.filter(id=>id!==item.id):[...old,item.id])}/>}
+              <span>{item.title}<small>{[item.source_name,item.format,videoTime(item.duration)].filter(Boolean).join(' · ')}</small></span>
+            </label>
+            {scheduled && i>=0 && <input className="cw-time" type="datetime-local" aria-label={'Release '+item.title+' · '+item.source_name}
               value={dates[i]} onChange={e=>adjust({...changes,[item.id]:e.target.value})}/>}
             {!retry && <button onClick={()=>edit(item)}>Review again</button>}
           </div>;
@@ -185,6 +189,7 @@ export function ClipWeek({source,freshId,focusExport,initialNotice,onLink,onLibr
   const youtube=useRef<HTMLDetailsElement>(null);
   const last=useRef('');
   const initial=useRef(focusExport);
+  const opened=useRef('');
   const refresh=useCallback(()=>update(n=>n+1),[]);
   const seen=items.filter(item=>group(item)===tab);
   const selected=seen.find(item=>item.id===chosen) ?? seen[0];
@@ -214,14 +219,18 @@ export function ClipWeek({source,freshId,focusExport,initialNotice,onLink,onLibr
           const added=await post<{item:Clip;added:boolean}>('/add',{id:initial.current});
           if(disposed) return;
           initial.current='';
+          opened.current=added.item.id;
           pick(added.item.id);view(group(added.item));
           say(added.added?'Saved for review.':'Already in your list. Opened the saved copy.');
         }
         const response=await api<{items:Clip[]}>(root,{cache:'no-store'});
         if(disposed) return;
-        list(response.items);
+        // Keep unrelated Studio videos out of Clip Farm's bulk upload selection.
+        // An explicitly opened clip can match an earlier local import by content.
+        const clips=response.items.filter(r=>!r.kind || r.kind==='clip' || r.id===opened.current);
+        list(clips);
         // New renders may arrive while the reviewer is typing.
-        const draft=response.items.find(r=>group(r)==='Review');
+        const draft=clips.find(r=>group(r)==='Review');
         if(draft) pick(old=>old || draft.id);
         const running=last.current ? await api<Job>('/api/jobs/'+last.current,{cache:'no-store'}):
           await api<Job|null>(root+'/active',{cache:'no-store'});

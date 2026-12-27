@@ -9,14 +9,15 @@ import Link from './app-link';
 const videoReturn=encodeURIComponent('/studio/?tool=video');
 const voiceoverReturn=encodeURIComponent('/studio/?tool=voiceover');
 
-export function StudioSetup({tool, onClose, onEditor, onDemo, onCaptions, onReplay, onVoiceover}: {
-  tool: 'video' | 'sources' | 'voiceover' | null;
+export function StudioSetup({tool, onClose, onEditor, onDemo, onCaptions, onReplay, onVoiceover, onPublish}: {
+  tool: 'video' | 'sources' | 'voiceover' | 'publish' | null;
   onClose: () => void;
   onEditor: () => void;
   onDemo: () => void;
   onCaptions: () => void;
   onReplay: () => void;
   onVoiceover: () => void;
+  onPublish: () => void;
 }) {
   const {health, checkpoints, profiles, references, resourceError, refreshing} = useHeart();
   const speechReady = runnableVoiceCheckpoints(health,checkpoints).length>0;
@@ -24,7 +25,7 @@ export function StudioSetup({tool, onClose, onEditor, onDemo, onCaptions, onRepl
   const voiceAvailable=profiles.length>0||references.length>0;
   const checking = refreshing && !health;
   return <ChatDialog id="studio-addon-setup" title="Studio setup and guide" eyebrow="STUDIO" onClose={onClose}>
-    <AddonSetupSteps initialTask={tool === 'sources' ? 'replay' : tool === 'voiceover' ? 'voiceover' : 'cut'}
+    <AddonSetupSteps initialTask={tool === 'sources' ? 'replay' : tool === 'video' || !tool ? 'cut' : tool}
       onClose={onClose} tasks={[
       {
         id: 'cut', title: 'Cut and export a video', summary: 'Start with a recording from your computer.',
@@ -96,6 +97,15 @@ export function StudioSetup({tool, onClose, onEditor, onDemo, onCaptions, onRepl
           : !voiceAvailable && !resourceError && !checking
             ? <Link href="/voices/?section=create" className="button primary" onClick={onClose}>Open My Voices</Link>
             : <button type="button" className="button primary" onClick={onVoiceover}>Open Voiceover</button>,
+      },
+      {
+        id: 'publish', title: 'Publish to YouTube', summary: 'Review a finished video and choose when to share it.',
+        steps: [
+          {title: 'Choose a video', detail: 'Select a finished edit or clip from the library, or add an MP4 from your computer.'},
+          {title: 'Review and approve', detail: 'Preview the video, check its title and description, then approve it for upload.'},
+          {title: 'Confirm the upload', detail: 'Check your YouTube channel, audience and visibility. Keep the video private or choose when to make it public, then confirm.'},
+        ],
+        action: <button type="button" className="button primary" onClick={onPublish}>Open YouTube</button>,
       },
     ]}/>
   </ChatDialog>;

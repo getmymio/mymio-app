@@ -4,6 +4,36 @@ import {exportFingerprint,newVideoDraft} from '../src/lib/studio-video';
 
 const entry=process.env.MYMIO_STUDIO_TEST_ENTRY??'/studio/';
 
+test('YouTube opens by link, keyboard and setup guide without losing the previous room',async({page})=>{
+  await mockHeart(page);
+  await page.goto(entry+'?tool=publish');
+  const rooms=page.getByRole('navigation',{name:'Studio workspaces'});
+  const youtube=rooms.getByRole('button',{name:'YouTube',exact:true});
+  const voiceover=rooms.getByRole('button',{name:'Voiceover',exact:true});
+  const panel=page.getByRole('region',{name:'YouTube',exact:true});
+  await expect(youtube).toHaveAttribute('aria-pressed','true');
+  await expect(panel).toBeVisible();
+  await youtube.press('ArrowLeft');
+  await expect(voiceover).toBeFocused();
+  await expect(panel).toBeHidden();
+  await voiceover.press('ArrowRight');
+  await expect(youtube).toBeFocused();
+  expect(new URL(page.url()).search).toBe('?tool=publish');
+  await page.goBack();
+  await expect(voiceover).toBeFocused();
+  const openGuide=page.getByRole('button',{name:'Setup & guide',exact:true});
+  const guide=page.getByRole('dialog',{name:'Studio setup and guide',exact:true});
+  const publish=guide.getByRole('radio',{name:/Publish to YouTube/});
+  await openGuide.click();
+  await publish.check();
+  await guide.getByRole('button',{name:'Next',exact:true}).click();
+  await guide.getByRole('button',{name:'Open YouTube',exact:true}).click();
+  await expect(guide).toBeHidden();
+  await expect(panel).toBeFocused();
+  await openGuide.click();
+  await expect(publish).toBeChecked();
+});
+
 test('Studio room navigation restores the source, draft, and focus through route changes',async({page})=>{
   await mockHeart(page);
   await page.route(HEART+'/api/studio/platforms/kick',route=>route.fulfill({json:{connected:true,channel:'local',can_read_channel:true,broadcast:null}}));
@@ -52,6 +82,11 @@ test('a new Studio visit resumes the last workspace while direct links take prio
   await script.fill('Ready to continue.');
   await page.goto(entry);
   await expect(script).toHaveValue('Ready to continue.');
+  await page.goto(entry+'?tool=publish');
+  const youtube=page.getByRole('navigation',{name:'Studio workspaces'}).getByRole('button',{name:'YouTube',exact:true});
+  await expect(youtube).toHaveAttribute('aria-pressed','true');
+  await page.goto(entry);
+  await expect(youtube).toHaveAttribute('aria-pressed','true');
   await page.goto(entry+'?tool=video');
   await expect(page.getByRole('button',{name:'Video editor',exact:true})).toHaveAttribute('aria-pressed','true');
 });

@@ -48,7 +48,7 @@ export function StudioVersions({draft,locked,onOpen,saveLabel}:{saveLabel?:strin
     }).catch(e=>{
       if(ctl.signal.aborted)return;
       const missingRoute=e.status===404&&/^(not found|Mymio could not complete this request \(404\))/i.test(e.message);
-      setListError(missingRoute?'Choose Quit MyMio Core in the tray and reopen Yap! to load saved versions, then refresh this list.':failureText(e));
+      setListError(missingRoute?'Choose Quit MyMio Core in the system tray and reopen Yap! to load saved versions, then refresh this list.':failureText(e));
     }).finally(()=>{if(!ctl.signal.aborted)setListing(false);});
     return ()=>ctl.abort();
   },[open,path,refresh]);

@@ -2,7 +2,7 @@
 
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import dynamic from 'next/dynamic';
-import {ChevronRight,Presentation} from 'lucide-react';
+import {ChevronRight,Presentation,SquarePlay} from 'lucide-react';
 import {ArrowDown,ArrowDownToLine,ArrowUp,Captions,Check,Clapperboard,Download,FileVideo,FolderOpen,LoaderCircle,Mic,Pause,Pencil,Play,Plus,Redo2,RefreshCw,Scissors,SlidersHorizontal,Trash2,Undo2,Upload,X} from 'lucide-react';
 import {api,mediaUrl,type Job} from '@/lib/api';
 import {forgetWork, progressProblem, saveProblem, useWorkSnapshot} from '@/lib/studio-progress';
@@ -36,7 +36,7 @@ import './studio-video-editor.css';
 
 import type {MarkerAlignment,StudioSourceCue} from '@/lib/studio-markers';
 import {StudioMarkerTools,manualMarkerClock} from './studio-marker-tools';
-type Props={sourceCue?:StudioSourceCue|null;onDismissCue?:()=>void;incomingFile?:File|null;onIncomingFileHandled?:()=>void;replay?:VideoSource|null;onReplayHandled?:()=>void;onOpenObs?:()=>void;onWriteVoiceover?:(text:string)=>void;onNarrateEdit?:(video:StudioNarrationVideo)=>void;renderEditAssistant?:EditAssistantRenderer;active?:boolean;demoRequested?:boolean;onDemoHandled?:()=>void;captionSetupRequested?:boolean;onCaptionSetupHandled?:()=>void};
+type Props={sourceCue?:StudioSourceCue|null;onDismissCue?:()=>void;incomingFile?:File|null;onIncomingFileHandled?:()=>void;replay?:VideoSource|null;onReplayHandled?:()=>void;onOpenObs?:()=>void;onWriteVoiceover?:(text:string)=>void;onNarrateEdit?:(video:StudioNarrationVideo)=>void;onReviewEdit?:(url:string)=>void;renderEditAssistant?:EditAssistantRenderer;active?:boolean;demoRequested?:boolean;onDemoHandled?:()=>void;captionSetupRequested?:boolean;onCaptionSetupHandled?:()=>void};
 const base='/api/studio/video/sources';
 const StudioDemo=dynamic(()=>import('./studio-demo').then(m=>m.StudioDemo),{ssr:false});
 const StudioClipFarm=dynamic(()=>import('./studio-clip-farm').then(m=>m.StudioClipFarm),{ssr:false});
@@ -82,7 +82,7 @@ function ImportGraphic(){
   </svg>;
 }
 
-export function StudioVideoEditor({sourceCue,onDismissCue,incomingFile,onIncomingFileHandled,replay,onReplayHandled,onOpenObs,onWriteVoiceover,onNarrateEdit,renderEditAssistant,active=true,demoRequested,onDemoHandled,captionSetupRequested,onCaptionSetupHandled}:Props){
+export function StudioVideoEditor({sourceCue,onDismissCue,incomingFile,onIncomingFileHandled,replay,onReplayHandled,onOpenObs,onWriteVoiceover,onNarrateEdit,onReviewEdit,renderEditAssistant,active=true,demoRequested,onDemoHandled,captionSetupRequested,onCaptionSetupHandled}:Props){
   const shortcuts=useStudioEditorShortcuts();
   const [showDemo,setShowDemo]=useState(false);
   const [showFarm,setShowFarm]=useState(false);
@@ -913,6 +913,10 @@ export function StudioVideoEditor({sourceCue,onDismissCue,incomingFile,onIncomin
             {onNarrateEdit&&<div className="sve-actions">
               <button type="button" className="sve-text-button" onClick={()=>narrate(currentExport.video_url,currentExport.vertical_url?'-landscape.mp4':'-edit.mp4')}><Mic size={14}/>{currentExport.vertical_url?'Narrate landscape clip':'Narrate this edit'}</button>
               {currentExport.vertical_url&&<button type="button" className="sve-text-button" onClick={()=>narrate(currentExport.vertical_url!,'-vertical.mp4')}><Mic size={14}/>Narrate vertical video</button>}
+            </div>}
+            {onReviewEdit&&<div className="sve-actions">
+              <button type="button" className="sve-text-button" onClick={()=>onReviewEdit(currentExport.video_url)}><SquarePlay size={14}/>{currentExport.vertical_url?'Review landscape for YouTube':'Review for YouTube'}</button>
+              {currentExport.vertical_url&&<button type="button" className="sve-text-button" onClick={()=>onReviewEdit(currentExport.vertical_url!)}><SquarePlay size={14}/>Review vertical for YouTube</button>}
             </div>}
           </div>}
           {draft.output&&!currentExport&&<section className="sve-previous-export" aria-label="Previous export">

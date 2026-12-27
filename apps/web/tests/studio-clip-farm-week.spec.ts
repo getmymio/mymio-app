@@ -23,7 +23,7 @@ test('weekly review uses edited titles, explicit approval and two slots a day',a
       sent.push(r.request().postDataJSON());
       return r.fulfill({json:{queued:3}});
     }
-    return r.fulfill({json:{items}});
+    return r.fulfill({json:{items:[{...items[0],kind:'local',id:'9'.repeat(32),title:'Unrelated finished video',status:'approved'},...items]}});
   });
   await page.goto((process.env.MYMIO_STUDIO_TEST_ENTRY ?? '/studio/editor/')+'?tool=video');
   await page.getByRole('button',{name:'Clip Farm',exact:true}).click();

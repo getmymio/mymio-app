@@ -11,14 +11,16 @@ import sqlite3
 import threading
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, UploadFile
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import studio_clip_archive as archive, studio_youtube_publisher as publisher
-from .studio_video import BASE, directory
+from . import studio_clip_archive as archive, studio_publish_library as library, studio_youtube_publisher as publisher
+from . import studio_video
+from .bounded_multipart import bounded_multipart
 from .voice_import_source import ImportCancelled
 
-router = APIRouter(prefix=BASE+'/clip-week', tags=['Clip Farm publishing'])
+router = APIRouter(prefix=studio_video.BASE+'/clip-week', tags=['Clip Farm publishing'])
 ID = r'^[a-f0-9]{32}$'
 FINAL = {'scheduled', 'private', 'public', 'unlisted'}
 EDITABLE = {'draft', 'approved', 'rejected'}
@@ -31,6 +33,10 @@ class Input(BaseModel):
 
 class Item(Input):
     id: str = Field(pattern=ID)
+
+
+class Edit(Item):
+    variant: Literal['video', 'vertical']
 
 
 class Version(Item):
@@ -122,7 +128,7 @@ def source_link(where):
 
 
 def media(store, key):
-    folder = directory(store, 'clip-exports', key)
+    folder = studio_video.directory(store, 'clip-exports', key)
     item = archive._entry(folder, archive._root(store))
     if not item:
         raise HTTPException(404, 'This exported MP4 is missing. Export the clip again.')
@@ -134,21 +140,31 @@ def digest(path):
         return hashlib.file_digest(f, 'sha256').hexdigest()
 
 
-def add_draft(store, key, *, where=None, notes=None, score=None, reason='', automatic=False):
+def add_draft(store, key, *, where=None, notes=None, score=None, reason='', automatic=False, fingerprint=None):
     item, path = media(store, key)
-    fingerprint = digest(path)
+    fingerprint = fingerprint or digest(path)
     where = where or item.get('moment')
     with transaction(store) as db:
         for old in _rows(db):
-            if old['id'] == key or old['digest'] == fingerprint or (automatic and overlaps(old, where)):
+            if old['id'] == key or key in old.get('duplicate_ids', ()):
+                return old, False
+            if old['digest'] == fingerprint:
+                # Remember identical exports without invalidating a review or hashing on every refresh.
+                old.setdefault('duplicate_ids', []).append(key)
+                put(db, old)
+                return old, False
+            if automatic and overlaps(old, where):
                 return old, False
         title = re.sub(r'[<>\r\n]+', ' ', item['title']).strip()[:100] or 'Highlight'
         description = '#Shorts' if item['format'] in ('vertical', 'square') and item['duration'] <= 180 else ''
         row = dict(id=key, title=title, source_name=item['source_name'], source_id=item.get('source_id'),
                    duration=item['duration'], created_at=item['created_at'], mp4_url=item['mp4_url'],
+                   kind=item.get('kind', 'clip'), srt_url=item['srt_url'],
                    format=item['format'], description=description, score=score, reason=reason,
                    notes=notes or [], source_link=source_link(where), digest=fingerprint, revision=0, status='draft', message='',
                    progress=0, publish_at=None, url=None, **(where or {}))
+        if 'edit_id' in item:
+            row.update(edit_id=item['edit_id'], variant=item['variant'])
         put(db, row)
         return row, True
 
@@ -179,6 +195,43 @@ def add(body: Item, request: Request):
     publisher.require_desktop(request)
     row, added = add_draft(request.app.state.store, body.id)
     return dict(item=row, added=added)
+
+
+@router.get('/library')
+def list_library(request: Request):
+    publisher.require_desktop(request, changing=False)
+    store = request.app.state.store
+    return library.catalog(store, rows(store))
+
+
+@router.post('/edit')
+def add_edit(body: Edit, request: Request):
+    publisher.require_desktop(request)
+    store = request.app.state.store
+    key = library.preserve_edit(store, body.id, body.variant)
+    row, added = add_draft(store, key)
+    return dict(item=row, added=added)
+
+
+class ImportRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def limited(request):
+            publisher.require_desktop(request)
+            return await bounded_multipart(request, handler, studio_video.MAX_BYTES + 65536, 'Choose an MP4 up to 2 GB.')
+
+        return limited
+
+
+def import_video(file: UploadFile, request: Request):
+    store = request.app.state.store
+    key, fingerprint = library.preserve_import(store, file, rows(store))
+    row, added = add_draft(store, key, fingerprint=fingerprint)
+    return dict(item=row, added=added)
+
+
+router.add_api_route('/import', import_video, methods=['POST'], route_class_override=ImportRoute)
 
 
 @router.post('/review')
@@ -336,6 +389,7 @@ class Outbox:
             scheduled = result.get('publish_at')
             privacy = result.get('privacy', 'private')
             update(status='scheduled' if scheduled else privacy, url=result['url'], progress=100,
+                   uploaded_at=datetime.now(timezone.utc).isoformat(timespec='seconds'),
                    publish_at=scheduled, video_id=result['video_id'],
                    message='Scheduled on YouTube.' if scheduled else
                    ('Check the release date in YouTube Studio.' if when else f'Uploaded as {privacy}.'))

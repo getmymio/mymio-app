@@ -29,6 +29,21 @@ async function openFinishedEdit(page:Page) {
   return page.getByRole('button',{name:'Narrate this edit'});
 }
 
+test('returning to an identical finished edit opens the original YouTube review without a second copy',async({page})=>{
+  await openFinishedEdit(page);
+  const item={id:'b'.repeat(32),title:'Earlier take',kind:'edit',status:'draft',revision:1,
+    source_name:'final.mp4',description:'',duration:1,format:'landscape',mp4_url:exportPath};
+  const actions:string[]=[];
+  await page.route(HEART+'/api/studio/video/clip-week**',route=>{
+    actions.push(route.request().method());
+    return route.fulfill({json:{items:[{...item,id:'1'.repeat(32),title:'Other export'},item],
+      aliases:[{id:item.id,variant:'video',edit_id:'f'.repeat(32)}]}});
+  });
+  await page.getByRole('button',{name:'Review for YouTube'}).click();
+  await expect(page.getByLabel('Video title',{exact:true})).toHaveValue('Earlier take');
+  expect(actions.every(action=>action==='GET')).toBe(true);
+});
+
 test('finished edit attaches once on demand, preserves the script and confirms replacing existing footage',async({page})=>{
   const narrate=await openFinishedEdit(page);
   let transfers=0;

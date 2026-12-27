@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import {useCallback, useEffect, useRef, useState, type KeyboardEvent} from 'react';
-import {BookOpen, Clapperboard, Radio, AudioLines} from 'lucide-react';
+import {BookOpen, Clapperboard, Radio, AudioLines, SquarePlay} from 'lucide-react';
 import {application} from '@/lib/application';
 import {validStudioId,type VideoSource} from '@/lib/studio-video';
 import {api} from '@/lib/api';
@@ -18,15 +18,21 @@ import './studio-workspace.css';
 const Voiceover = dynamic(()=>import('./studio').then(m=>m.Studio),{loading:()=> <p className="workspace-loading" role="status">Opening voiceover…</p>});
 const VideoEditor = dynamic(()=>import('./studio-video-editor').then(m=>m.StudioVideoEditor),{loading:()=> <p className="workspace-loading" role="status">Opening video editor…</p>});
 const StreamSources = dynamic(()=>import('./studio-stream-sources').then(m=>m.StudioStreamSources),{loading:()=> <p className="workspace-loading" role="status">Opening stream sources…</p>});
+const StudioPublish = dynamic(()=>import('./studio-publish').then(m=>m.StudioPublish),{loading:()=> <p className="workspace-loading" role="status">Opening YouTube…</p>});
 const tools = [
   {id:'video', label:'Video editor', icon:Clapperboard},
   {id:'sources', label:'Stream sources', icon:Radio},
   {id:'voiceover', label:'Voiceover', icon:AudioLines},
+  {id:'publish', label:'YouTube', icon:SquarePlay},
 ] as const;
 type Tool = typeof tools[number]['id'];
 type RoomFocus = 'button' | 'panel';
-const roomQueryKeys = {video:['recording','at'], sources:['source'], voiceover:['voice','checkpoint','delivery']} as const;
+const roomQueryKeys = {video:['recording','at'], sources:['source'], voiceover:['voice','checkpoint','delivery'], publish:[]} as const;
 const contextKeys = Object.values(roomQueryKeys).flat();
+
+function isTool(value:string|null):value is Tool {
+  return tools.some(({id})=>id===value);
+}
 
 function roomQuery(url:URL,room:Tool){
   const roomKeys:readonly string[]=roomQueryKeys[room];
@@ -38,7 +44,7 @@ function resumeWorkspace(){
   if(application==='workspace'||location.search||location.hash)return;
   try{
     const last=localStorage.getItem(roomMemory);
-    if(last==='voiceover'||last==='sources'){
+    if(last!=='video'&&isTool(last)){
       const url=new URL(location.href);
       url.searchParams.set('tool',last);
       const provider=localStorage.getItem(roomMemory+':provider');
@@ -52,7 +58,7 @@ function resumeWorkspace(){
 function currentTool(): Tool {
   const {searchParams,hash} = new URL(location.href);
   const tool = searchParams.get('tool');
-  if (tool === 'sources' || tool === 'video' || tool === 'voiceover') return tool;
+  if (isTool(tool)) return tool;
   if (['voice','checkpoint','delivery'].some(key=>searchParams.has(key)) || hash.startsWith('#studio-')) return 'voiceover';
   // Bare /studio/ is the original single-workspace voiceover bookmark.
   return application === 'workspace' ? 'voiceover' : 'video';
@@ -75,6 +81,7 @@ export function StudioWorkspace() {
   const finishDemoRequest=useCallback(()=>setDemoRequested(false),[]);
   const [narration,setNarration] = useState('');
   const [narrationVideo,setNarrationVideo] = useState<StudioNarrationVideo|null>(null);
+  const [focusVideo,setFocusVideo] = useState<{id:string;variant:'video'|'vertical'}|null>(null);
   const currentRoom=useRef<Tool|null>(null);
   const queries=useRef<Partial<Record<Tool,[string,string][]>>>({});
   const focusFrame=useRef(0);
@@ -155,6 +162,12 @@ export function StudioWorkspace() {
     setObsRequest(value=>value+1);
     open('sources','panel','obs');
   }
+  function reviewEdit(url:string){
+    const [id,variant]=url.split('/').slice(-2);
+    if(!validStudioId(id)||(variant!=='video'&&variant!=='vertical'))return;
+    setFocusVideo({id,variant});
+    open('publish');
+  }
   function navigateRooms(event:KeyboardEvent<HTMLButtonElement>,index:number){
     if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
     const last=tools.length-1;
@@ -167,6 +180,7 @@ export function StudioWorkspace() {
   const finishReplay = useCallback(()=>setReplay(null),[]);
   const clearNarration = useCallback(()=>setNarration(''),[]);
   const clearNarrationVideo = useCallback(()=>setNarrationVideo(null),[]);
+  const clearFocusVideo = useCallback(()=>setFocusVideo(null),[]);
   const finishCaptionSetupRequest = useCallback(()=>setCaptionSetupRequested(false),[]);
   function openSetupDestination(next:Tool) {
     setShowSetup(false);
@@ -187,6 +201,7 @@ export function StudioWorkspace() {
         captionSetupRequested={captionSetupRequested} onCaptionSetupHandled={finishCaptionSetupRequest}
         onWriteVoiceover={text=>{setNarrationVideo(null);setNarration(text);open('voiceover');}}
         onNarrateEdit={edit=>{setNarrationVideo(edit);setNarration(edit.script??'');open('voiceover');}}
+        onReviewEdit={reviewEdit}
         renderEditAssistant={(cues,addRanges,workKey,language)=><StudioEditAssistant workKey={workKey} cues={cues} language={language} onApply={addRanges}/>}/>}
     </section>
     <section id="studio-room-sources" className="studio-room-panel" aria-label="Stream sources" tabIndex={-1} hidden={tool!=='sources'}>
@@ -200,11 +215,16 @@ export function StudioWorkspace() {
       {visited.has('voiceover')&&<Voiceover active={tool==='voiceover'} proposedScript={narration} onScriptHandled={clearNarration}
         proposedVideo={narrationVideo} onVideoHandled={clearNarrationVideo}/>}
     </section>
+    <section id="studio-room-publish" className="studio-room-panel" aria-label="YouTube" tabIndex={-1} hidden={tool!=='publish'}>
+      {visited.has('publish')&&<StudioPublish active={tool==='publish'} focusVideo={focusVideo}
+        onFocusHandled={clearFocusVideo} onOpenEditor={()=>open('video')}/>}
+    </section>
     {showSetup&&<StudioSetup tool={tool} onClose={()=>setShowSetup(false)}
       onEditor={()=>openSetupDestination('video')}
       onDemo={()=>{setDemoRequested(true);openSetupDestination('video');}}
       onCaptions={()=>{setCaptionSetupRequested(true);openSetupDestination('video');}}
       onReplay={()=>{setShowSetup(false);openObs();}}
-      onVoiceover={()=>openSetupDestination('voiceover')}/>}
+      onVoiceover={()=>openSetupDestination('voiceover')}
+      onPublish={()=>openSetupDestination('publish')}/>}
   </>;
 }

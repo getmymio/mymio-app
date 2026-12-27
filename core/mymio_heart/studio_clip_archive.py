@@ -63,19 +63,34 @@ def save_export(store, media, source, title, layout, duration, *, interval=None)
                 format=layout, duration=round(duration, 3))
     if interval:
         info['moment'] = location(source, *interval)
+    srt = media.with_suffix('.srt')
+    preserve(target, media, info, srt if _regular(srt, folder) else None)
+
+
+def preserve(target, media, info, srt=None):
+    """Publish a complete, immutable MP4 and optional sidecar as one directory."""
+    if target.is_dir():
+        return
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         ready = Path(tmp)/'ready'
         ready.mkdir()
-        srt = media.with_suffix('.srt')
-        for path in ([media, srt] if _regular(srt, folder) else [media]):
+        for path in ([media, srt] if srt else [media]):
             destination = ready/('clip'+path.suffix)
             try:
                 destination.hardlink_to(path)
             except OSError:
                 shutil.copyfile(path, destination)
         atomic_json(ready/'export.json', info)
+        install(ready, target)
+
+
+def install(ready, target):
+    try:
         ready.rename(target)
+    except OSError:
+        if not target.is_dir():
+            raise  # A simultaneous request may already have preserved this video.
 
 
 def location(source, start, end):
@@ -169,8 +184,8 @@ def list_exports(request: Request, q: str = Query('', max_length=200),
     store = request.app.state.store
     recover_legacy(store)
     term = q.strip().casefold()
-    matches = [entry for entry in _entries(store)
-               if term in entry['title'].casefold() or term in entry['source_name'].casefold()]
+    matches = [entry for entry in _entries(store) if entry.get('kind', 'clip') == 'clip'
+               and (term in entry['title'].casefold() or term in entry['source_name'].casefold())]
     matches.sort(key=lambda row: (row['created_at'], row['id']), reverse=True)
     return {'exports': matches[offset:offset+limit], 'total': len(matches)}
 
@@ -182,6 +197,9 @@ def download(identifier: str, ext: Literal['mp4', 'srt'], request: Request):
     item = _entry(folder, _root(store))
     if not item or not item[ext+'_url']:
         raise HTTPException(404, 'This export is no longer available.')
+    if item.get('kind', 'clip') != 'clip':
+        from .studio_youtube_publisher import require_desktop
+        require_desktop(request, changing=False)
     title = re.sub(r'[^\w. -]+', '-', item['title']).strip(' .-')[:80] or 'Moment'
     return FileResponse(folder/('clip.'+ext), filename=f'{title}-{identifier[:8]}.{ext}',
                         media_type='video/mp4' if ext == 'mp4' else 'application/x-subrip',
